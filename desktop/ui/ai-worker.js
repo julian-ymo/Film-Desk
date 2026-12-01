@@ -2,7 +2,7 @@
    Messages: {type:'subject', job, img:{w,h,buf}} → {type:'result', job, mask:Uint8Array(w*h)}
              {type:'face', job, img:{w:320,h:240,buf}} → {type:'result', job, faces:[{x1,y1,x2,y2,score}]}  (0…1 coordinates) */
 'use strict';
-let manifest = null, ort = null;
+let manifest = null, rt = null; // rt = onnxruntime (its script declares the global `ort`)
 const sessions = {};
 const post = (o, t) => self.postMessage(o, t || []);
 
@@ -13,14 +13,14 @@ async function ready(job) {
     manifest = await r.json();
   }
   if (!manifest.runtime) throw new Error('NOAI');
-  if (!ort) {
+  if (!rt) {
     post({ type: 'progress', job, text: 'Starting the AI…' });
     importScripts('ai/ort.wasm.min.js');
-    ort = self.ort;
-    ort.env.logLevel = 'error';
-    ort.env.wasm.numThreads = 1;
-    ort.env.wasm.proxy = false;
-    ort.env.wasm.wasmPaths = new URL('ai/', self.location.href).href;
+    rt = self.ort;
+    rt.env.logLevel = 'error';
+    rt.env.wasm.numThreads = 1;
+    rt.env.wasm.proxy = false;
+    rt.env.wasm.wasmPaths = new URL('ai/', self.location.href).href;
   }
 }
 async function sessionFor(id, job) {
@@ -30,7 +30,7 @@ async function sessionFor(id, job) {
     post({ type: 'progress', job, text: 'Loading the AI model (first time only)…' });
     const r = await fetch('ai/' + info.file);
     if (!r.ok) throw new Error('NOMODEL');
-    sessions[id] = await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    sessions[id] = await rt.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
   }
   return sessions[id];
 }
@@ -44,7 +44,7 @@ async function subject(job, img) {
   for (let i = 0; i < n * 4; i++) if ((i & 3) !== 3 && px[i] > max) max = px[i];
   const t = new Float32Array(3 * n);
   for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) t[c * n + i] = (px[i * 4 + c] / max - MEAN[c]) / STD[c];
-  const res = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', t, [1, 3, h, w]) });
+  const res = await s.run({ [s.inputNames[0]]: new rt.Tensor('float32', t, [1, 3, h, w]) });
   const out = res[s.outputNames[0]].data;
   let lo = Infinity, hi = -Infinity;
   for (let i = 0; i < n; i++) { if (out[i] < lo) lo = out[i]; if (out[i] > hi) hi = out[i]; }
@@ -58,7 +58,7 @@ async function face(job, img) {
   post({ type: 'progress', job, text: 'Finding faces…' });
   const { w, h } = img, px = new Uint8ClampedArray(img.buf), n = w * h, t = new Float32Array(3 * n);
   for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) t[c * n + i] = (px[i * 4 + c] - 127) / 128;
-  const res = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', t, [1, 3, h, w]) });
+  const res = await s.run({ [s.inputNames[0]]: new rt.Tensor('float32', t, [1, 3, h, w]) });
   let scores = res.scores, boxes = res.boxes;
   if (!scores || !boxes) for (const v of Object.values(res)) { const last = v.dims[v.dims.length - 1]; if (last === 2) scores = v; else if (last === 4) boxes = v; }
   const S = scores.data, B = boxes.data, cand = [];
