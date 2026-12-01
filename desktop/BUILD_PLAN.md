@@ -246,3 +246,7 @@ Commit messages end with the attribution lines required by the session. Never pu
   all modules passed in headless Chrome. Left for the owner to decide: remove View › Classic Editor once happy
   (one menu item in main.js). Ideas for later (not in the spec): sharper AI mask edges (edge-aware upscaling),
   masks that follow later crop changes, recipe import/share text as in the web app.
+- 2026-12-01 21:50 UTC: Owner notified ("Lumora Film desktop is 100% built"). The scheduled task "Lumora desktop
+  build" could NOT turn itself off (changing a scheduled task needs the owner's approval in a live chat) — the owner
+  was asked to turn it off. **Later runs: everything is done and the owner already knows. Do not build, change or
+  notify again; check that the latest desktop build succeeded (re-run a cancelled Mac job if needed) and end quietly.**
