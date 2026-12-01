@@ -1,0 +1,74 @@
+name: Build Desktop (Windows + Mac)
+
+# Builds LumoraFilm-Setup.exe and the Mac .dmg files from the latest web version (gh-pages).
+# Runs on pushes that touch desktop/, or by hand from the Actions tab.
+# By hand you can give a release tag (e.g. the one holding the APK) to attach the installers to it.
+on:
+  push:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/build-desktop.yml'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Attach the installers to this GitHub Release tag (leave empty to only build)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: dist:win
+            files: |
+              desktop/dist/LumoraFilm-Setup.exe
+              desktop/dist/LumoraFilm-Setup.exe.blockmap
+              desktop/dist/latest.yml
+          - os: macos-latest
+            script: dist:mac
+            files: |
+              desktop/dist/LumoraFilm-Mac-arm64.dmg
+              desktop/dist/LumoraFilm-Mac-x64.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # The editor itself: the latest web version, so desktop and web always match.
+      - uses: actions/checkout@v5
+        with:
+          ref: gh-pages
+          path: desktop/web
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+
+      - name: Build installer
+        working-directory: desktop
+        run: npm run ${{ matrix.script }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LumoraFilm-${{ runner.os }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ inputs.release_tag }}" $(echo "${{ matrix.files }}" | tr '\n' ' ') --clobber --repo "${{ github.repository }}"
