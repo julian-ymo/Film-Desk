@@ -48,13 +48,13 @@ function setModule(m) {
   if (m === 'pro' || m === 'qmenu') deskEditorModes();
   render();
 }
-/** Crop overlay and curve histogram follow which Pro sections are open. */
+/** Crop overlay and curve mode follow which Pro sections are open (crop wins when both are). */
 function deskEditorModes() {
   const crop = D.module === 'pro' && D.open.has('pro:crop');
-  const curve = D.module === 'pro' && D.open.has('pro:curve');
-  const t = crop ? 'Crop' : 'Film';
+  const curve = D.module === 'pro' && D.open.has('pro:curve') && !crop;
   const changed = (S.tab === 'Crop') !== crop || S.curveMode !== curve;
-  S.tab = t; S.curveMode = curve;
+  S.tab = crop ? 'Crop' : 'Film'; S.curveMode = curve;
+  if (!curve) S.picker = false;
   if (changed) requestRender();
 }
 
