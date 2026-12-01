@@ -25,10 +25,22 @@ data class StudioItem(
     val edited: Boolean get() = params != null
 }
 
+/** Raise this whenever a film look or the image engine changes how photos look. */
+const val THUMB_LOOK_VERSION = 2
+
 /** Saves the Studio list as JSON in app storage, plus a small edited thumbnail per photo. */
 class StudioStore(context: Context) {
     private val file = File(context.filesDir, "studio.json")
-    private val thumbDir = File(context.filesDir, "studio_thumbs").apply { mkdirs() }
+    private val thumbDir = File(context.filesDir, "studio_thumbs").apply {
+        mkdirs()
+        // When a film look changes in an update, saved previews show the old look: redraw them.
+        val stamp = File(this, ".looks")
+        val current = THUMB_LOOK_VERSION.toString()
+        if ((try { stamp.readText() } catch (e: Exception) { "" }) != current) {
+            listFiles()?.forEach { if (it.name.endsWith(".jpg")) it.delete() }
+            try { stamp.writeText(current) } catch (e: Exception) { }
+        }
+    }
 
     fun load(): List<StudioItem> = try {
         if (!file.exists()) emptyList() else {
