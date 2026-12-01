@@ -23,24 +23,70 @@
     "appId": "com.lumorafilm.desktop",
     "productName": "Lumora Film",
     "copyright": "© julian-ymo",
-    "directories": { "output": "dist", "buildResources": "resources" },
+    "directories": {
+      "output": "dist",
+      "buildResources": "resources"
+    },
     "files": [
       "main.js",
       "preload.js",
       "web/**/*",
+      "ui/**/*",
       "!web/.git",
       "!web/.git/**",
       "!web/raw_wasm.cpp",
       "!web/README.md",
       "!web/sw.js"
     ],
-    "publish": [{ "provider": "github", "owner": "julian-ymo", "repo": "Film-Desk", "releaseType": "release" }],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "julian-ymo",
+        "repo": "Film-Desk",
+        "releaseType": "release"
+      }
+    ],
     "fileAssociations": [
-      { "ext": ["jpg", "jpeg", "png", "webp", "heic", "heif", "tif", "tiff"], "name": "Photo", "role": "Editor" },
-      { "ext": ["raf", "dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "pef", "srw"], "name": "Camera RAW", "role": "Editor" }
+      {
+        "ext": [
+          "jpg",
+          "jpeg",
+          "png",
+          "webp",
+          "heic",
+          "heif",
+          "tif",
+          "tiff"
+        ],
+        "name": "Photo",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "raf",
+          "dng",
+          "cr2",
+          "cr3",
+          "nef",
+          "arw",
+          "orf",
+          "rw2",
+          "pef",
+          "srw"
+        ],
+        "name": "Camera RAW",
+        "role": "Editor"
+      }
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "resources/icon.png",
       "artifactName": "LumoraFilm-Setup.${ext}"
     },
@@ -54,13 +100,23 @@
       "deleteAppDataOnUninstall": false
     },
     "mac": {
-      "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }],
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
       "category": "public.app-category.photography",
       "icon": "resources/icon.png",
       "identity": null,
       "artifactName": "LumoraFilm-Mac-${arch}.${ext}"
     },
-    "dmg": { "title": "Lumora Film" },
+    "dmg": {
+      "title": "Lumora Film"
+    },
     "afterPack": "resources/adhoc-sign.js"
   }
 }

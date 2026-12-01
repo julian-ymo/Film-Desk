@@ -5,7 +5,8 @@ const { app, BrowserWindow, Menu, protocol, shell, dialog, ipcMain } = require('
 const path = require('path');
 const fs = require('fs');
 
-const WEB_DIR = path.join(__dirname, 'web');
+const WEB_DIR = path.join(__dirname, 'web');   // the web editor's engine (gh-pages)
+const UI_DIR = path.join(__dirname, 'ui');     // the desktop interface (Import · Q Menu · Pro Edit · Export)
 const SCHEME = 'app';
 const ORIGIN = SCHEME + '://lumora';
 const WEBSITE = 'https://julian-ymo.github.io/lumora-film';
@@ -75,16 +76,23 @@ async function serve(request) {
     try { return new Response(await fs.promises.readFile(p), { headers: { 'content-type': 'application/octet-stream' } }); }
     catch (e) { return new Response('Not found', { status: 404 }); }
   }
+  if (rel.startsWith('/__src/')) return serveSource(rel.slice(7), false);
+  if (rel.startsWith('/__preview/')) return serveSource(rel.slice(11), true);
   if (rel === '/' || rel === '') rel = '/index.html';
   // The desktop app ships its files with every version, so the offline service worker is not used.
   if (rel === '/sw.js') return new Response('Not found', { status: 404 });
-  const file = path.normalize(path.join(WEB_DIR, rel));
-  if (!file.startsWith(WEB_DIR + path.sep)) return new Response('Not found', { status: 404 });
-  try {
-    const data = await fs.promises.readFile(file);
-    const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
-    return new Response(data, { headers: { 'content-type': type, 'cache-control': 'no-cache' } });
-  } catch (e) { return new Response('Not found', { status: 404 }); }
+  // /web/… is always the web editor's own file; anything else is the desktop UI first, then the engine.
+  const dirs = rel.startsWith('/web/') ? [[WEB_DIR, rel.slice(4)]] : [[UI_DIR, rel], [WEB_DIR, rel]];
+  for (const [dir, r] of dirs) {
+    const file = path.normalize(path.join(dir, r));
+    if (!file.startsWith(dir + path.sep)) continue;
+    try {
+      const data = await fs.promises.readFile(file);
+      const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+      return new Response(data, { headers: { 'content-type': type, 'cache-control': 'no-cache' } });
+    } catch (e) { /* try the next folder */ }
+  }
+  return new Response('Not found', { status: 404 });
 }
 
 // ---------------------------------------------------------------- exports go to Pictures/Lumora Film
@@ -152,6 +160,168 @@ async function checkForUpdates(manual) {
     }
   } catch (e) { if (manual) dialog.showMessageBox(win, { type: 'warning', message: 'Could not check for updates.', detail: String(e.message || e) }); }
 }
+
+// ---------------------------------------------------------------- import sources (SD cards, USB drives, folders)
+// Files found on a card or folder get a short id; the page reads them at app://lumora/__src/<id>
+// (or __preview/<id> for a fast thumbnail: the JPEG preview stored inside a RAW file).
+const srcFiles = new Map(); // id -> { path, size }
+let srcSeq = 0;
+const RAW_EXT = new Set(['.raf', '.dng', '.cr2', '.cr3', '.crw', '.nef', '.nrw', '.arw', '.srf', '.sr2', '.orf', '.rw2', '.raw', '.pef', '.srw', '.3fr',
+  '.fff', '.iiq', '.rwl', '.x3f', '.erf', '.kdc', '.dcr', '.mrw', '.mos', '.mef']);
+
+async function listVolumes() {
+  const out = [];
+  if (process.platform === 'win32') {
+    const sys = (process.env.SystemDrive || 'C:').toUpperCase();
+    for (let c = 68; c <= 90; c++) { // D: … Z:
+      const letter = String.fromCharCode(c) + ':';
+      if (letter === sys) continue;
+      const root = letter + '\\';
+      try { await fs.promises.access(root); } catch (e) { continue; }
+      const dcim = fs.existsSync(path.join(root, 'DCIM'));
+      out.push({ path: root, name: (dcim ? 'Memory card' : 'Drive') + ' (' + letter + ')', kind: dcim ? 'card' : 'drive' });
+    }
+  } else if (process.platform === 'darwin') {
+    let names = [];
+    try { names = await fs.promises.readdir('/Volumes'); } catch (e) { }
+    for (const n of names) {
+      const root = path.join('/Volumes', n);
+      try { const real = await fs.promises.realpath(root); if (real === '/') continue; } catch (e) { continue; }
+      const dcim = fs.existsSync(path.join(root, 'DCIM'));
+      out.push({ path: root, name: n + (dcim ? ' (memory card)' : ''), kind: dcim ? 'card' : 'drive' });
+    }
+  } else {
+    for (const base of ['/media', '/run/media']) {
+      let users = [];
+      try { users = await fs.promises.readdir(base); } catch (e) { continue; }
+      for (const u of users) {
+        let vols = [];
+        try { vols = await fs.promises.readdir(path.join(base, u)); } catch (e) { continue; }
+        for (const v of vols) { const root = path.join(base, u, v); const dcim = fs.existsSync(path.join(root, 'DCIM')); out.push({ path: root, name: v, kind: dcim ? 'card' : 'drive' }); }
+      }
+    }
+  }
+  return out;
+}
+function listFolders() {
+  const f = [];
+  for (const [key, name] of [['pictures', 'Pictures'], ['downloads', 'Downloads'], ['desktop', 'Desktop']]) {
+    try { f.push({ path: app.getPath(key), name, kind: 'folder' }); } catch (e) { }
+  }
+  return f;
+}
+/** Photos under [root]: a card's DCIM folder (or the folder itself), newest first, at most 5000. */
+async function scanPhotos(root) {
+  const start = fs.existsSync(path.join(root, 'DCIM')) ? path.join(root, 'DCIM') : root;
+  const found = [], maxDepth = 4;
+  async function walk(dir, depth) {
+    if (found.length >= 5000) return;
+    let entries = [];
+    try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const e of entries) {
+      if (e.name.startsWith('.')) continue;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { if (depth < maxDepth) await walk(p, depth + 1); continue; }
+      const ext = path.extname(e.name).toLowerCase();
+      if (!PHOTO_EXT.has(ext)) continue;
+      try {
+        const st = await fs.promises.stat(p);
+        const id = String(++srcSeq);
+        srcFiles.set(id, { path: p, size: st.size });
+        found.push({ id, name: e.name, size: st.size, mtime: st.mtimeMs, raw: RAW_EXT.has(ext), ext: ext.slice(1).toUpperCase(), folder: path.relative(start, dir) });
+      } catch (err) { }
+      if (found.length >= 5000) return;
+    }
+  }
+  await walk(start, 0);
+  found.sort((a, b) => b.mtime - a.mtime);
+  return found;
+}
+/** The biggest JPEG stored inside a RAW file (its camera preview), or null. */
+function embeddedJpeg(buf) {
+  if (buf.length > 100 && buf.toString('latin1', 0, 15) === 'FUJIFILMCCD-RAW') {
+    const off = buf.readUInt32BE(84), len = buf.readUInt32BE(88);
+    if (off > 0 && off + len <= buf.length) return buf.subarray(off, off + len);
+  }
+  const SOI = Buffer.from([0xFF, 0xD8, 0xFF]), EOI = Buffer.from([0xFF, 0xD9]);
+  let best = null, pos = 0;
+  for (let n = 0; n < 64; n++) {
+    const s = buf.indexOf(SOI, pos);
+    if (s < 0) break;
+    const e = buf.indexOf(EOI, s + 3);
+    if (e < 0) break;
+    if (!best || e + 2 - s > best.length) best = buf.subarray(s, e + 2);
+    pos = s + 3;
+  }
+  return best && best.length > 4096 ? best : null;
+}
+const previewCache = new Map();
+async function serveSource(id, preview) {
+  const f = srcFiles.get(id);
+  if (!f) return new Response('Not found', { status: 404 });
+  try {
+    const buf = await fs.promises.readFile(f.path);
+    if (preview && RAW_EXT.has(path.extname(f.path).toLowerCase())) {
+      let jpg = previewCache.get(id);
+      if (jpg === undefined) { jpg = embeddedJpeg(buf); if (previewCache.size > 400) previewCache.clear(); previewCache.set(id, jpg); }
+      if (!jpg) return new Response('No preview', { status: 404 });
+      return new Response(jpg, { headers: { 'content-type': 'image/jpeg' } });
+    }
+    return new Response(buf, { headers: { 'content-type': 'application/octet-stream' } });
+  } catch (e) { return new Response('Not found', { status: 404 }); }
+}
+function today() { const d = new Date(), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
+function ejectVolume(root) {
+  const { execFile } = require('child_process');
+  return new Promise(resolve => {
+    if (process.platform === 'darwin') execFile('diskutil', ['eject', root], err => resolve(!err));
+    else if (process.platform === 'win32') {
+      const letter = root.replace(/\\$/, '');
+      execFile('powershell.exe', ['-NoProfile', '-Command', `(New-Object -ComObject Shell.Application).Namespace(17).ParseName('${letter}').InvokeVerb('Eject')`], err => resolve(!err));
+    } else execFile('udisksctl', ['unmount', '-b', root], err => resolve(!err));
+  });
+}
+const safeName = s => String(s).replace(/[\\/:*?"<>|]+/g, '_').replace(/^\.+/, '').slice(0, 120) || 'photo';
+
+ipcMain.handle('src:list', async () => ({ devices: await listVolumes(), folders: listFolders() }));
+ipcMain.handle('src:scan', async (_e, root) => scanPhotos(String(root)));
+ipcMain.handle('src:choose', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Import from folder' });
+  return r.canceled || !r.filePaths.length ? null : { path: r.filePaths[0], name: path.basename(r.filePaths[0]) || r.filePaths[0], kind: 'folder' };
+});
+ipcMain.handle('src:eject', async (_e, root) => ejectVolume(String(root)));
+/** Copies the originals into Pictures/Lumora Film/Originals/<date> (never overwrites). */
+ipcMain.handle('src:copy', async (_e, ids) => {
+  const dir = path.join(exportsDir(), 'Originals', today());
+  await fs.promises.mkdir(dir, { recursive: true });
+  let n = 0;
+  for (const id of ids || []) {
+    const f = srcFiles.get(String(id)); if (!f) continue;
+    try { await fs.promises.copyFile(f.path, uniquePath(dir, path.basename(f.path)), fs.constants.COPYFILE_EXCL); n++; } catch (e) { }
+  }
+  return { copied: n, dir };
+});
+
+// ---------------------------------------------------------------- export: write files straight into a folder
+ipcMain.handle('exp:defaultDir', () => exportsDir());
+ipcMain.handle('exp:chooseDir', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: 'Export to folder' });
+  return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+});
+ipcMain.handle('exp:save', async (_e, o) => {
+  let dir = String(o.dir || exportsDir());
+  if (o.subfolder) dir = path.join(dir, safeName(o.subfolder));
+  await fs.promises.mkdir(dir, { recursive: true });
+  let p = path.join(dir, safeName(o.name));
+  if (fs.existsSync(p)) {
+    if (o.ifExists === 'skip') return { skipped: true, path: p };
+    if (o.ifExists !== 'overwrite') p = uniquePath(dir, safeName(o.name));
+  }
+  await fs.promises.writeFile(p, Buffer.from(o.bytes));
+  return { path: p };
+});
+ipcMain.handle('shell:showItem', (_e, p) => { shell.showItemInFolder(String(p)); });
+ipcMain.handle('shell:openPath', (_e, p) => shell.openPath(String(p)));
 
 // ---------------------------------------------------------------- window + menu
 function pickPhotos() { if (win) win.webContents.executeJavaScript("typeof pickFiles === 'function' && pickFiles()", true).catch(() => {}); }
