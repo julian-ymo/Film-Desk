@@ -412,19 +412,20 @@ async function smokeTest() {
       const g = c.getContext('2d'); g.fillStyle = '#6f8fb0'; g.fillRect(0, 0, 320, 320); g.fillStyle = '#c0442f'; g.beginPath(); g.arc(160, 180, 80, 0, 7); g.fill();
       const px = g.getImageData(0, 0, 320, 320).data;
       const w = new Worker('ai-worker.js');
+      w.onerror = ev => { res.workerError = ev.message; };
       const run = (type, img) => new Promise((ok, no) => { w.onmessage = e => { if (e.data.type === 'result') ok(e.data); else if (e.data.type === 'error') no(e.data); }; w.postMessage({ type, job: 1, img }, [img.buf]); });
       try {
         const m = await run('subject', { w: 320, h: 320, buf: px.slice().buffer });
         let inside = 0, outside = 0;
         for (let y = 0; y < 320; y++) for (let x = 0; x < 320; x++) { const v = m.mask[y * 320 + x]; if (Math.hypot(x - 160, y - 180) < 60) inside += v; else if (Math.hypot(x - 160, y - 180) > 110) outside += v; }
         res.subject = { inside: Math.round(inside / 11310), outside: Math.round(outside / (102400 - 38013)) };
-      } catch (e) { res.subject = { error: e.code || e.message || String(e) }; }
+      } catch (e) { res.subject = { error: (e.code || '') + ' ' + (e.message || String(e)) }; }
       try {
         const f = document.createElement('canvas'); f.width = 320; f.height = 240;
         const fd = f.getContext('2d').getImageData(0, 0, 320, 240).data;
         const r2 = await run('face', { w: 320, h: 240, buf: fd.slice().buffer });
         res.face = { found: r2.faces.length };
-      } catch (e) { res.face = { error: e.code || e.message || String(e) }; }
+      } catch (e) { res.face = { error: (e.code || '') + ' ' + (e.message || String(e)) }; }
       w.terminate();
       return JSON.stringify(res);
     })()`, true);

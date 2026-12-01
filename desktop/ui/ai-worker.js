@@ -75,6 +75,7 @@ self.onmessage = async e => {
     const r = m.type === 'subject' ? await subject(m.job, m.img) : m.type === 'face' ? await face(m.job, m.img) : null;
     post(Object.assign({ type: 'result', job: m.job }, r), r && r.mask ? [r.mask.buffer] : []);
   } catch (err) {
-    post({ type: 'error', job: m.job, code: /NOAI|NOMODEL/.test(String(err && err.message)) ? String(err.message) : 'FAILED', message: String(err && err.message || err) });
+    const msg = String(err && (err.message || err) || 'unknown');
+    post({ type: 'error', job: m.job, code: /^(NOAI|NOMODEL)$/.test(msg) ? msg : 'FAILED', message: msg + (err && err.stack ? ' @ ' + String(err.stack).split('\n').slice(0, 3).join(' | ') : '') });
   }
 };
