@@ -64,10 +64,13 @@ val FILM_SIMS: List<FilmSim> = listOf(
         bands = listOf(HueBand(55f, 30f, 0f, 0.88f, 0.015f), HueBand(265f, 45f, 0f, 1.05f, 0.02f)),
         swatch = 0xFF9DBBDD),
     FilmSim("Classic Chrome", "Classic Chrome", "Muted colour, firm shadows — documentary look",
-        shadowTone = 0.32f, highlightTone = -0.06f, saturation = 0.74f,
-        bands = listOf(HueBand(265f, 50f, -14f, 0.80f), HueBand(140f, 45f, -8f, 0.72f, -0.01f),
-            HueBand(25f, 35f, 6f, 0.85f), HueBand(305f, 40f, -10f, 0.6f)),
-        shadowTint = ab(-0.006f, -0.008f), highlightTint = ab(0.004f, 0.008f),
+        // Muted but dense colour with firm contrast (not pastel and flat like Eterna):
+        // deep, slightly teal blues; deep brown-leaning reds; olive greens; clean highlights.
+        shadowTone = 0.22f, highlightTone = 0.08f, saturation = 0.86f,
+        bands = listOf(HueBand(265f, 50f, -12f, 0.92f, -0.045f), HueBand(200f, 40f, -8f, 0.88f, -0.02f),
+            HueBand(140f, 45f, -10f, 0.70f, -0.015f), HueBand(100f, 30f, -6f, 0.78f, -0.005f),
+            HueBand(55f, 30f, -2f, 0.92f), HueBand(25f, 35f, 6f, 0.95f, -0.025f), HueBand(305f, 40f, -10f, 0.6f)),
+        shadowTint = ab(-0.004f, -0.006f), highlightTint = ab(0.004f, 0.006f),
         swatch = 0xFF8AA0AE),
     FilmSim("Reala Ace", "Reala Ace", "True-to-life colour with crisp tone",
         shadowTone = 0.22f, highlightTone = 0.18f, saturation = 1.02f, swatch = 0xFF85ABD0),
