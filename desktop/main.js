@@ -31,7 +31,8 @@ const opened = new Map();  // id -> path, served to the page at app://lumora/__o
 let openId = 0;
 
 // ---------------------------------------------------------------- single instance + "Open with"
-if (!app.requestSingleInstanceLock()) { app.quit(); }
+// A second copy (e.g. "Open with" while Lumora is open) hands its files to the first one and stops at once.
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 app.on('second-instance', (_e, argv) => {
   queueOpen(photoArgs(argv));
   if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
@@ -49,8 +50,12 @@ function flushOpen() {
   if (!pendingOpen.length || !win) return;
   const items = pendingOpen.splice(0).map(p => { const id = String(++openId); opened.set(id, p); return { id, name: path.basename(p) }; });
   // Same path the web app uses for drag-and-drop: switch to the Studio and import the files.
+  // Wait until the app has finished loading the saved Studio (boot sets the RAW file filter right after),
+  // otherwise the loaded Studio would replace the photos we add.
   const js = `(async () => {
     const items = ${JSON.stringify(items)};
+    const ready = () => { const f = document.getElementById('file'); return !!(f && /\\.raf/i.test(f.accept) && typeof importFiles === 'function'); };
+    for (let i = 0; i < 150 && !ready(); i++) await new Promise(r => setTimeout(r, 100));
     const files = [];
     for (const it of items) { const r = await fetch('${ORIGIN}/__open/' + it.id); if (r.ok) files.push(new File([await r.blob()], it.name)); }
     if (!files.length || typeof importFiles !== 'function') return;
@@ -61,23 +66,25 @@ function flushOpen() {
 }
 
 // ---------------------------------------------------------------- serving the web app
-function serve(request) {
+async function serve(request) {
   const url = new URL(request.url);
   let rel = decodeURIComponent(url.pathname);
   if (rel.startsWith('/__open/')) {
     const p = opened.get(rel.slice(8));
     if (!p) return new Response('Not found', { status: 404 });
-    return new Response(fs.readFileSync(p), { headers: { 'content-type': 'application/octet-stream' } });
+    try { return new Response(await fs.promises.readFile(p), { headers: { 'content-type': 'application/octet-stream' } }); }
+    catch (e) { return new Response('Not found', { status: 404 }); }
   }
   if (rel === '/' || rel === '') rel = '/index.html';
   // The desktop app ships its files with every version, so the offline service worker is not used.
   if (rel === '/sw.js') return new Response('Not found', { status: 404 });
   const file = path.normalize(path.join(WEB_DIR, rel));
-  if (!file.startsWith(WEB_DIR + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-    return new Response('Not found', { status: 404 });
-  }
-  const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
-  return new Response(fs.readFileSync(file), { headers: { 'content-type': type, 'cache-control': 'no-cache' } });
+  if (!file.startsWith(WEB_DIR + path.sep)) return new Response('Not found', { status: 404 });
+  try {
+    const data = await fs.promises.readFile(file);
+    const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    return new Response(data, { headers: { 'content-type': type, 'cache-control': 'no-cache' } });
+  } catch (e) { return new Response('Not found', { status: 404 }); }
 }
 
 // ---------------------------------------------------------------- exports go to Pictures/Lumora Film
@@ -100,8 +107,11 @@ function getUpdater() {
   try { updater = require('electron-updater').autoUpdater; } catch (e) { updater = false; }
   return updater;
 }
-function versionNewer(a, b) { // is a newer than b? ("1.4.0" vs "1.3.0")
-  const pa = String(a).replace(/^[^\d]*/, '').split('.').map(Number), pb = String(b).replace(/^[^\d]*/, '').split('.').map(Number);
+// Reads "1.4", "V-1.4", "Lumora Film V-1.4 build 70" or "1.4.0" as [1, 4, 0].
+function parseVersion(v) { const m = String(v).match(/(\d+)\.(\d+)(?:\.(\d+))?/); return m ? [Number(m[1]), Number(m[2]), Number(m[3] || 0)] : null; }
+function versionNewer(a, b) { // is a newer than b?
+  const pa = parseVersion(a), pb = parseVersion(b);
+  if (!pa || !pb) return false;
   for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0); }
   return false;
 }
@@ -131,11 +141,11 @@ async function checkForUpdates(manual) {
   try {
     const res = await fetch('https://api.github.com/repos/julian-ymo/Film-Desk/releases/latest', { headers: { accept: 'application/vnd.github+json' } });
     const rel = await res.json();
-    const latest = rel && rel.name && /\d+\.\d+/.test(rel.name) ? rel.name : (rel && rel.tag_name) || '';
+    const latest = (rel && parseVersion(rel.name) ? rel.name : (rel && rel.tag_name)) || '';
     const hasMac = rel && Array.isArray(rel.assets) && rel.assets.some(a => /\.dmg$/i.test(a.name));
     if (hasMac && versionNewer(latest, app.getVersion())) {
       const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['Download', 'Later'], defaultId: 0, cancelId: 1,
-        message: `Lumora Film ${latest.replace(/^[^\d]*/, '')} is available`, detail: 'Download the new version and drag it into Applications. Your photos and recipes are kept.' });
+        message: `Lumora Film ${parseVersion(latest).slice(0, 2).join('.')} is available`, detail: 'Download the new version and drag it into Applications. Your photos and recipes are kept.' });
       if (r.response === 0) shell.openExternal(RELEASES);
     } else if (manual) {
       dialog.showMessageBox(win, { message: `You have the latest version (${app.getVersion()}).` });
