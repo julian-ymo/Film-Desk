@@ -1,5 +1,16 @@
 package com.filmdesk.app.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -182,13 +193,59 @@ internal class CropZoom {
     }
 }
 
-private fun cropBadge(vm: EditorViewModel, iw: Int, ih: Int): String {
+/** ✕ · "Crop / ratio · size" · ✓ Apply, under the crop tools. Plus the "Keep this crop?" question. */
+@Composable
+internal fun CropConfirmBar(vm: EditorViewModel) {
+    val bmp = vm.preview
+    val info = if (bmp != null) cropBadge(vm, bmp.width, bmp.height, forBar = true) else ""
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .border(1.dp, FD.Line, CircleShape)
+                .clickable(onClickLabel = "Cancel crop", role = Role.Button) { vm.cancelCrop() }
+                .semantics { contentDescription = "Cancel crop" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Close, contentDescription = null, tint = FD.Text, modifier = Modifier.size(20.dp)) }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Crop", color = FD.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            if (info.isNotEmpty()) Text(info, color = FD.Muted, fontSize = 11.sp, fontFamily = FD.Mono, maxLines = 1)
+        }
+        Button(
+            onClick = { vm.applyCrop() },
+            colors = ButtonDefaults.buttonColors(containerColor = FD.Amber, contentColor = FD.OnAmber),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            modifier = Modifier.height(42.dp),
+        ) {
+            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Apply", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        }
+    }
+    if (vm.cropAskOpen) {
+        AlertDialog(
+            onDismissRequest = { vm.dismissCropAsk() },
+            title = { Text("Keep this crop?") },
+            text = { Text("You changed the crop but didn't tap Apply.") },
+            confirmButton = { TextButton(onClick = { vm.applyCrop() }) { Text("Apply", color = FD.Amber, fontWeight = FontWeight.SemiBold) } },
+            dismissButton = { TextButton(onClick = { vm.cancelCrop() }) { Text("Discard", color = FD.Muted) } },
+            containerColor = FD.Surface,
+        )
+    }
+}
+
+private fun cropBadge(vm: EditorViewModel, iw: Int, ih: Int, forBar: Boolean = false): String {
     val p = vm.params
-    if (vm.straightening) return signedDeg(p.straighten) + " · STRAIGHTEN"
+    if (vm.straightening && !forBar) return signedDeg(p.straighten) + " · STRAIGHTEN"
     val r = p.cropRect(iw, ih)
     val k = if (vm.fullLongEdge > 0) vm.fullLongEdge / max(iw, ih).toFloat() else 1f
     val pw = ((r[2] - r[0]) * iw * k).roundToInt()
     val ph = ((r[3] - r[1]) * ih * k).roundToInt()
+    if (forBar) return (if (p.aspect == ASPECT_FREE) "Free" else ratioLabel(p.aspect, p.aspectFlip)) + " · $pw × $ph"
     val name = if (p.aspect == ASPECT_FREE) "FREE" else ratioLabel(p.aspect, p.aspectFlip).uppercase().replace(":", " : ")
     return "$name · $pw × $ph"
 }

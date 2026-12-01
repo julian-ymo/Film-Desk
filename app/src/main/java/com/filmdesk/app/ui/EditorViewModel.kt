@@ -111,10 +111,68 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         get() = tabState
         set(v) {
             if (sheet != null) doneSheet()
-            val was = tabState
-            tabState = v
-            if ((was == EditorTab.Crop) != (v == EditorTab.Crop)) requestRender()
+            // Leaving Crop with a crop that wasn't applied: ask first (Apply / Discard).
+            if (tabState == EditorTab.Crop && v != EditorTab.Crop && cropChanged) {
+                cropAskTab = v
+                return
+            }
+            switchTab(v)
         }
+
+    private fun switchTab(v: EditorTab) {
+        val was = tabState
+        if (v == EditorTab.Crop && was != EditorTab.Crop) {
+            cropBefore = params
+            cropFrom = was
+        }
+        if (v != EditorTab.Crop) cropBefore = null
+        tabState = v
+        if ((was == EditorTab.Crop) != (v == EditorTab.Crop)) requestRender()
+    }
+
+    // ------------------------------------------------------------ crop confirm
+    /** Settings when Crop was opened: ✕ / Discard go back to their crop. */
+    private var cropBefore: EditParams? = null
+    /** The tab Crop was opened from: Apply and ✕ go back there. */
+    private var cropFrom = EditorTab.Film
+    /** "Keep this crop?" is open: for leaving to this tab, or (with [cropAskBack]) for Back. */
+    var cropAskTab by mutableStateOf<EditorTab?>(null); private set
+    var cropAskBack by mutableStateOf(false); private set
+    val cropAskOpen: Boolean get() = cropAskTab != null || cropAskBack
+
+    /** True when the crop, turn, flip or straighten differ from when Crop was opened. */
+    val cropChanged: Boolean
+        get() = cropBefore?.let { params.withGeometryOf(it) != params } ?: false
+
+    /** ✓ Apply (or Apply in the question): keep the crop and go back. */
+    fun applyCrop() {
+        val changed = cropChanged
+        commit()
+        leaveCrop()
+        if (changed) message = "Crop applied"
+    }
+
+    /** ✕ (or Discard): put the crop back as it was when Crop was opened, and go back. */
+    fun cancelCrop() {
+        cropBefore?.let { b -> if (params.withGeometryOf(b) != params) change(params.withGeometryOf(b)) }
+        leaveCrop()
+    }
+
+    /** Closes "Keep this crop?" and stays in Crop. */
+    fun dismissCropAsk() {
+        cropAskTab = null
+        cropAskBack = false
+    }
+
+    private fun leaveCrop() {
+        val toBack = cropAskBack
+        val target = cropAskTab ?: cropFrom
+        cropAskTab = null
+        cropAskBack = false
+        cropBefore = null
+        switchTab(if (target == EditorTab.Crop) EditorTab.Film else target)
+        if (toBack) back()
+    }
 
     // ------------------------------------------------------------- option sheets
     /** The open option panel (e.g. "q:hl", "pro:Contrast", "film"), or null. */
@@ -476,13 +534,21 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun navigate(to: Screen) {
         if (to == screen) return
-        if (screen == Screen.Editor) flushSave()
+        if (screen == Screen.Editor) { flushSave(); dropDetail() }
         backStack.add(screen)
         screen = to
     }
 
     /** Returns false when there is nothing to go back to (the system closes the app). */
     fun back(): Boolean {
+        if (screen == Screen.Editor && cropAskOpen) {
+            dismissCropAsk()
+            return true
+        }
+        if (screen == Screen.Editor && tabState == EditorTab.Crop && cropChanged) {
+            cropAskBack = true
+            return true
+        }
         if (screen == Screen.Editor && sheet != null) {
             // Back closes the open panel and keeps its changes everywhere (✕ cancels).
             doneSheet()
@@ -562,8 +628,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
             stats = withContext(Dispatchers.Default) { ImageEngine.computeStats(bmp) }
             currentId = id
+            dropDetail(); detailFailed = false
             params = start
             committed = params
+            // A photo opened while Crop is showing: ✕ goes back to this photo's own crop.
+            if (tabState == EditorTab.Crop) cropBefore = start
+            cropAskTab = null; cropAskBack = false
             undoStack.clear(); redoStack.clear(); updateUndo()
             loading = false
             requestRender()
@@ -571,6 +641,68 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             recipeThumbUri = null
             renderRecipeThumbs()
         }
+    }
+
+    // ------------------------------------------------------------ zoom detail
+    /**
+     * While zoomed in, the photo is drawn again from a much larger copy of the original
+     * (up to full size, within memory limits), so grain, sharpening and noise show as exported.
+     */
+    var detail by mutableStateOf<Bitmap?>(null); private set
+    var detailFor by mutableStateOf<EditParams?>(null); private set
+    private var detailSrc: Bitmap? = null
+    private var detailSrcUri: Uri? = null
+    private var detailJob: Job? = null
+    private var detailFailed = false
+
+    /** Long edge of the original divided by the editing copy's: how much sharper detail can get. */
+    val detailGain: Float
+        get() {
+            val s = source ?: return 1f
+            return if (fullLongEdge > 0) fullLongEdge / max(s.width, s.height).toFloat() else 1f
+        }
+
+    /** Asks for a sharp version of the current edit (after a short pause, so dragging stays smooth). */
+    fun requestDetail() {
+        val uri = sourceUri ?: return
+        val p = params
+        if (detailFailed || (detail != null && detailFor == p)) return
+        if (tabState == EditorTab.Crop) return
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
+            delay(350)
+            val ctx = getApplication<Application>()
+            val src0 = source ?: return@launch
+            val edge = minOf(fullLongEdge, BitmapIO.maxExportLongEdge(), DETAIL_MAX_EDGE)
+            // Not worth it when the original is barely larger than the editing copy.
+            if (edge < max(src0.width, src0.height) * 1.25f) return@launch
+            try {
+                val src = detailSrc.takeIf { detailSrcUri == uri } ?: withContext(Dispatchers.IO) {
+                    BitmapIO.decode(ctx, uri, edge)
+                }?.also { detailSrc = it; detailSrcUri = uri } ?: return@launch
+                val st = stats
+                val out = withContext(Dispatchers.Default) { ImageEngine.render(src, p, st) }
+                if (params == p && sourceUri == uri) {
+                    detail = out
+                    detailFor = p
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: OutOfMemoryError) {
+                // Not enough memory on this phone: keep showing the normal preview.
+                dropDetail(); detailFailed = true
+            } catch (e: Exception) {
+                // Optional extra: the normal preview stays.
+            }
+        }
+    }
+
+    /** Frees the sharp copy (zoomed back out, other photo, left the editor). */
+    fun dropDetail(keepSource: Boolean = false) {
+        detailJob?.cancel()
+        detail = null
+        detailFor = null
+        if (!keepSource) { detailSrc = null; detailSrcUri = null }
     }
 
     private fun requestRender() {
@@ -1196,6 +1328,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         const val MAX_THUMBS_IN_MEMORY = 150
         /** Preview long edge: sharp on phones and foldables, fast enough on low-end chips. */
         const val PREVIEW_EDGE = 1440
+        /** Largest sharp copy drawn while zoomed in (about 16 MP). */
+        const val DETAIL_MAX_EDGE = 4900
         const val THUMB_EDGE = 200
     }
 }

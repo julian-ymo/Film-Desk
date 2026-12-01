@@ -1,5 +1,27 @@
 package com.filmdesk.app.ui
 
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.Stable
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -152,7 +174,11 @@ private fun BottomArea(vm: EditorViewModel, modifier: Modifier) {
                 EditorTab.Film -> FilmTab(vm)
                 EditorTab.QMenu -> QMenuPanel(vm)
                 EditorTab.Pro -> ProPanel(vm)
-                EditorTab.Crop -> Column(Modifier.verticalScroll(rememberScrollState())) { CropTools(vm) }
+                EditorTab.Crop -> Column {
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { CropTools(vm) }
+                    HorizontalDivider(color = FD.Line, thickness = 0.5.dp)
+                    CropConfirmBar(vm)
+                }
             }
             sheet == "film" -> FilmStrengthSheet(vm)
             sheet.startsWith("pro:") -> ProSheet(vm, sheet.removePrefix("pro:"))
@@ -264,39 +290,104 @@ private fun EditorTopBar(vm: EditorViewModel) {
 internal fun PreviewArea(vm: EditorViewModel, modifier: Modifier) {
     var showOriginal by remember { mutableStateOf(false) }
     val picking = vm.curvePicker
-    val imgW = vm.preview?.width ?: 0
-    val imgH = vm.preview?.height ?: 0
-    Box(
-        modifier
-            .background(Color.Black)
-            .pointerInput(picking, imgW, imgH) {
-                if (picking && imgW > 0 && imgH > 0) {
-                    // Curve eyedropper: map the tap from the fitted image to the bitmap.
-                    detectTapGestures(onTap = { pos ->
-                        val bw = size.width.toFloat(); val bh = size.height.toFloat()
-                        val scale = minOf(bw / imgW, bh / imgH)
-                        val dw = imgW * scale; val dh = imgH * scale
-                        val fx = (pos.x - (bw - dw) / 2f) / dw
-                        val fy = (pos.y - (bh - dh) / 2f) / dh
-                        if (fx in 0f..1f && fy in 0f..1f) vm.sampleAt(fx, fy)
-                    })
-                } else {
-                    detectTapGestures(onPress = {
-                        showOriginal = true
-                        tryAwaitRelease()
-                        showOriginal = false
-                    })
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        val bmp: Bitmap? = if (showOriginal) (vm.original ?: vm.source) else (vm.preview ?: vm.source)
-        if (vm.loading || bmp == null) {
-            CircularProgressIndicator(color = FD.Amber)
-        } else {
-            val img = remember(bmp) { bmp.asImageBitmap() }
-            Image(img, contentDescription = "Photo preview", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    val shown: Bitmap? = vm.preview ?: vm.source
+    val imgW = shown?.width ?: 0
+    val imgH = shown?.height ?: 0
+    // Zoom: 1 = fitted. Reset for another photo or a new crop shape.
+    val zoom = remember(vm.currentId, imgW, imgH) { PhotoZoom() }
+    BoxWithConstraints(modifier.background(Color.Black).clipToBounds(), contentAlignment = Alignment.Center) {
+        val boxW = constraints.maxWidth.toFloat()
+        val boxH = constraints.maxHeight.toFloat()
+        val fit = if (imgW > 0 && imgH > 0) min(boxW / imgW, boxH / imgH) else 1f
+        zoom.layout(boxW, boxH, imgW * fit, imgH * fit)
+        // Zoom at which one screen pixel shows one pixel of the original photo.
+        val oneToOne = (vm.detailGain / fit).coerceAtLeast(1f)
+        zoom.maxZoom = max(4f, oneToOne * 2f).coerceAtMost(16f)
+        val zoomedIn = zoom.zoom > 1.01f
+        // Sharp copy once the editing copy's pixels get enlarged.
+        val wantDetail = zoom.zoom * fit > 1.15f
+        LaunchedEffect(wantDetail, vm.params, vm.currentId) {
+            if (wantDetail) vm.requestDetail()
         }
+        LaunchedEffect(zoomedIn) { if (!zoomedIn) vm.dropDetail(keepSource = true) }
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(picking, imgW, imgH) {
+                    detectTapGestures(
+                        onTap = { pos ->
+                            if (picking && imgW > 0 && imgH > 0) {
+                                // Curve eyedropper: map the tap through the zoom to the bitmap.
+                                val (fx, fy) = zoom.toImage(pos)
+                                if (fx in 0f..1f && fy in 0f..1f) vm.sampleAt(fx, fy)
+                            }
+                        },
+                        onDoubleTap = { pos -> zoom.toggle(pos, if (oneToOne >= 1.5f) oneToOne else 2.5f) },
+                        onPress = {
+                            if (!picking) {
+                                // Hold to compare: shown after a moment, so a pan or pinch doesn't flash it.
+                                coroutineScope {
+                                    val show = launch { delay(180); showOriginal = true }
+                                    tryAwaitRelease()
+                                    show.cancel()
+                                    showOriginal = false
+                                }
+                            }
+                        },
+                    )
+                }
+                .pointerInput(zoom) {
+                    // Two fingers: zoom around the fingers. One finger moves a zoomed photo.
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var panning = false
+                        var travel = 0f
+                        do {
+                            val e = awaitPointerEvent()
+                            val pressed = e.changes.count { it.pressed }
+                            if (pressed >= 2) {
+                                zoom.zoomBy(e.calculateZoom(), e.calculateCentroid(useCurrent = true))
+                                zoom.panBy(e.calculatePan())
+                                e.changes.forEach { it.consume() }
+                                panning = true
+                            } else if (pressed == 1 && zoom.zoom > 1.01f) {
+                                val pan = e.calculatePan()
+                                if (!panning) {
+                                    travel += pan.getDistance()
+                                    if (travel > viewConfiguration.touchSlop) panning = true
+                                }
+                                if (panning) {
+                                    zoom.panBy(pan)
+                                    e.changes.forEach { it.consume() }
+                                }
+                            }
+                        } while (e.changes.any { it.pressed })
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            val sharp = vm.detail.takeIf { zoomedIn && vm.detailFor == vm.params }
+            val bmp: Bitmap? = if (showOriginal) (vm.original ?: vm.source) else (sharp ?: vm.preview ?: vm.source)
+            if (vm.loading || bmp == null) {
+                CircularProgressIndicator(color = FD.Amber)
+            } else {
+                val img = remember(bmp) { bmp.asImageBitmap() }
+                val density = LocalDensity.current
+                Image(
+                    img, contentDescription = "Photo preview",
+                    modifier = Modifier
+                        .size(with(density) { (imgW * fit).toDp() }, with(density) { (imgH * fit).toDp() })
+                        .graphicsLayer {
+                            scaleX = zoom.zoom; scaleY = zoom.zoom
+                            translationX = zoom.pan.x; translationY = zoom.pan.y
+                        },
+                    contentScale = ContentScale.FillBounds,
+                    filterQuality = FilterQuality.High,
+                )
+            }
+        }
+
         val sim = FILM_SIMS[vm.params.sim]
         Text(
             (if (vm.currentIsRaw) "RAW · " else "") +
@@ -310,9 +401,110 @@ internal fun PreviewArea(vm: EditorViewModel, modifier: Modifier) {
                 modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(14.dp),
             )
         }
-        if (picking && !vm.loading && bmp != null) {
+        if (zoomedIn && !vm.loading) {
+            // Zoom level (1:1 = one pixel of the original per screen pixel), map and Fit.
+            val pct = zoom.zoom / oneToOne
+            Text(
+                if (abs(pct - 1f) < 0.04f) "1:1" else "${(pct * 100).roundToInt()}%",
+                color = FD.Amber, fontSize = 12.sp, fontFamily = FD.Mono,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = if (vm.rendering) 34.dp else 10.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xBF0A0A0A))
+                    .border(1.dp, Color(0xFF444444), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+            shown?.let { ZoomMap(it, zoom, Modifier.align(Alignment.BottomStart).padding(10.dp)) }
+            Text(
+                "Fit", color = FD.Text, fontSize = 13.sp,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(Color(0xCC0A0A0A))
+                    .border(1.dp, Color(0xFF555555), RoundedCornerShape(16.dp))
+                    .clickable(onClickLabel = "Fit the photo") { zoom.reset() }
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+            )
+        }
+        if (picking && !vm.loading && shown != null) {
             Badge("TAP TO SAMPLE A COLOUR", Modifier.align(Alignment.BottomCenter).padding(10.dp))
         }
+    }
+}
+
+/** Small map in the corner while zoomed in: the whole photo and the part on screen. */
+@Composable
+private fun ZoomMap(bmp: Bitmap, zoom: PhotoZoom, modifier: Modifier) {
+    val img = remember(bmp) { bmp.asImageBitmap() }
+    val ratio = bmp.width / bmp.height.toFloat()
+    val w = if (ratio >= 1f) 96.dp else 96.dp * ratio
+    val h = if (ratio >= 1f) 96.dp / ratio else 96.dp
+    Box(modifier.size(w, h).clip(RoundedCornerShape(4.dp)).border(1.dp, Color(0xFF666666), RoundedCornerShape(4.dp))) {
+        Image(img, contentDescription = null, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.55f }, contentScale = ContentScale.FillBounds)
+        Canvas(Modifier.fillMaxSize()) {
+            val r = zoom.visibleRect()
+            drawRect(
+                FD.Amber, topLeft = Offset(r[0] * size.width, r[1] * size.height),
+                size = Size((r[2] - r[0]) * size.width, (r[3] - r[1]) * size.height),
+                style = Stroke(2.dp.toPx()),
+            )
+        }
+    }
+}
+
+/** Pinch-zoom state of the photo preview. Pan is the photo centre's offset from the view centre (px). */
+@Stable
+internal class PhotoZoom {
+    var zoom by mutableFloatStateOf(1f); private set
+    var pan by mutableStateOf(Offset.Zero); private set
+    var maxZoom = 8f
+    private var boxW = 1f
+    private var boxH = 1f
+    private var dw = 1f
+    private var dh = 1f
+
+    fun layout(bw: Float, bh: Float, w: Float, h: Float) {
+        boxW = bw; boxH = bh; dw = max(w, 1f); dh = max(h, 1f)
+    }
+
+    fun reset() { zoom = 1f; pan = Offset.Zero }
+
+    /** Zooms by [factor] keeping the point under [centroid] (view px) still. */
+    fun zoomBy(factor: Float, centroid: Offset) {
+        if (factor == 1f || factor.isNaN()) return
+        val z0 = zoom
+        val z1 = (z0 * factor).coerceIn(1f, maxZoom)
+        val c = centroid - Offset(boxW / 2f, boxH / 2f)
+        pan = c - (c - pan) * (z1 / z0)
+        zoom = z1
+        clamp()
+    }
+
+    fun panBy(d: Offset) {
+        if (zoom <= 1.001f) return
+        pan += d
+        clamp()
+    }
+
+    /** Double-tap: zoom to [target] around the tap, or back to fit. */
+    fun toggle(at: Offset, target: Float) {
+        if (zoom > 1.01f) reset() else zoomBy(target.coerceAtMost(maxZoom) / zoom, at)
+    }
+
+    /** View position → fraction of the photo (0..1 inside it). */
+    fun toImage(pos: Offset): Pair<Float, Float> {
+        val p = (pos - Offset(boxW / 2f, boxH / 2f) - pan) / zoom
+        return (p.x / dw + 0.5f) to (p.y / dh + 0.5f)
+    }
+
+    /** Part of the photo on screen, as fractions [l, t, r, b]. */
+    fun visibleRect(): FloatArray {
+        val (l, t) = toImage(Offset.Zero)
+        val (r, b) = toImage(Offset(boxW, boxH))
+        return floatArrayOf(l.coerceIn(0f, 1f), t.coerceIn(0f, 1f), r.coerceIn(0f, 1f), b.coerceIn(0f, 1f))
+    }
+
+    private fun clamp() {
+        if (zoom <= 1.001f) { zoom = 1f; pan = Offset.Zero; return }
+        val mx = max(0f, (dw * zoom - boxW) / 2f)
+        val my = max(0f, (dh * zoom - boxH) / 2f)
+        pan = Offset(pan.x.coerceIn(-mx, mx), pan.y.coerceIn(-my, my))
     }
 }
 
