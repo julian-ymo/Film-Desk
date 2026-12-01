@@ -59,19 +59,24 @@ function graph() {
   graphEl.addEventListener('pointerdown', e => { down = Object.assign(pos(e), { id: e.pointerId, moved: false }); graphEl.setPointerCapture(e.pointerId); });
   graphEl.addEventListener('pointermove', e => {
     if (!down || e.pointerId !== down.id) return;
-    const p = pos(e);
+    const p = pos(e), g = graphArea(p.w, p.h);
     if (!down.moved) {
       if (Math.hypot(p.x - down.x, p.y - down.y) < 5) return;
       down.moved = true; S.dragging = true;
       working = M.curve(S.params, S.curveCh).slice();
-      let i = nearestPt(working, down, down.w, down.h, 34);
-      if (i < 0) { const ins = insertPt(working, down, down.w, down.h); if (ins) { working = ins[0]; i = ins[1]; } }
+      // End points get a bigger touch area: they sit in the corners.
+      let i = nearestPt(working, down, g, 34, 44);
+      if (i < 0) { const ins = insertPt(working, down, g); if (ins) { working = ins[0]; i = ins[1]; } }
       curveActive = i;
+      // Finger-to-point offset, so the point moves with the finger instead of jumping under it.
+      if (i >= 0) { const q = g.toPx(working[i * 2], working[i * 2 + 1]); down.gx = q.x - down.x; down.gy = q.y - down.y; }
     }
     const i = curveActive;
     if (i < 0) return;
-    const n = working.length / 2, y = clamp(1 - p.y / p.h, 0, 1);
-    const x = i === 0 ? 0 : i === n - 1 ? 1 : clamp(p.x / p.w, working[(i - 1) * 2] + 0.01, working[(i + 1) * 2] - 0.01);
+    const n = working.length / 2, y = g.toY(p.y + down.gy);
+    // End points slide along their own side: black point right, white point left; never past a neighbour.
+    const lo = i === 0 ? 0 : working[(i - 1) * 2] + 0.01, hi = i === n - 1 ? 1 : working[(i + 1) * 2] - 0.01;
+    const x = clamp(g.toX(p.x + down.gx), lo, hi);
     working[i * 2] = x; working[i * 2 + 1] = y;
     updateParams(M.withCurve(S.params, S.curveCh, working.slice()));
   });
@@ -82,14 +87,15 @@ function graph() {
     const now = Date.now();
     if (lastTap && now - lastTap.t < 320 && Math.hypot(d.x - lastTap.x, d.y - lastTap.y) < 30) {
       clearTimeout(tapTimer); lastTap = null;
-      const pts = M.curve(S.params, S.curveCh), i = nearestPt(pts, d, d.w, d.h, 30);
+      const pts = M.curve(S.params, S.curveCh), i = nearestPt(pts, d, graphArea(d.w, d.h), 30, 30);
       if (i > 0 && i < pts.length / 2 - 1) { const l = pts.slice(); l.splice(i * 2, 2); change(M.withCurve(S.params, S.curveCh, l)); }
       return;
     }
     lastTap = { t: now, x: d.x, y: d.y };
     tapTimer = setTimeout(() => {
       const pts = M.curve(S.params, S.curveCh);
-      if (nearestPt(pts, d, d.w, d.h, 30) < 0) { const ins = insertPt(pts, d, d.w, d.h); if (ins) change(M.withCurve(S.params, S.curveCh, ins[0])); }
+      const g = graphArea(d.w, d.h);
+      if (nearestPt(pts, d, g, 30, 44) < 0) { const ins = insertPt(pts, d, g); if (ins) change(M.withCurve(S.params, S.curveCh, ins[0])); }
     }, 300);
   };
   graphEl.addEventListener('pointerup', up);
@@ -97,15 +103,32 @@ function graph() {
   new ResizeObserver(() => drawGraph()).observe(box);
   return box;
 }
-function nearestPt(pts, p, w, hh, radius) {
-  let best = -1, bestD = radius;
-  for (let i = 0; i < pts.length / 2; i++) { const d = Math.hypot(pts[i * 2] * w - p.x, (1 - pts[i * 2 + 1]) * hh - p.y); if (d <= bestD) { bestD = d; best = i; } }
+/** Space around the graph so the corner points are fully visible and easy to grab. */
+const CURVE_INSET = 12;
+/** Maps curve values (0..1) to canvas pixels inside the inset, and back. */
+function graphArea(width, height) {
+  const ins = CURVE_INSET, w = Math.max(1, width - 2 * ins), hh = Math.max(1, height - 2 * ins);
+  return { ins, w, h: hh,
+    toPx: (x, y) => ({ x: ins + x * w, y: ins + (1 - y) * hh }),
+    toX: px => clamp((px - ins) / w, 0, 1), toY: py => clamp(1 - (py - ins) / hh, 0, 1) };
+}
+/** Index of the point nearest [p] within reach (end points: [endRadius]), or −1. */
+function nearestPt(pts, p, g, radius, endRadius) {
+  let best = -1, bestD = Infinity;
+  const n = pts.length / 2;
+  for (let i = 0; i < n; i++) {
+    const q = g.toPx(pts[i * 2], pts[i * 2 + 1]), d = Math.hypot(q.x - p.x, q.y - p.y);
+    const reach = i === 0 || i === n - 1 ? endRadius : radius;
+    if (d <= reach && d < bestD) { bestD = d; best = i; }
+  }
   return best;
 }
-function insertPt(pts, p, w, hh) {
+/** Adds a point at [p] (kept in x order), only between the two end points. */
+function insertPt(pts, p, g) {
   const n = pts.length / 2;
   if (n >= M.MAX_CURVE_POINTS) return null;
-  const x = clamp(p.x / w, 0.01, 0.99), y = clamp(1 - p.y / hh, 0, 1);
+  const x = g.toX(p.x), y = g.toY(p.y);
+  if (x <= pts[0] + 0.02 || x >= pts[(n - 1) * 2] - 0.02) return null;
   let idx = n - 1;
   for (let i = 1; i < n; i++) if (x < pts[i * 2]) { idx = i; break; }
   if (x - pts[(idx - 1) * 2] < 0.02 || pts[idx * 2] - x < 0.02) return null;
@@ -117,10 +140,13 @@ function drawGraph() {
   const p = S.params, ch = S.curveCh;
   graphLabel.textContent = S.picker ? 'Tap the photo to see that colour on the curves' : ch === 0 && p.curveLinked ? 'Y · linked' : ch === 0 ? 'Y · brightness only' : CH_LABELS[ch];
   graphLabel.classList.toggle('amber', S.picker);
-  const w = graphEl.clientWidth, hh = graphEl.clientHeight;
-  if (!w || !hh) return;
-  const g = dprCanvas(graphEl, w, hh);
-  g.clearRect(0, 0, w, hh);
+  const cw = graphEl.clientWidth, ch0 = graphEl.clientHeight;
+  if (!cw || !ch0) return;
+  const g = dprCanvas(graphEl, cw, ch0);
+  g.clearRect(0, 0, cw, ch0);
+  // Draw inside an inset so the corner points are fully visible.
+  const area = graphArea(cw, ch0), w = area.w, hh = area.h;
+  g.save(); g.translate(area.ins, area.ins);
   for (let k = 1; k <= 7; k++) {
     g.strokeStyle = k % 2 === 0 ? '#2C2D31' : 'rgba(44,45,49,.5)'; g.lineWidth = 1; g.beginPath();
     g.moveTo(w * k / 8, 0); g.lineTo(w * k / 8, hh); g.moveTo(0, hh * k / 8); g.lineTo(w, hh * k / 8); g.stroke();
@@ -155,6 +181,7 @@ function drawGraph() {
     g.fillStyle = i === curveActive ? C.amber : '#fff'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
     if (i !== curveActive) { g.fillStyle = '#18191B'; g.beginPath(); g.arc(x, y, r * 0.45, 0, Math.PI * 2); g.fill(); }
   }
+  g.restore();
 }
 function chButton(i, selected, edited, label, onclick) {
   return h('button', { class: 'chbtn' + (edited ? ' edited' : ''), 'aria-label': label, 'aria-pressed': String(selected), onclick,

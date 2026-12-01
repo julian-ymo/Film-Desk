@@ -42,7 +42,14 @@ async function loadStudio() {
   const all = (await DB.all().catch(() => null)) || [];
   all.sort((a, b) => b.added - a.added);
   S.studio = all.map(it => ({ id: it.id, name: it.name, added: it.added, params: it.params ? M.fromJson(it.params) : null, blob: it.blob, thumb: it.thumb || null, raw: !!it.raw }));
+  // When a film look changes in an update, saved previews show the old look: redraw them.
+  if (LS.get('thumbLooks', 1) !== THUMB_LOOK_VERSION) {
+    S.studio.forEach(it => { if (it.thumb) { it.thumb = null; storeItem(it); } });
+    LS.set('thumbLooks', THUMB_LOOK_VERSION);
+  }
 }
+/** Raise this whenever a film look or the image engine changes how photos look. */
+const THUMB_LOOK_VERSION = 2;
 function storeItem(it) {
   return DB.put({ id: it.id, name: it.name, added: it.added, params: it.params ? M.toJson(it.params) : null, blob: it.blob, thumb: it.thumb || null, raw: !!it.raw })
     .catch(() => toast('Could not save to this browser’s storage — it may be full'));

@@ -1,11 +1,11 @@
 /* Lumora Film web — offline support. Keeps a copy of the app so it opens without internet.
  * Photos are never sent anywhere; they stay in the browser's own storage. */
 'use strict';
-const CACHE = 'filmdesk-v15';
+const CACHE = 'filmdesk-v16';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'icon-lumora.svg', 'icon-lumora-192.png', 'icon-lumora-512.png', 'material-icons.woff',
-  'model.js?v=11', 'engine.js?v=11', 'files.js?v=11', 'raw.js?v=11', 'libraw.wasm?v=1', 'worker.js?v=11',
-  'app-core.js?v=11', 'app-vm.js?v=11', 'app-ui.js?v=11', 'app-curvecrop.js?v=11', 'app-pages.js?v=11',
+  'model.js?v=12', 'engine.js?v=12', 'files.js?v=12', 'raw.js?v=12', 'libraw.wasm?v=1', 'worker.js?v=12',
+  'app-core.js?v=12', 'app-vm.js?v=12', 'app-ui.js?v=12', 'app-curvecrop.js?v=12', 'app-pages.js?v=12',
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

@@ -18,9 +18,13 @@
       bands: [band(25, 40, -6, 1.10, -0.01), band(140, 45, 0, 1.15, -0.01), band(265, 45, -4, 1.18, -0.035), band(305, 40, 0, 1.2)], swatch: '#4C8FE0' }),
     sim('Astia / Soft', 'Astia', 'Soft contrast, gentle skin tones', { shadowTone: 0, highlightTone: -0.06, saturation: 1.10,
       bands: [band(55, 30, 0, 0.88, 0.015), band(265, 45, 0, 1.05, 0.02)], swatch: '#9DBBDD' }),
-    sim('Classic Chrome', 'Classic Chrome', 'Muted colour, firm shadows — documentary look', { shadowTone: 0.32, highlightTone: -0.06, saturation: 0.74,
-      bands: [band(265, 50, -14, 0.80), band(140, 45, -8, 0.72, -0.01), band(25, 35, 6, 0.85), band(305, 40, -10, 0.6)],
-      shadowTint: [-0.006, -0.008], highlightTint: [0.004, 0.008], swatch: '#8AA0AE' }),
+    sim('Classic Chrome', 'Classic Chrome', 'Muted colour, firm shadows — documentary look', {
+      // Muted but dense colour with firm contrast (not pastel and flat like Eterna):
+      // deep, slightly teal blues; deep brown-leaning reds; olive greens; clean highlights.
+      shadowTone: 0.22, highlightTone: 0.08, saturation: 0.86,
+      bands: [band(265, 50, -12, 0.92, -0.045), band(200, 40, -8, 0.88, -0.02), band(140, 45, -10, 0.70, -0.015), band(100, 30, -6, 0.78, -0.005),
+        band(55, 30, -2, 0.92), band(25, 35, 6, 0.95, -0.025), band(305, 40, -10, 0.6)],
+      shadowTint: [-0.004, -0.006], highlightTint: [0.004, 0.006], swatch: '#8AA0AE' }),
     sim('Reala Ace', 'Reala Ace', 'True-to-life colour with crisp tone', { shadowTone: 0.22, highlightTone: 0.18, saturation: 1.02, swatch: '#85ABD0' }),
     sim('Pro Neg. Hi', 'Pro Neg Hi', 'Portrait negative, a little more contrast', { shadowTone: 0.14, highlightTone: 0.04, saturation: 0.92,
       bands: [band(55, 30, 0, 0.95, 0.01)], swatch: '#8EAAC6' }),
@@ -93,7 +97,10 @@
     pts.sort((a, b) => a[0] - b[0]);
     pts = pts.slice(0, M.MAX_CURVE_POINTS);
     if (pts.length < 2) return M.IDENTITY_CURVE.slice();
-    pts[0][0] = 0; pts[pts.length - 1][0] = 1;
+    // End points may sit inside the edges (black point moved right, white point moved left);
+    // keep them apart so there is always a usable range between them.
+    if (pts[0][0] > 0.9) pts[0][0] = 0.9;
+    if (pts[pts.length - 1][0] < pts[0][0] + 0.05) pts[pts.length - 1][0] = Math.min(1, pts[0][0] + 0.05);
     return pts.flat();
   };
 
