@@ -223,3 +223,14 @@ Commit messages end with the attribution lines required by the session. Never pu
   focused; a picture on the clipboard is imported instead. Undo/Redo stay keyboard-only (not in the menu).
   Next: Stage 5 engine additions, starting with Perspective. Owner to test: import from an SD card, the Q Menu
   White Balance box, Pro crop, Export to a folder.
+- 2026-12-01 (same run, later): Stage 5 done. Perspective (Upright Auto/Level/Vertical/Full from straight-line
+  detection in the worker, manual Vertical/Horizontal/Rotate/Aspect/Scale/Offset, Constrain crop, Grid), Color
+  Grading (3 wheels + Blending + Balance), Texture, Masks (Brush, Linear, Radial, Color Range, Luminance Range, 7
+  local adjustments each, invert/hide/delete, red overlay, handles on the photo). All saved in `params.desk`, applied
+  in preview, Library thumbnails and export. Choices: Constrain crop is off by default (as in Lightroom; grey edges
+  show until you crop or tick it); masks are placed relative to the finished (cropped) picture, so changing the crop
+  later moves them with the frame; a new Linear mask starts at −1 EV and a new Radial at +0.8 EV so you can see it.
+  Next: Stage 6 (offline AI). Plan for it: bundle onnxruntime-web (npm, copied into `desktop/ai/` by the workflow,
+  served by main.js at `/ai/…`) + U²-Netp (`u2netp.onnx`, ~4.7 MB, rembg release) for Select Subject / Background;
+  Sky as a colour/position heuristic (no model, keeps the app small) refined with the subject mask; add a CI smoke
+  test (node + onnxruntime-web on a sample image) because the workspace cannot download packages or models.
