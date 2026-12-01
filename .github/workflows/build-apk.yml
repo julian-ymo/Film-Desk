@@ -59,14 +59,29 @@ jobs:
 
       # One file, no zip: download LumoraFilm.apk straight from the Releases page.
       # https://github.com/<owner>/<repo>/releases/latest/download/LumoraFilm.apk always gets the newest build.
+      # Release notes: the app reads "version:" and the "- " lines for its What's new screen.
+      - name: Release notes
+        run: |
+          V=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+          {
+            echo "version: $V"
+            echo
+            echo "Download **LumoraFilm.apk** below and open it on your phone to install."
+            echo
+            echo "## What's new"
+            grep -E '^- ' WHATSNEW.md || echo "- Improvements and bug fixes"
+            echo
+            echo "Built from ${{ github.ref_name }} (${{ github.sha }})."
+          } > release-notes.md
+          cat release-notes.md
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Lumora Film build ${{ github.run_number }}
-          body: |
-            Built from `${{ github.ref_name }}` (${{ github.sha }}).
-            Download **LumoraFilm.apk** below and open it on your phone to install.
+          name: Lumora Film V-${{ env.APP_VERSION }} build ${{ github.run_number }}
+          body_path: release-notes.md
           files: |
             LumoraFilm.apk
             FilmDesk.apk

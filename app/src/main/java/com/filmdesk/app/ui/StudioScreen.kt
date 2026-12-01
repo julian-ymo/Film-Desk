@@ -1,5 +1,8 @@
 package com.filmdesk.app.ui
 
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.SystemUpdate
+import com.filmdesk.app.data.UpdateInfo
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -112,6 +115,7 @@ fun StudioScreen(vm: EditorViewModel) {
         }
         Column(Modifier.fillMaxSize()) {
             if (vm.selecting) SelectionTopBar(vm, shown) else StudioHeader(vm)
+            if (!vm.selecting) vm.update?.let { UpdateBar(vm, it) }
 
             vm.batchProgress?.let { p ->
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -209,6 +213,16 @@ private fun StudioHeader(vm: EditorViewModel) {
                     onClick = { menu = false; vm.openRecipes() },
                 )
                 DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text("Check for updates", color = FD.Text)
+                            Text("V-${vm.installedVersion} · build ${vm.installedBuild}", color = FD.Muted, fontSize = 11.sp)
+                        }
+                    },
+                    leadingIcon = { Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = FD.Text) },
+                    onClick = { menu = false; vm.checkForUpdate(force = true) },
+                )
+                DropdownMenuItem(
                     text = { Text("Select photos", color = FD.Text) },
                     leadingIcon = { Icon(Icons.Filled.SelectAll, contentDescription = null, tint = FD.Text) },
                     enabled = vm.studio.isNotEmpty(),
@@ -226,6 +240,90 @@ private fun StudioHeader(vm: EditorViewModel) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Filled.Add, contentDescription = "Import", tint = FD.OnAmber, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+/** "New version available · V-1.3 · build 67  [Update] ✕" at the top of the Studio. */
+@Composable
+private fun UpdateBar(vm: EditorViewModel, info: UpdateInfo) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF2A1F15))
+            .border(1.dp, Color(0xFF5A3F22), RoundedCornerShape(16.dp))
+            .clickable(onClickLabel = "See what's new") { vm.openUpdate() }
+            .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(FD.Amber),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.ArrowUpward, contentDescription = null, tint = FD.OnAmber, modifier = Modifier.size(20.dp)) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("New version available", color = FD.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(versionLabel(info), color = Color(0xFFC9B39A), fontSize = 12.sp)
+        }
+        Button(
+            onClick = { vm.openUpdate() },
+            colors = ButtonDefaults.buttonColors(containerColor = FD.Amber, contentColor = FD.OnAmber),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            modifier = Modifier.height(36.dp),
+        ) { Text("Update", fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
+        IconButton(onClick = { vm.dismissUpdate() }) {
+            Icon(Icons.Filled.Close, contentDescription = "Hide until the next version", tint = Color(0xFF8A7A6A))
+        }
+    }
+    if (vm.updateSheet) WhatsNewSheet(vm, info)
+}
+
+private fun versionLabel(info: UpdateInfo) =
+    (if (info.version.isNotEmpty()) "V-${info.version} · " else "") + "build ${info.build}"
+
+/** What's new: versions, size, the changes, then Later / Update now (with download progress). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WhatsNewSheet(vm: EditorViewModel, info: UpdateInfo) {
+    ModalBottomSheet(onDismissRequest = { vm.closeUpdate() }, containerColor = FD.Surface) {
+        Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 26.dp)) {
+            val progress = vm.updateProgress
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(if (progress != null) "Downloading…" else "What's new", color = FD.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+                Text(versionLabel(info), color = FD.Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 3.dp))
+            }
+            val mb = if (info.size > 0) " · ${(info.size / 1_000_000.0).let { String.format(java.util.Locale.US, "%.0f", it) }} MB download" else ""
+            Text("You have V-${vm.installedVersion} · build ${vm.installedBuild}$mb", color = FD.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            if (progress != null) {
+                Spacer(Modifier.height(16.dp))
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = FD.Amber, trackColor = FD.Line)
+                Text(
+                    "Keep using the app; Android asks to update when the download finishes.",
+                    color = FD.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
+                )
+            } else {
+                Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    info.notes.forEach { n ->
+                        Row {
+                            Text("•", color = FD.Amber, fontSize = 14.sp, modifier = Modifier.width(16.dp))
+                            Text(n, color = FD.Text, fontSize = 14.sp)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = { vm.closeUpdate() }, modifier = Modifier.weight(1f).height(46.dp)) {
+                        Text("Later", color = FD.Text, fontWeight = FontWeight.SemiBold)
+                    }
+                    Button(
+                        onClick = { vm.startUpdate() },
+                        colors = ButtonDefaults.buttonColors(containerColor = FD.Amber, contentColor = FD.OnAmber),
+                        modifier = Modifier.weight(1f).height(46.dp),
+                    ) { Text("Update now", fontWeight = FontWeight.SemiBold) }
+                }
+            }
         }
     }
 }

@@ -18,6 +18,8 @@ import com.filmdesk.app.data.Recipe
 import com.filmdesk.app.data.RecipeStore
 import com.filmdesk.app.data.StudioItem
 import com.filmdesk.app.data.StudioStore
+import com.filmdesk.app.data.UpdateInfo
+import com.filmdesk.app.data.Updater
 import com.filmdesk.app.engine.BitmapIO
 import com.filmdesk.app.engine.RawDecoder
 import com.filmdesk.app.engine.ImageEngine
@@ -530,6 +532,81 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         // Thumbnails load lazily as grid cells appear (see ensureThumb).
     }
 
+    // ------------------------------------------------------------ app updates
+    /** A newer build on GitHub (the Studio shows a bar), or null. */
+    var update by mutableStateOf<UpdateInfo?>(null); private set
+    /** The What's new sheet is open. */
+    var updateSheet by mutableStateOf(false); private set
+    /** Download progress 0..1 while downloading, else null. */
+    var updateProgress by mutableStateOf<Float?>(null); private set
+    private var updateApk: java.io.File? = null
+
+    val installedVersion: String get() = Updater.installedVersion(getApplication())
+    val installedBuild: Int get() = Updater.installedBuild(getApplication())
+
+    /** Quietly asks GitHub for a newer build, at most once a day (or now, when [force]). */
+    fun checkForUpdate(force: Boolean = false) {
+        val ctx = getApplication<Application>()
+        if (!force && !Updater.dueForCheck(ctx) && update == null) {
+            // Checked today already: still offer a build found earlier that wasn't dismissed.
+            val kept = lastFound
+            if (kept != null && kept.build > Updater.dismissedBuild(ctx)) update = kept
+            return
+        }
+        viewModelScope.launch {
+            val found = try { withContext(Dispatchers.IO) { Updater.check(ctx) } } catch (e: Exception) { null }
+            if (found != null) lastFound = found
+            if (found != null && (force || found.build > Updater.dismissedBuild(ctx))) update = found
+            else if (force) message = "You have the newest version"
+        }
+    }
+
+    private var lastFound: UpdateInfo? = null
+
+    // After the update fields above exist (init blocks run in order).
+    init { checkForUpdate() }
+
+    fun openUpdate() { if (update != null) updateSheet = true }
+    fun closeUpdate() { updateSheet = false }
+
+    /** ✕ on the bar: hide it until a newer build comes out. */
+    fun dismissUpdate() {
+        update?.let { Updater.dismiss(getApplication(), it.build) }
+        update = null
+        updateSheet = false
+    }
+
+    /** Update now: download (with progress), then Android's "Update this app?" screen. */
+    fun startUpdate() {
+        val info = update ?: return
+        if (updateProgress != null) return
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            try {
+                val apk = updateApk?.takeIf { it.exists() } ?: run {
+                    updateProgress = 0f
+                    withContext(Dispatchers.IO) {
+                        Updater.download(ctx, info) { p -> viewModelScope.launch(Dispatchers.Main) { updateProgress = p } }
+                    }
+                }
+                updateApk = apk
+                updateProgress = null
+                if (!Updater.canInstall(ctx)) {
+                    message = "Allow Lumora Film to install updates, then tap Update now again"
+                    Updater.openInstallPermission(ctx)
+                    return@launch
+                }
+                updateSheet = false
+                Updater.install(ctx, apk)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateProgress = null
+                message = "Couldn't download the update. Check your connection and try again."
+            }
+        }
+    }
+
     // ------------------------------------------------------------ navigation
 
     fun navigate(to: Screen) {
@@ -554,7 +631,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             doneSheet()
             return true
         }
-        if (screen == Screen.Editor) flushSave()
+        if (screen == Screen.Editor) { flushSave(); dropDetail() }
         if (backStack.isEmpty()) {
             if (screen == Screen.Library) return false
             screen = Screen.Library
