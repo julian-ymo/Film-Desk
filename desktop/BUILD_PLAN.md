@@ -190,8 +190,8 @@ Commit messages end with the attribution lines required by the session. Never pu
 
 ### Stage 5 — engine additions
 - [x] Perspective (Upright Off/Auto/Level/Vertical/Full + sliders + grid) in preview and export
-- [ ] Color Grading wheels + Blending
-- [ ] Texture
+- [x] Color Grading wheels + Blending (+ Balance)
+- [x] Texture
 - [ ] Masks: Brush, Linear, Radial, Color Range, Luminance Range, per-mask adjustments, invert/hide/delete/overlay
 
 ### Stage 6 — AI (offline)

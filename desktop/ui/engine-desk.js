@@ -9,13 +9,15 @@
 
   // ------------------------------------------------------------------ params.desk
   const PERSP_DEF = { upright: 'off', ur: 0, uv: 0, uh: 0, v: 0, h: 0, rot: 0, aspect: 0, scale: 100, x: 0, y: 0, constrain: false };
-  M.DESK = { persp: PERSP_DEF };
+  const GRADE_DEF = { sh: [0, 0], mid: [0, 0], hi: [0, 0], blend: 50, bal: 0 };
+  const TEX_DEF = { amount: 0 };
+  M.DESK = { persp: PERSP_DEF, grade: GRADE_DEF, tex: TEX_DEF };
   M.UPRIGHT_MODES = [['off', 'Off'], ['auto', 'Auto'], ['level', 'Level'], ['vertical', 'Vertical'], ['full', 'Full']];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   /** The desktop part of [p], with defaults filled in. */
   M.desk = p => {
     const d = (p && p.desk) || {};
-    return { persp: Object.assign({}, PERSP_DEF, d.persp || {}) };
+    return { persp: Object.assign({}, PERSP_DEF, d.persp || {}), grade: Object.assign({}, GRADE_DEF, d.grade || {}), tex: Object.assign({}, TEX_DEF, d.tex || {}) };
   };
   /** Copy of [p] with one desktop part replaced; parts at their default are left out (and desk too when empty). */
   M.withDesk = (p, part, value) => {
@@ -33,6 +35,11 @@
       v: num(o.v, -100, 100, 0), h: num(o.h, -100, 100, 0), rot: num(o.rot, -100, 100, 0), aspect: num(o.aspect, -100, 100, 0),
       scale: num(o.scale, 50, 150, 100), x: num(o.x, -100, 100, 0), y: num(o.y, -100, 100, 0), constrain: o.constrain === true };
   }
+  function sanitizeGrade(o) {
+    if (!o || typeof o !== 'object') return null;
+    const hs = a => Array.isArray(a) ? [num(a[0], 0, 360, 0), num(a[1], 0, 100, 0)] : [0, 0];
+    return { sh: hs(o.sh), mid: hs(o.mid), hi: hs(o.hi), blend: num(o.blend, 0, 100, 50), bal: num(o.bal, -100, 100, 0) };
+  }
   // Keep params.desk when photos and recipes are saved and read back.
   const fromJson = M.fromJson;
   M.fromJson = function (o) {
@@ -40,6 +47,9 @@
     if (o && o.desk && typeof o.desk === 'object') {
       const pp = sanitizePersp(o.desk.persp);
       if (pp) p = M.withDesk(p, 'persp', pp);
+      const gr = sanitizeGrade(o.desk.grade);
+      if (gr) p = M.withDesk(p, 'grade', gr);
+      if (o.desk.tex && typeof o.desk.tex === 'object') p = M.withDesk(p, 'tex', { amount: num(o.desk.tex.amount, -100, 100, 0) });
     }
     return p;
   };
@@ -50,9 +60,16 @@
   const pasteFrom = M.pasteFrom;
   M.pasteFrom = (p, src, parts) => {
     let q = pasteFrom(p, src, parts);
-    if (parts.has('Crop')) q = M.withDesk(q, 'persp', M.desk(src).persp);
+    const ds = M.desk(src);
+    if (parts.has('Crop')) q = M.withDesk(q, 'persp', ds.persp);
+    if (parts.has('Color')) q = M.withDesk(q, 'grade', ds.grade);
+    if (parts.has('Detail')) q = M.withDesk(q, 'tex', ds.tex);
     return q;
   };
+  // Q Menu "Reset all" keeps the Pro work, including the desktop's grading and texture.
+  const resetCamera = M.resetCamera;
+  M.resetCamera = p => { const d = M.desk(p); return M.withDesk(M.withDesk(resetCamera(p), 'grade', d.grade), 'tex', d.tex); };
+  M.gradeActive = p => !same(M.desk(p).grade, GRADE_DEF);
   const cropBase = M.cropBase;
   M.cropBase = p => { const q = cropBase(p); if (p.desk) q.desk = JSON.parse(JSON.stringify(p.desk)); return q; };
   M.perspActive = p => { const s = M.desk(p).persp; return !same(Object.assign({}, s, { constrain: false }), PERSP_DEF); };
@@ -121,6 +138,67 @@
     const bmp = E.rotateFlip(src, p.rotation, p.flipH);
     const warped = E.perspWarp(bmp === src ? { w: src.w, h: src.h, data: src.data } : bmp, M.desk(p).persp);
     return applyGeometry(warped, Object.assign({}, p, { rotation: 0, flipH: false }));
+  };
+
+  // ------------------------------------------------------------------ colour grading + texture (after the film look)
+  const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+  /** Hue (degrees) at full saturation → an RGB push with no brightness change. */
+  function tintOf(hue, sat) {
+    const hh = ((hue % 360) + 360) % 360 / 60, c = 1, x = c * (1 - Math.abs(hh % 2 - 1));
+    let r = 0, g = 0, b = 0;
+    if (hh < 1) { r = c; g = x; } else if (hh < 2) { r = x; g = c; } else if (hh < 3) { g = c; b = x; } else if (hh < 4) { g = x; b = c; } else if (hh < 5) { r = x; b = c; } else { r = c; b = x; }
+    const y = 0.2126 * r + 0.7152 * g + 0.0722 * b, k = sat / 100 * 0.32;
+    return [(r - y) * k, (g - y) * k, (b - y) * k];
+  }
+  E.colorGrade = function (img, gr) {
+    const ts = tintOf(gr.sh[0], gr.sh[1]), tm = tintOf(gr.mid[0], gr.mid[1]), th = tintOf(gr.hi[0], gr.hi[1]);
+    const width = 0.28 + 0.44 * gr.blend / 100, shift = gr.bal / 250;
+    const lut = new Float32Array(256 * 3);
+    for (let i = 0; i < 256; i++) {
+      const L = clamp(i / 255 - shift, 0, 1);
+      const ws = 1 - smooth(0, width, L), wh = smooth(1 - width, 1, L), wm = Math.max(0, 1 - ws - wh) * (1 - Math.abs(L - 0.5) * 0.6);
+      for (let c = 0; c < 3; c++) lut[i * 3 + c] = (ts[c] * ws + tm[c] * wm + th[c] * wh) * 255;
+    }
+    const d = img.data;
+    for (let o = 0; o < d.length; o += 4) {
+      const y = (0.2126 * d[o] + 0.7152 * d[o + 1] + 0.0722 * d[o + 2]) | 0, l = y * 3;
+      d[o] += lut[l]; d[o + 1] += lut[l + 1]; d[o + 2] += lut[l + 2];
+    }
+  };
+  function boxLine(src, dst, n, stride, r, off) {
+    let acc = 0;
+    for (let i = -r; i <= r; i++) acc += src[off + clamp(i, 0, n - 1) * stride];
+    for (let i = 0; i < n; i++) {
+      dst[off + i * stride] = acc / (2 * r + 1);
+      acc += src[off + clamp(i + r + 1, 0, n - 1) * stride] - src[off + clamp(i - r, 0, n - 1) * stride];
+    }
+  }
+  function blurL(L, w, h, r) {
+    const t = new Float32Array(w * h), out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) boxLine(L, t, w, 1, r, y * w);
+    for (let x = 0; x < w; x++) boxLine(t, out, h, w, r, x);
+    return out;
+  }
+  /** Texture: mid-size detail up (or smoothed down), leaving fine grain and big shapes alone. */
+  E.texture = function (img, amount) {
+    const { w, h, data } = img, n = w * h, L = new Float32Array(n);
+    for (let i = 0, o = 0; i < n; i++, o += 4) L[i] = 0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2];
+    const r1 = Math.max(1, Math.round(Math.max(w, h) / 1400)), r2 = r1 * 5;
+    const a = blurL(L, w, h, r1), b = blurL(L, w, h, r2), k = amount / 100 * (amount > 0 ? 1.4 : 0.9);
+    for (let i = 0, o = 0; i < n; i++, o += 4) {
+      const band = a[i] - b[i], dl = k * band * (1 - Math.abs(L[i] - 128) / 200);
+      data[o] += dl; data[o + 1] += dl; data[o + 2] += dl;
+    }
+  };
+  const render = E.render;
+  E.render = function (src, p, stats, detail = true) {
+    const img = render(src, p, stats, detail);
+    if (p.desk) {
+      const d = M.desk(p);
+      if (p.desk.grade && M.gradeActive(p)) E.colorGrade(img, d.grade);
+      if (p.desk.tex && d.tex.amount && detail) E.texture(img, d.tex.amount);
+    }
+    return img;
   };
 
   // ------------------------------------------------------------------ Upright (line detection)

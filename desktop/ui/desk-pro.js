@@ -93,7 +93,7 @@ function proRight() {
         proSlider('Vibrance', 'vibrance'), proSlider('Saturation', 'saturation')] }),
     hslSection(HSL),
     curveSection(),
-    soon('pro:grade', 'Color Grading', 'Shadows / Midtones / Highlights colour wheels with Blending are coming in a later update.'),
+    gradeSection(),
     dSection({ id: 'pro:effects', title: 'Effects', summary: proSummary(p, ['glow', 'vignette', 'fade']) + (p.grain ? ' · Grain ' + M.GRAIN_SHORT[p.grain] : ''), changed: anyChanged(p, EF), onReset: () => resetKeys(EF),
       body: () => [
         h('div', { class: 'd-sub d-muted' }, 'Glow'),
@@ -106,9 +106,11 @@ function proRight() {
         proSlider('Fade', 'fade', { min: 0, max: 100 }),
         h('div', { class: 'd-sub d-muted' }, 'Grain'),
         seg(['Off', 'Weak·S', 'Weak·L', 'Strong·S', 'Strong·L'].map((l, i) => [i, l]), p.grain, v => proUp({ grain: v }))] }),
-    dSection({ id: 'pro:detail', title: 'Detail', summary: 'Sharp ' + M.signed(p.sharpness) + ' · NR ' + M.signed(p.noiseReduction) + ' · Clarity ' + M.signed(p.clarity), changed: anyChanged(p, DT), onReset: () => resetKeys(DT),
+    dSection({ id: 'pro:detail', title: 'Detail', summary: 'Sharp ' + M.signed(p.sharpness) + ' · NR ' + M.signed(p.noiseReduction) + ' · Clarity ' + M.signed(p.clarity) + (M.desk(p).tex.amount ? ' · Texture ' + signedInt(M.desk(p).tex.amount) : ''),
+      changed: anyChanged(p, DT) || !!M.desk(p).tex.amount, onReset: () => { const o = {}; DT.forEach(k => { o[k] = M.DEF[k]; }); change(M.withDesk(M.copy(S.params, o), 'tex', null)); },
       body: () => [paramSlider('Sharpening', 'sharpness', -4, 4), paramSlider('Noise reduction', 'noiseReduction', -4, 4), paramSlider('Clarity', 'clarity', -5, 5),
-        h('div', { class: 'd-soon' }, 'Texture is coming in a later update.')] }),
+        dSlider({ name: 'Texture', min: -100, max: 100, step: 1, def: 0, get: () => M.desk(S.params).tex.amount,
+          onInput: v => updateParams(M.withDesk(S.params, 'tex', { amount: v })), onSet: v => { updateParams(M.withDesk(S.params, 'tex', { amount: v })); commit(); refreshEditor(); } })] }),
   ];
   return h('div', { class: 'd-right' }, histCanvas, exif,
     h('div', { class: 'd-scroll d-col', style: { flex: '1' }, 'data-keep': 'proright' }, sections, h('div', { class: 'd-sec' })));
@@ -261,4 +263,47 @@ function placeGrid() {
   if (!g) { g = h('div', { class: 'd-grid-ov' }); st.append(g); }
   const c = EL.preview;
   Object.assign(g.style, { left: c.offsetLeft + 'px', top: c.offsetTop + 'px', width: c.offsetWidth + 'px', height: c.offsetHeight + 'px' });
+}
+
+// ------------------------------------------------------------------ colour grading
+const gradeOf = () => M.desk(S.params).grade;
+function gradeSet(o, final) {
+  updateParams(M.withDesk(S.params, 'grade', Object.assign(gradeOf(), o)));
+  if (final) { commit(); refreshEditor(); }
+}
+const hueName = hue => ['Red', 'Orange', 'Yellow', 'Lime', 'Green', 'Teal', 'Cyan', 'Azure', 'Blue', 'Violet', 'Magenta', 'Pink'][Math.round(((hue % 360) + 360) % 360 / 30) % 12];
+function gradeWheel(label, key) {
+  const SIZE = 84, R = SIZE / 2;
+  const dot = h('div', { class: 'dot' }), val = h('div', { class: 'd-mono d-muted', style: { fontSize: '10px', textAlign: 'center' } });
+  const place = () => {
+    const [hue, sat] = gradeOf()[key], a = hue * Math.PI / 180, r = sat / 100 * (R - 4);
+    dot.style.left = (R + Math.cos(a) * r) + 'px'; dot.style.top = (R + Math.sin(a) * r) + 'px';
+    val.textContent = sat ? hueName(hue) + ' ' + Math.round(sat) : '—';
+    val.style.color = sat ? 'var(--d-amber)' : '';
+  };
+  const disc = h('div', { class: 'w', role: 'application', tabindex: 0, 'aria-label': label + ' colour: click or drag to choose, double-click to reset', style: { width: SIZE + 'px', height: SIZE + 'px' } }, dot);
+  const at = e => {
+    const rc = disc.getBoundingClientRect(), dx = e.clientX - rc.left - R, dy = e.clientY - rc.top - R;
+    const hue = Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 360) % 360), sat = Math.round(clamp(Math.hypot(dx, dy) / (R - 4), 0, 1) * 100);
+    return [hue, sat];
+  };
+  let down = false;
+  disc.addEventListener('pointerdown', e => { if (e.button !== 0) return; down = true; S.dragging = true; try { disc.setPointerCapture(e.pointerId); } catch (_) { } gradeSet({ [key]: at(e) }); place(); });
+  disc.addEventListener('pointermove', e => { if (down) { gradeSet({ [key]: at(e) }); place(); } });
+  const end = () => { if (!down) return; down = false; dragEnded(); commit(); refreshEditor(); };
+  disc.addEventListener('pointerup', end); disc.addEventListener('pointercancel', end);
+  disc.addEventListener('dblclick', () => gradeSet({ [key]: [0, 0] }, true));
+  place(); live(place);
+  return h('div', { class: 'd-wheel' }, disc, h('div', { style: { fontSize: '12px', textAlign: 'center' } }, label), val);
+}
+function gradeSection() {
+  const p = S.params, g = gradeOf(), on = M.gradeActive(p);
+  const zone = (n, a) => a[1] ? n + ' ' + hueName(a[0]) : null;
+  return dSection({ id: 'pro:grade', title: 'Color Grading', summary: on ? [zone('Sh', g.sh), zone('Mid', g.mid), zone('Hi', g.hi)].filter(Boolean).join(' · ') || 'Edited' : 'No changes',
+    changed: on, onReset: () => change(M.withDesk(S.params, 'grade', null)),
+    body: () => [
+      h('div', { class: 'd-row', style: { justifyContent: 'space-between' } }, gradeWheel('Shadows', 'sh'), gradeWheel('Midtones', 'mid'), gradeWheel('Highlights', 'hi')),
+      dSlider({ name: 'Blending', min: 0, max: 100, step: 1, def: 50, origin: 50, fmt: v => String(Math.round(v)), get: () => gradeOf().blend, onInput: v => gradeSet({ blend: v }), onSet: v => gradeSet({ blend: v }, true) }),
+      dSlider({ name: 'Balance', min: -100, max: 100, step: 1, def: 0, get: () => gradeOf().bal, onInput: v => gradeSet({ bal: v }), onSet: v => gradeSet({ bal: v }, true) }),
+      h('div', { class: 'd-note' }, 'Click or drag in a wheel to tint that part of the picture · double-click a wheel to clear it.')] });
 }
