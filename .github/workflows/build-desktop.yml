@@ -53,6 +53,19 @@ jobs:
         working-directory: desktop
         run: npm install --no-audit --no-fund
 
+      # Offline AI: onnxruntime-web (WebAssembly) and the small models, checked once in Node.
+      # Never blocks the installer: without them the AI buttons explain that the model is missing.
+      - name: Fetch offline AI
+        working-directory: desktop
+        shell: bash
+        run: node scripts/fetch-ai.js
+
+      - name: Check offline AI
+        working-directory: desktop
+        shell: bash
+        continue-on-error: true
+        run: node scripts/ai-smoke.js
+
       - name: Build installer
         working-directory: desktop
         run: npm run ${{ matrix.script }}

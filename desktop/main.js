@@ -7,13 +7,15 @@ const fs = require('fs');
 
 const WEB_DIR = path.join(__dirname, 'web');   // the web editor's engine (gh-pages)
 const UI_DIR = path.join(__dirname, 'ui');     // the desktop interface (Import · Q Menu · Pro Edit · Export)
+const AI_DIR = path.join(__dirname, 'ai');     // offline AI: onnxruntime-web + small models (added by the build)
 const SCHEME = 'app';
 const ORIGIN = SCHEME + '://lumora';
 const WEBSITE = 'https://julian-ymo.github.io/lumora-film';
 const RELEASES = 'https://github.com/julian-ymo/Film-Desk/releases/latest';
 
 const MIME = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.onnx': 'application/octet-stream',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.woff': 'font/woff', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
@@ -84,7 +86,7 @@ async function serve(request) {
   // The desktop app ships its files with every version, so the offline service worker is not used.
   if (rel === '/sw.js' || rel === '/web/sw.js') return new Response('Not found', { status: 404 });
   // /web/… is always the web editor's own file; anything else is the desktop UI first, then the engine.
-  const dirs = rel.startsWith('/web/') ? [[WEB_DIR, rel.slice(4)]] : [[UI_DIR, rel], [WEB_DIR, rel]];
+  const dirs = rel.startsWith('/web/') ? [[WEB_DIR, rel.slice(4)]] : rel.startsWith('/ai/') ? [[AI_DIR, rel.slice(3)]] : [[UI_DIR, rel], [WEB_DIR, rel]];
   for (const [dir, r] of dirs) {
     const file = path.normalize(path.join(dir, r));
     if (!file.startsWith(dir + path.sep)) continue;
