@@ -134,9 +134,13 @@ Bottom bar: summary (count · format · size · ≈MB) · Cancel · **Export N p
   default parts) so recipes stay compatible with the Android/web app. `M.fromJson`, `M.withGeometryOf`,
   `M.pasteFrom`, `M.cropBase` are wrapped there (perspective travels with the crop, not with recipes).
   `E.applyGeometry` is wrapped: 90° turns/flip → perspective warp → straighten + crop. Never change gh-pages files.
-- AI models: run with onnxruntime-web (wasm) inside the app, fully offline. The workflow may `npm install` packages
-  and download model files at build time (the workspace itself has no package network). Keep models small
-  (< 50 MB total). Face/subject: e.g. a MODNet/U²-Net-small style matting model; sky: a small segmentation model.
+- AI (offline): `scripts/fetch-ai.js` (build step) copies onnxruntime-web 1.20.1's wasm build (`ort.wasm.min.js`,
+  `ort-wasm-simd-threaded.{wasm,mjs}`) into `desktop/ai/` and downloads `u2netp.onnx` (subject, rembg release) and
+  `face-rfb320.onnx` (Ultra-Light face detector); writes `ai/manifest.json`. `scripts/ai-smoke.js` runs both in
+  Node; the step "Check the app itself" starts Electron with `LUMORA_SMOKE=1` (see `smokeTest()` in main.js) and
+  runs the AI inside the real app — look for `[smoke] PASSED` in the Windows/Mac job logs. The page talks to
+  `ui/ai-worker.js` (`aiRun()` in desk-pro.js). Sky has no model: `FDE.skyMask()` (colour + smoothness, grown from
+  the top edge, minus the subject). AI masks are stored as small 8-bit bitmaps (base64, ≤192 px) in the edits.
 
 ## 3. How to work in a scheduled run
 
@@ -195,14 +199,14 @@ Commit messages end with the attribution lines required by the session. Never pu
 - [x] Masks: Brush, Linear, Radial, Color Range, Luminance Range, per-mask adjustments, invert/hide/delete/overlay
 
 ### Stage 6 — AI (offline)
-- [ ] onnxruntime-web + models bundled by the workflow; loader with progress; fallback message if a model fails
-- [ ] Select Subject / Sky / Background masks
-- [ ] Subject Perspective (Subject / Face / Brush; Turn, Tilt, Lean, Width, Height, Edge softness, Protect background)
-- [ ] Perspective "Upright: Subject"
+- [x] onnxruntime-web + models bundled by the workflow; loader with progress; fallback message if a model fails
+- [x] Select Subject / Sky / Background masks
+- [x] Subject Perspective (Subject / Face / Brush; Turn, Tilt, Lean, Width, Height, Edge softness, Protect background)
+- [x] Perspective "Upright: Subject"
 
 ### Finish
-- [ ] Full click-through test of every module; README in `desktop/` updated; version 1.3.0 everywhere
-- [ ] Notify the owner (push notification) and disable the repeating task
+- [x] Full click-through test of every module; README in `desktop/` updated; version 1.3.0 everywhere
+- [x] Notify the owner (push notification) and disable the repeating task
 
 ## 5. Progress log
 - 2026-12-01: Phase 1 (web editor in a window) built and published as `desktop-preview` (Windows ok; Mac job was
@@ -234,3 +238,11 @@ Commit messages end with the attribution lines required by the session. Never pu
   served by main.js at `/ai/…`) + U²-Netp (`u2netp.onnx`, ~4.7 MB, rembg release) for Select Subject / Background;
   Sky as a colour/position heuristic (no model, keeps the app small) refined with the subject mask; add a CI smoke
   test (node + onnxruntime-web on a sample image) because the workspace cannot download packages or models.
+- 2026-12-01 (same run, end): Stage 6 + Finish done — **every box is ticked**. Offline AI: Select Subject / Sky /
+  Background masks, Subject Perspective (Subject AI / Face AI / Brush; Turn, Tilt, Lean, Width, Height, Edge
+  softness, Protect background; small mesh-free warp, nothing invented behind the subject), Upright › Subject (line
+  detection limited to the AI subject). The build fetches the runtime + models (~6 MB) and checks them; the real
+  app passed its AI self-test on Windows (`[smoke] PASSED`, subject found). README rewritten. Full click-through of
+  all modules passed in headless Chrome. Left for the owner to decide: remove View › Classic Editor once happy
+  (one menu item in main.js). Ideas for later (not in the spec): sharper AI mask edges (edge-aware upscaling),
+  masks that follow later crop changes, recipe import/share text as in the web app.
