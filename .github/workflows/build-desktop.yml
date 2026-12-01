@@ -72,3 +72,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release upload "${{ inputs.release_tag }}" $(echo "${{ matrix.files }}" | tr '\n' ' ') --clobber --repo "${{ github.repository }}"
+
+      # Every push to the desktop-app branch refreshes a preview pre-release with direct download links.
+      # It is marked pre-release, so "releases/latest" (the APK link) is not affected.
+      - name: Publish preview
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/desktop-app' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create desktop-preview --repo "${{ github.repository }}" --prerelease --target "${{ github.sha }}" \
+            --title "Lumora Film for Windows & Mac (preview)" \
+            --notes "Preview builds of the desktop app. Windows: LumoraFilm-Setup.exe. Mac: LumoraFilm-Mac-arm64.dmg (Apple Silicon) or LumoraFilm-Mac-x64.dmg (Intel)." 2>/dev/null || true
+          gh release upload desktop-preview $(echo "${{ matrix.files }}" | tr '\n' ' ') --clobber --repo "${{ github.repository }}"
