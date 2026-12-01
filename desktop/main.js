@@ -27,6 +27,7 @@ const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 
 let win = null;
+let newUi = false;         // View › New Desktop Interface (Preview)
 let pendingOpen = [];      // photo paths waiting for the window to be ready
 const opened = new Map();  // id -> path, served to the page at app://lumora/__open/<id>
 let openId = 0;
@@ -355,7 +356,12 @@ function buildMenu() {
       { label: 'Paste', accelerator: 'CmdOrCtrl+V', click: deskCommand('paste', wc => wc.paste()) },
       { label: 'Select All', accelerator: 'CmdOrCtrl+A', click: deskCommand('selectAll', wc => wc.selectAll()) },
     ] },
-    { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+    { label: 'View', submenu: [
+      // Until the new desktop interface is finished it can be tried from here; the Library is shared.
+      { label: 'New Desktop Interface (Preview)', type: 'checkbox', checked: newUi, visible: fs.existsSync(path.join(UI_DIR, 'index.desk.html')),
+        click: item => { newUi = item.checked; if (win) win.loadURL(ORIGIN + (newUi ? '/index.desk.html' : '/index.html')); } },
+      { type: 'separator' },
+      { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
     { label: 'Help', submenu: [
       { label: 'Lumora Film Website', click: () => shell.openExternal(WEBSITE) },
       ...(mac ? [] : [{ label: 'Check for Updates…', click: () => checkForUpdates(true) }]),
