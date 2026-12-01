@@ -4,7 +4,8 @@ import kotlin.math.sqrt
 
 /**
  * Tone curves are stored as a flat list of control points: [x0, y0, x1, y1, …],
- * all in 0..1, sorted by x, first x = 0 and last x = 1.
+ * all in 0..1, sorted by x. The end points are the black and white points: they start at
+ * x = 0 and x = 1 and can be moved in from the edges (everything beyond them stays flat).
  */
 val IDENTITY_CURVE: List<Float> = listOf(0f, 0f, 1f, 1f)
 
@@ -13,7 +14,7 @@ const val MAX_CURVE_POINTS = 12
 fun isIdentityCurve(c: List<Float>): Boolean =
     c.size == 4 && c[0] == 0f && c[1] == 0f && c[2] == 1f && c[3] == 1f
 
-/** Makes a stored/imported curve safe: even length, 2..12 points, in range, sorted, end points at x=0 and x=1. */
+/** Makes a stored/imported curve safe: even length, 2..12 points, in range, sorted, end points apart. */
 fun sanitizeCurve(raw: List<Float>): List<Float> {
     if (raw.size < 4 || raw.size % 2 != 0) return IDENTITY_CURVE
     val pts = raw.chunked(2)
@@ -22,8 +23,10 @@ fun sanitizeCurve(raw: List<Float>): List<Float> {
         .take(MAX_CURVE_POINTS)
         .toMutableList()
     if (pts.size < 2) return IDENTITY_CURVE
-    pts[0] = 0f to pts[0].second
-    pts[pts.lastIndex] = 1f to pts.last().second
+    // End points may sit inside the edges (black point moved right, white point moved left);
+    // keep them apart so there is always a usable range between them.
+    if (pts[0].first > 0.9f) pts[0] = 0.9f to pts[0].second
+    if (pts.last().first < pts[0].first + 0.05f) pts[pts.lastIndex] = (pts[0].first + 0.05f).coerceAtMost(1f) to pts.last().second
     return pts.flatMap { listOf(it.first, it.second) }
 }
 

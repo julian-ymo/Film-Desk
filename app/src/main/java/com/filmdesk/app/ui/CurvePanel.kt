@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -205,7 +208,9 @@ private fun Graph(vm: EditorViewModel, channel: Int, modifier: Modifier) {
             sample = vm.curveSample,
             onChange = { vm.updateParams(vm.params.withCurve(channel, it)) },
             onDone = vm::commit,
-            modifier = Modifier.fillMaxSize().padding(10.dp),
+            // No outer padding: the canvas insets its own drawing, so the end points sit fully
+            // inside it and a finger at the very corner still reaches them.
+            modifier = Modifier.fillMaxSize(),
         )
         Text(
             when {
@@ -502,14 +507,15 @@ private fun CurveCanvas(
                 detectTapGestures(
                     onTap = { pos ->
                         val pts = latest
-                        val w = size.width.toFloat(); val h = size.height.toFloat()
-                        if (nearest(pts, pos, w, h, 30.dp.toPx()) < 0) {
-                            insertPoint(pts, pos, w, h)?.let { (list, _) -> onChange(list); onDone() }
+                        val g = GraphArea(size.width.toFloat(), size.height.toFloat(), CURVE_INSET.dp.toPx())
+                        if (nearest(pts, pos, g, 30.dp.toPx(), 44.dp.toPx()) < 0) {
+                            insertPoint(pts, pos, g)?.let { (list, _) -> onChange(list); onDone() }
                         }
                     },
                     onDoubleTap = { pos ->
                         val pts = latest
-                        val i = nearest(pts, pos, size.width.toFloat(), size.height.toFloat(), 30.dp.toPx())
+                        val g = GraphArea(size.width.toFloat(), size.height.toFloat(), CURVE_INSET.dp.toPx())
+                        val i = nearest(pts, pos, g, 30.dp.toPx(), 30.dp.toPx())
                         if (i > 0 && i < pts.size / 2 - 1) {
                             val list = pts.toMutableList()
                             list.removeAt(i * 2 + 1); list.removeAt(i * 2)
@@ -520,41 +526,52 @@ private fun CurveCanvas(
             }
             .pointerInput(channel) {
                 var working = mutableListOf<Float>()
-                detectDragGestures(
-                    onDragStart = { pos ->
-                        val w = size.width.toFloat(); val h = size.height.toFloat()
-                        working = latest.toMutableList()
-                        var i = nearest(working, pos, w, h, 34.dp.toPx())
-                        if (i < 0) {
-                            insertPoint(working, pos, w, h)?.let { (list, idx) ->
-                                working = list.toMutableList(); i = idx; onChange(working.toList())
-                            }
+                // Finger-to-point offset at the start, so the point moves with the finger
+                // instead of jumping under it.
+                var grab = Offset.Zero
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val g = GraphArea(size.width.toFloat(), size.height.toFloat(), CURVE_INSET.dp.toPx())
+                    working = latest.toMutableList()
+                    // End points get a bigger touch area: they sit in the corners.
+                    var i = nearest(working, down.position, g, 34.dp.toPx(), 44.dp.toPx())
+                    var started = false
+                    val start = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume(); started = true }
+                        ?: return@awaitEachGesture
+                    if (!started) return@awaitEachGesture
+                    if (i < 0) {
+                        insertPoint(working, down.position, g)?.let { (list, idx) ->
+                            working = list.toMutableList(); i = idx; onChange(working.toList())
                         }
-                        active = i
-                    },
-                    onDrag = { change, _ ->
-                        val i = active
-                        if (i >= 0) {
-                            change.consume()
-                            val w = size.width.toFloat(); val h = size.height.toFloat()
-                            val n = working.size / 2
-                            val y = (1f - change.position.y / h).coerceIn(0f, 1f)
-                            val x = when (i) {
-                                0 -> 0f
-                                n - 1 -> 1f
-                                else -> (change.position.x / w).coerceIn(working[(i - 1) * 2] + 0.01f, working[(i + 1) * 2] - 0.01f)
-                            }
-                            working[i * 2] = x; working[i * 2 + 1] = y
-                            onChange(working.toList())
-                        }
-                    },
-                    onDragEnd = { active = -1; onDone() },
-                    onDragCancel = { active = -1; onDone() },
-                )
+                    }
+                    if (i < 0) return@awaitEachGesture
+                    grab = g.toPx(working[i * 2], working[i * 2 + 1]) - down.position
+                    active = i
+                    fun move(pos: Offset) {
+                        val n = working.size / 2
+                        val p = pos + grab
+                        val y = g.toY(p.y)
+                        val lo = if (i == 0) 0f else working[(i - 1) * 2] + 0.01f
+                        val hi = if (i == n - 1) 1f else working[(i + 1) * 2] - 0.01f
+                        // End points slide along their own side: black point to the right,
+                        // white point to the left (clips blacks / whites), never past a neighbour.
+                        val x = g.toX(p.x).coerceIn(lo, hi)
+                        working[i * 2] = x; working[i * 2 + 1] = y
+                        onChange(working.toList())
+                    }
+                    move(start.position)
+                    val ok = drag(start.id) { change -> change.consume(); move(change.position) }
+                    active = -1
+                    onDone()
+                    if (!ok) return@awaitEachGesture
+                }
             }
     ) {
-        val w = size.width
-        val h = size.height
+        val inset = CURVE_INSET.dp.toPx()
+        val ga = GraphArea(size.width, size.height, inset)
+        translate(inset, inset) {
+        val w = ga.w
+        val h = ga.h
         val grid = Color(0xFF2C2D31)
         for (k in 1..7) {
             val c = if (k % 2 == 0) grid else grid.copy(alpha = 0.5f)
@@ -613,26 +630,44 @@ private fun CurveCanvas(
             drawCircle(if (i == active) FD.Amber else Color.White, r, c)
             if (i != active) drawCircle(Color(0xFF18191B), r * 0.45f, c)
         }
+        }
     }
 }
 
-/** Index of the control point within [radius] px of [pos], or −1. */
-private fun nearest(pts: List<Float>, pos: Offset, w: Float, h: Float, radius: Float): Int {
+/** Space around the graph so the corner points are fully visible and easy to grab. */
+private const val CURVE_INSET = 12
+
+/** Maps curve values (0..1) to canvas pixels inside the inset, and back. */
+private class GraphArea(width: Float, height: Float, val inset: Float) {
+    val w = (width - 2 * inset).coerceAtLeast(1f)
+    val h = (height - 2 * inset).coerceAtLeast(1f)
+    fun toPx(x: Float, y: Float) = Offset(inset + x * w, inset + (1f - y) * h)
+    fun toX(px: Float) = ((px - inset) / w).coerceIn(0f, 1f)
+    fun toY(py: Float) = (1f - (py - inset) / h).coerceIn(0f, 1f)
+}
+
+/** Index of the control point nearest [pos] within reach (end points: [endRadius]), or −1. */
+private fun nearest(pts: List<Float>, pos: Offset, g: GraphArea, radius: Float, endRadius: Float): Int {
     var best = -1
-    var bestD = radius
-    for (i in 0 until pts.size / 2) {
-        val d = hypot(pts[i * 2] * w - pos.x, (1f - pts[i * 2 + 1]) * h - pos.y)
-        if (d <= bestD) { bestD = d; best = i }
+    var bestD = Float.MAX_VALUE
+    val n = pts.size / 2
+    for (i in 0 until n) {
+        val p = g.toPx(pts[i * 2], pts[i * 2 + 1])
+        val d = hypot(p.x - pos.x, p.y - pos.y)
+        val reach = if (i == 0 || i == n - 1) endRadius else radius
+        if (d <= reach && d < bestD) { bestD = d; best = i }
     }
     return best
 }
 
 /** Adds a point at [pos] (kept in x order). Returns the new list and the point's index, or null. */
-private fun insertPoint(pts: List<Float>, pos: Offset, w: Float, h: Float): Pair<List<Float>, Int>? {
+private fun insertPoint(pts: List<Float>, pos: Offset, g: GraphArea): Pair<List<Float>, Int>? {
     val n = pts.size / 2
     if (n >= MAX_CURVE_POINTS) return null
-    val x = (pos.x / w).coerceIn(0.01f, 0.99f)
-    val y = (1f - pos.y / h).coerceIn(0f, 1f)
+    val x = g.toX(pos.x)
+    val y = g.toY(pos.y)
+    // Only between the two end points (they may have been moved in from the edges).
+    if (x <= pts[0] + 0.02f || x >= pts[(n - 1) * 2] - 0.02f) return null
     var idx = n - 1
     for (i in 1 until n) if (x < pts[i * 2]) { idx = i; break }
     if (x - pts[(idx - 1) * 2] < 0.02f || pts[idx * 2] - x < 0.02f) return null
