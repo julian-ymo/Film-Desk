@@ -115,9 +115,18 @@ Bottom bar: summary (count · format · size · ≈MB) · Cancel · **Export N p
   `<style>` into `<head>` before `desk.css`) so the reused curve/crop widgets look right.
 - Editor modes: crop overlay = `S.tab = 'Crop'` (VM renders the uncropped photo); curve histogram = `S.curveMode = true`.
   Set them from which Pro sections are open, then `requestRender()`.
-- Desktop UI files (in `desktop/ui/`): `index.desk.html` (rename to **`index.html`** only when the new UI works end to
-  end — until then the app keeps showing the web editor, so preview builds never break), `desk.css` (done),
-  `desk-base.js`, `desk-import.js`, `desk-editor.js`, `desk-qmenu.js`, `desk-pro.js`, `desk-export.js`, `desk-main.js`.
+- Desktop UI files (in `desktop/ui/`): `index.html` (**active since 2026-12-01**; it shadows the web `index.html`),
+  `desk.css`, `desk-base.js` (state `D`, header, `render()`, `dSlider`/`dSection`/seg/pills/tick helpers, preview,
+  filmstrip, `deskEditorModes()`), `desk-import.js` (sources, import, Library), `desk-editor.js` (editor frame),
+  `desk-qmenu.js`, `desk-pro.js`, `desk-export.js` (Export module + `deskExportItems()` / `deskExportOne()` pipeline
+  with film border), `desk-main.js` (boot, shortcuts, `deskMenu()` for the Edit menu).
+- The previous web editor is still reachable from **View › Classic Editor** (`app://lumora/web/index.html`, same
+  Library). Remove that menu item in the Finish stage once the owner is happy with the new interface.
+- Desktop-only settings live in localStorage under `fd.desk.*` (export location/naming/border: `desk.export`,
+  import options: `desk.import`, open sections: `desk.open`, paste parts: `desk.pasteParts`).
+- Test harness used by the runs: a Python static server mapping paths like `main.js` (`/web/…`, `/__src/<n>`,
+  `/__preview/<n>`, else `ui/` then `web/`), a stub `window.lumoraDesktop` added with Playwright `add_init_script`,
+  and a fake card of PIL-made JPEGs. Rebuild it in the scratchpad each run (it is not committed).
 - Engine additions (perspective, colour grading, texture, masks, subject warp): add them to a desktop copy of the
   engine (`desktop/ui/engine-desk.js` loaded after `engine.js`, also `importScripts` it into a desktop worker
   `desktop/ui/worker-desk.js`), keeping new params in a separate `params.desk` object so recipes stay compatible
@@ -129,7 +138,7 @@ Bottom bar: summary (count · format · size · ≈MB) · Cancel · **Export N p
 ## 3. How to work in a scheduled run
 
 1. `add_repo` julian-ymo/Film-Desk with **push** access, clone, `git checkout desktop-app`. Read this file.
-2. Get the engine locally for testing: `git fetch --depth 1 origin gh-pages && mkdir -p desktop/web && git --work-tree=desktop/web checkout FETCH_HEAD -- . && git reset -q` (desktop/web is git-ignored).
+2. Get the engine locally for testing (the clone may already exist in the working directory; then just fetch and check out): `git fetch --depth 1 origin gh-pages && mkdir -p desktop/web && git --work-tree=desktop/web checkout FETCH_HEAD -- . && git reset -q` (desktop/web is git-ignored).
 3. Build the next unchecked items (in order). Small, working steps; commit after each.
 4. **Test** the UI in headless Chrome (Playwright for Python is installed, Chrome at /usr/bin/google-chrome):
    serve `desktop/` with a tiny static server that maps paths like `main.js` does, stub `window.lumoraDesktop`
@@ -155,26 +164,26 @@ Commit messages end with the attribution lines required by the session. Never pu
 - [x] main.js: serve `ui/` before the web build, `/web/` prefix, card/USB/folder listing, scan, RAW previews, copy originals, eject, save exports, show in folder
 - [x] preload.js bridge
 - [x] `ui/desk.css` (all styles), `ui/index.desk.html` (script order)
-- [ ] `desk-base.js`: inject web CSS, state `D`, header/nav, `render()`, sliders, sections, segmented/pills/switch/tick helpers, preview/before-after, filmstrip, the required globals
-- [ ] `desk-import.js`: sources (poll every 4 s), source grid with lazy thumbnails, select/sort/filter, imported detection, import options, import run with progress, eject
-- [ ] Library view: grid, selection, copy/paste parts, reset/remove with Undo, apply recipe, quick export, keyboard shortcuts
-- [ ] `desk-main.js`: boot (W.init, loadRecipes, loadExport, loadStudio, file input, drag & drop, paste, shortcuts), module switching
-- [ ] Rename `index.desk.html` → `index.html` once Import + Library work; test; push
+- [x] `desk-base.js`: inject web CSS, state `D`, header/nav, `render()`, sliders, sections, segmented/pills/switch/tick helpers, preview/before-after, filmstrip, the required globals
+- [x] `desk-import.js`: sources (poll every 4 s), source grid with lazy thumbnails, select/sort/filter, imported detection, import options, import run with progress, eject
+- [x] Library view: grid, selection, copy/paste parts, reset/remove with Undo, apply recipe, quick export, keyboard shortcuts
+- [x] `desk-main.js`: boot (W.init, loadRecipes, loadExport, loadStudio, file input, drag & drop, paste, shortcuts), module switching
+- [x] Rename `index.desk.html` → `index.html` once Import + Library work; test; push
 
 ### Stage 2 — Q Menu
-- [ ] Editor frame (`desk-editor.js`): preview, before/after, caption, undo/redo, filmstrip, opening photos
-- [ ] Left: Film Simulation list with live thumbnails + Strength; My Recipes (apply, save, delete)
-- [ ] Right: all sections incl. the app-style White Balance box, locks, resets, Save as recipe
+- [x] Editor frame (`desk-editor.js`): preview, before/after, caption, undo/redo, filmstrip, opening photos
+- [x] Left: Film Simulation list with live thumbnails + Strength; My Recipes (apply, save, delete)
+- [x] Right: all sections incl. the app-style White Balance box, locks, resets, Save as recipe
 
 ### Stage 3 — Pro Edit (existing engine)
-- [ ] Histogram + EXIF
-- [ ] Crop & Straighten with on-photo crop frame
-- [ ] Light, Color, Color Mixer (HSL), Tone Curve (reuse), Effects (Glow etc.), Detail
-- [ ] Section resets, ↺, double-click reset; placeholders "coming in a later update" for not-yet-built sections
+- [x] Histogram + EXIF
+- [x] Crop & Straighten with on-photo crop frame
+- [x] Light, Color, Color Mixer (HSL), Tone Curve (reuse), Effects (Glow etc.), Detail
+- [x] Section resets, ↺, double-click reset; placeholders "coming in a later update" for not-yet-built sections
 
 ### Stage 4 — Export
-- [ ] All cards above, presets, targets, naming, folder saving via `saveFile`, film border, watermark, progress, Show in folder
-- [ ] Library "Export selected" uses the same pipeline
+- [x] All cards above, presets, targets, naming, folder saving via `saveFile`, film border, watermark, progress, Show in folder
+- [x] Library "Export selected" uses the same pipeline
 
 ### Stage 5 — engine additions
 - [ ] Perspective (Upright Off/Auto/Level/Vertical/Full + sliders + grid) in preview and export
@@ -195,3 +204,19 @@ Commit messages end with the attribution lines required by the session. Never pu
 ## 5. Progress log
 - 2026-12-01: Phase 1 (web editor in a window) built and published as `desktop-preview` (Windows ok; Mac job was
   cancelled by GitHub capacity and re-run). Stage 1 shell work done; new UI files started (not active yet).
+- 2026-12-01 (evening run): Built the whole new interface and **switched the app to it** (old editor: View › Classic
+  Editor). Import (cards/USB/folders polled every 4 s, source grid with RAW previews, Select all, sort, RAW/JPG filter,
+  IMPORTED marks, Copy to library / Use in place, recipe while importing, skip duplicates, RAW+JPG pairs, eject),
+  Library (click/Shift/Ctrl select, Ctrl+A/C/V/R, Delete, Enter, copy/paste with parts, reset/remove with Undo,
+  apply recipe, quick export), Q Menu (20 films with live thumbnails, My Recipes, all camera sections, app-style
+  White Balance box with shift grid), Pro Edit (histogram + EXIF, Crop & Straighten with on-photo frame, Light with
+  Auto, Color, Color Mixer, Tone Curve, Effects, Detail; Perspective/Subject/Masking/Color Grading/Texture say
+  "coming soon"), Export (all cards, presets, naming, dated subfolder, film border with settings caption, progress +
+  Stop, Show in folder). Choices made: (1) "Copy to library" also copies the originals to
+  Pictures/Lumora Film/Originals/<date>; the Library always keeps its own copy, as the web app does. (2) Photos
+  already imported are recognised by file name + size. (3) Pro "Auto level" is a plain "Level" (back to 0°) until a
+  later stage adds horizon detection. (4) The film border frames the chosen export size, so the file is slightly
+  larger than that size. (5) Edit › Copy/Paste/Select All act on photos (copy/paste edits) unless a text box is
+  focused; a picture on the clipboard is imported instead. Undo/Redo stay keyboard-only (not in the menu).
+  Next: Stage 5 engine additions, starting with Perspective. Owner to test: import from an SD card, the Q Menu
+  White Balance box, Pro crop, Export to a folder.

@@ -27,7 +27,7 @@ const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 
 let win = null;
-let newUi = false;         // View › New Desktop Interface (Preview)
+let classicUi = false;     // View › Classic Editor
 let pendingOpen = [];      // photo paths waiting for the window to be ready
 const opened = new Map();  // id -> path, served to the page at app://lumora/__open/<id>
 let openId = 0;
@@ -82,7 +82,7 @@ async function serve(request) {
   if (rel.startsWith('/__preview/')) return serveSource(rel.slice(11), true);
   if (rel === '/' || rel === '') rel = '/index.html';
   // The desktop app ships its files with every version, so the offline service worker is not used.
-  if (rel === '/sw.js') return new Response('Not found', { status: 404 });
+  if (rel === '/sw.js' || rel === '/web/sw.js') return new Response('Not found', { status: 404 });
   // /web/… is always the web editor's own file; anything else is the desktop UI first, then the engine.
   const dirs = rel.startsWith('/web/') ? [[WEB_DIR, rel.slice(4)]] : [[UI_DIR, rel], [WEB_DIR, rel]];
   for (const [dir, r] of dirs) {
@@ -357,9 +357,9 @@ function buildMenu() {
       { label: 'Select All', accelerator: 'CmdOrCtrl+A', click: deskCommand('selectAll', wc => wc.selectAll()) },
     ] },
     { label: 'View', submenu: [
-      // Until the new desktop interface is finished it can be tried from here; the Library is shared.
-      { label: 'New Desktop Interface (Preview)', type: 'checkbox', checked: newUi, visible: fs.existsSync(path.join(UI_DIR, 'index.desk.html')),
-        click: item => { newUi = item.checked; if (win) win.loadURL(ORIGIN + (newUi ? '/index.desk.html' : '/index.html')); } },
+      // The previous (web) editor stays available for now; it uses the same Library.
+      { label: 'Classic Editor', type: 'checkbox', checked: classicUi,
+        click: item => { classicUi = item.checked; if (win) win.loadURL(ORIGIN + (classicUi ? '/web/index.html' : '/index.html')); } },
       { type: 'separator' },
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
     { label: 'Help', submenu: [
