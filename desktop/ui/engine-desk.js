@@ -11,13 +11,18 @@
   const PERSP_DEF = { upright: 'off', ur: 0, uv: 0, uh: 0, v: 0, h: 0, rot: 0, aspect: 0, scale: 100, x: 0, y: 0, constrain: false };
   const GRADE_DEF = { sh: [0, 0], mid: [0, 0], hi: [0, 0], blend: 50, bal: 0 };
   const TEX_DEF = { amount: 0 };
-  M.DESK = { persp: PERSP_DEF, grade: GRADE_DEF, tex: TEX_DEF };
+  const MASKS_DEF = { list: [] };
+  M.DESK = { persp: PERSP_DEF, grade: GRADE_DEF, tex: TEX_DEF, masks: MASKS_DEF };
+  M.MASK_TYPES = [['brush', 'Brush'], ['linear', 'Linear Gradient'], ['radial', 'Radial Gradient'], ['color', 'Color Range'], ['lum', 'Luminance Range']];
+  M.MASK_ADJ = [['exp', 'Exposure'], ['con', 'Contrast'], ['hi', 'Highlights'], ['sh', 'Shadows'], ['temp', 'Temp'], ['sat', 'Saturation'], ['clar', 'Clarity']];
+  if (M.PASTE_PARTS && !M.PASTE_PARTS.some(x => x.id === 'Masks')) M.PASTE_PARTS.push({ id: 'Masks', title: 'Masks', subtitle: 'Local adjustments (usually different for each photo)', on: false, keys: [] });
   M.UPRIGHT_MODES = [['off', 'Off'], ['auto', 'Auto'], ['level', 'Level'], ['vertical', 'Vertical'], ['full', 'Full']];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   /** The desktop part of [p], with defaults filled in. */
   M.desk = p => {
     const d = (p && p.desk) || {};
-    return { persp: Object.assign({}, PERSP_DEF, d.persp || {}), grade: Object.assign({}, GRADE_DEF, d.grade || {}), tex: Object.assign({}, TEX_DEF, d.tex || {}) };
+    return { persp: Object.assign({}, PERSP_DEF, d.persp || {}), grade: Object.assign({}, GRADE_DEF, d.grade || {}), tex: Object.assign({}, TEX_DEF, d.tex || {}),
+      masks: { list: (d.masks && Array.isArray(d.masks.list)) ? d.masks.list : [] } };
   };
   /** Copy of [p] with one desktop part replaced; parts at their default are left out (and desk too when empty). */
   M.withDesk = (p, part, value) => {
@@ -40,6 +45,32 @@
     const hs = a => Array.isArray(a) ? [num(a[0], 0, 360, 0), num(a[1], 0, 100, 0)] : [0, 0];
     return { sh: hs(o.sh), mid: hs(o.mid), hi: hs(o.hi), blend: num(o.blend, 0, 100, 50), bal: num(o.bal, -100, 100, 0) };
   }
+  const pt2 = (a, d) => Array.isArray(a) ? [num(a[0], -1, 2, d[0]), num(a[1], -1, 2, d[1])] : d.slice();
+  M.newMask = (type, n) => {
+    const m = { id: Math.random().toString(36).slice(2, 9), type, name: (M.MASK_TYPES.find(t => t[0] === type) || [0, 'Mask'])[1] + (n ? ' ' + n : ''), invert: false, hidden: false, adj: {} };
+    M.MASK_ADJ.forEach(([k]) => { m.adj[k] = 0; });
+    if (type === 'linear') { m.a = [0.5, 0.1]; m.b = [0.5, 0.55]; }
+    if (type === 'radial') { m.c = [0.5, 0.5]; m.rx = 0.25; m.ry = 0.3; m.feather = 50; }
+    if (type === 'brush') { m.dots = []; m.feather = 50; }
+    if (type === 'color') { m.rgb = null; m.range = 30; }
+    if (type === 'lum') { m.lo = 60; m.hi = 100; m.feather = 20; }
+    return m;
+  };
+  function sanitizeMask(o) {
+    if (!o || typeof o !== 'object' || !M.MASK_TYPES.some(t => t[0] === o.type)) return null;
+    const m = M.newMask(o.type);
+    m.id = String(o.id || m.id).slice(0, 12); m.name = String(o.name || m.name).slice(0, 40); m.invert = !!o.invert; m.hidden = !!o.hidden;
+    M.MASK_ADJ.forEach(([k]) => { m.adj[k] = num(o.adj && o.adj[k], -100, 100, 0); });
+    if (o.type === 'linear') { m.a = pt2(o.a, m.a); m.b = pt2(o.b, m.b); }
+    if (o.type === 'radial') { m.c = pt2(o.c, m.c); m.rx = num(o.rx, 0.01, 2, 0.25); m.ry = num(o.ry, 0.01, 2, 0.3); m.feather = num(o.feather, 0, 100, 50); }
+    if (o.type === 'brush') {
+      m.feather = num(o.feather, 0, 100, 50);
+      m.dots = (Array.isArray(o.dots) ? o.dots : []).slice(0, 6000).filter(d => Array.isArray(d)).map(d => [num(d[0], -1, 2, 0), num(d[1], -1, 2, 0), num(d[2], 0.002, 0.5, 0.05), d[3] ? 1 : 0]);
+    }
+    if (o.type === 'color') { m.rgb = Array.isArray(o.rgb) ? o.rgb.slice(0, 3).map(v => num(v, 0, 255, 128)) : null; m.range = num(o.range, 0, 100, 30); }
+    if (o.type === 'lum') { m.lo = num(o.lo, 0, 100, 60); m.hi = num(o.hi, 0, 100, 100); m.feather = num(o.feather, 0, 100, 20); }
+    return m;
+  }
   // Keep params.desk when photos and recipes are saved and read back.
   const fromJson = M.fromJson;
   M.fromJson = function (o) {
@@ -50,12 +81,17 @@
       const gr = sanitizeGrade(o.desk.grade);
       if (gr) p = M.withDesk(p, 'grade', gr);
       if (o.desk.tex && typeof o.desk.tex === 'object') p = M.withDesk(p, 'tex', { amount: num(o.desk.tex.amount, -100, 100, 0) });
+      if (o.desk.masks && Array.isArray(o.desk.masks.list)) {
+        const list = o.desk.masks.list.slice(0, 20).map(sanitizeMask).filter(Boolean);
+        if (list.length) p = M.withDesk(p, 'masks', { list });
+      }
     }
     return p;
   };
   // Perspective belongs to the photo (like crop): it travels with the geometry, not with recipes.
   const withGeometryOf = M.withGeometryOf;
-  M.withGeometryOf = (p, other) => M.withDesk(withGeometryOf(p, other), 'persp', M.desk(other).persp);
+  // Masks too: they are drawn on this photo.
+  M.withGeometryOf = (p, other) => { const d = M.desk(other); return M.withDesk(M.withDesk(withGeometryOf(p, other), 'persp', d.persp), 'masks', d.masks.list.length ? d.masks : null); };
   M.withoutGeometry = p => M.withGeometryOf(p, M.DEF);
   const pasteFrom = M.pasteFrom;
   M.pasteFrom = (p, src, parts) => {
@@ -64,6 +100,7 @@
     if (parts.has('Crop')) q = M.withDesk(q, 'persp', ds.persp);
     if (parts.has('Color')) q = M.withDesk(q, 'grade', ds.grade);
     if (parts.has('Detail')) q = M.withDesk(q, 'tex', ds.tex);
+    if (parts.has('Masks')) q = M.withDesk(q, 'masks', ds.masks.list.length ? ds.masks : null);
     return q;
   };
   // Q Menu "Reset all" keeps the Pro work, including the desktop's grading and texture.
@@ -190,12 +227,102 @@
       data[o] += dl; data[o + 1] += dl; data[o + 2] += dl;
     }
   };
+  // ------------------------------------------------------------------ masks (local adjustments)
+  const lumOf = (d, o) => 0.2126 * d[o] + 0.7152 * d[o + 1] + 0.0722 * d[o + 2];
+  /** How much each pixel belongs to mask [m] (0…1), on picture [img]. */
+  E.maskWeights = function (img, m) {
+    const { w, h, data } = img, out = new Float32Array(w * h);
+    if (m.type === 'linear') {
+      const ax = m.a[0] * w, ay = m.a[1] * h, dx = m.b[0] * w - ax, dy = m.b[1] * h - ay, l2 = dx * dx + dy * dy || 1;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = 1 - smooth(0, 1, ((x + 0.5 - ax) * dx + (y + 0.5 - ay) * dy) / l2);
+    } else if (m.type === 'radial') {
+      const cx = m.c[0] * w, cy = m.c[1] * h, rx = Math.max(1, m.rx * w), ry = Math.max(1, m.ry * h), f = Math.max(0.02, m.feather / 100);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const d = Math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry);
+        out[y * w + x] = 1 - smooth(1 - f, 1, d);
+      }
+    } else if (m.type === 'brush') {
+      // Paint at up to 1024 px, then scale up smoothly.
+      const k = Math.min(1, 1024 / Math.max(w, h)), bw = Math.max(1, Math.round(w * k)), bh = Math.max(1, Math.round(h * k)), short = Math.min(bw, bh);
+      const buf = new Float32Array(bw * bh), f = Math.max(0.05, m.feather / 100);
+      for (const [x0, y0, r0, erase] of m.dots) {
+        const r = Math.max(1, r0 * short), cx = x0 * bw, cy = y0 * bh;
+        const xa = Math.max(0, Math.floor(cx - r)), xb = Math.min(bw - 1, Math.ceil(cx + r)), ya = Math.max(0, Math.floor(cy - r)), yb = Math.min(bh - 1, Math.ceil(cy + r));
+        for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
+          const v = 1 - smooth(1 - f, 1, Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / r), i = y * bw + x;
+          if (erase) buf[i] = Math.min(buf[i], 1 - v); else if (v > buf[i]) buf[i] = v;
+        }
+      }
+      for (let y = 0; y < h; y++) {
+        const fy = clamp((y + 0.5) * k - 0.5, 0, bh - 1), iy = fy | 0, iy1 = Math.min(bh - 1, iy + 1), ty = fy - iy;
+        for (let x = 0; x < w; x++) {
+          const fx = clamp((x + 0.5) * k - 0.5, 0, bw - 1), ix = fx | 0, ix1 = Math.min(bw - 1, ix + 1), tx = fx - ix;
+          const a = buf[iy * bw + ix] + (buf[iy * bw + ix1] - buf[iy * bw + ix]) * tx, b = buf[iy1 * bw + ix] + (buf[iy1 * bw + ix1] - buf[iy1 * bw + ix]) * tx;
+          out[y * w + x] = a + (b - a) * ty;
+        }
+      }
+    } else if (m.type === 'color') {
+      if (!m.rgb) return out;
+      const [tr, tg, tb] = m.rgb, tc1 = tr - tg, tc2 = (tr + tg) / 2 - tb, tl = (tr + tg + tb) / 3;
+      const r0 = 0.04 + m.range / 100 * 0.4;
+      for (let i = 0, o = 0; i < w * h; i++, o += 4) {
+        const r = data[o], g = data[o + 1], b = data[o + 2];
+        const d = Math.hypot(r - g - tc1, (r + g) / 2 - b - tc2, 0.35 * ((r + g + b) / 3 - tl)) / 255;
+        out[i] = 1 - smooth(r0, r0 + 0.1, d);
+      }
+    } else if (m.type === 'lum') {
+      const lo = Math.min(m.lo, m.hi) / 100, hi = Math.max(m.lo, m.hi) / 100, f = Math.max(0.005, m.feather / 100 * 0.25);
+      for (let i = 0, o = 0; i < w * h; i++, o += 4) {
+        const L = lumOf(data, o) / 255;
+        out[i] = smooth(lo - f, lo + f, L) * (1 - smooth(hi - f, hi + f, L));
+        if (lo <= 0.001) out[i] = 1 - smooth(hi - f, hi + f, L);
+        if (hi >= 0.999) out[i] = lo <= 0.001 ? 1 : smooth(lo - f, lo + f, L);
+      }
+    }
+    if (m.invert) for (let i = 0; i < out.length; i++) out[i] = 1 - out[i];
+    return out;
+  };
+  const maskOn = m => !m.hidden && M.MASK_ADJ.some(([k]) => m.adj[k]);
+  E.applyMasks = function (img, list) {
+    const active = list.filter(maskOn);
+    if (!active.length) return;
+    const { w, h, data } = img, n = w * h;
+    const weights = active.map(m => E.maskWeights(img, m));
+    let blur = null;
+    if (active.some(m => m.adj.clar)) {
+      const L = new Float32Array(n);
+      for (let i = 0, o = 0; i < n; i++, o += 4) L[i] = lumOf(data, o);
+      blur = blurL(L, w, h, Math.max(2, Math.round(Math.max(w, h) / 90)));
+    }
+    for (let j = 0; j < active.length; j++) {
+      const a = active[j].adj, W = weights[j];
+      const ev = a.exp / 25, con = a.con / 100, hi = a.hi / 100, sh = a.sh / 100, temp = a.temp / 100, sat = a.sat / 100, clar = a.clar / 100;
+      for (let i = 0, o = 0; i < n; i++, o += 4) {
+        const wt = W[i];
+        if (wt < 0.002) continue;
+        let r = data[o] / 255, g = data[o + 1] / 255, b = data[o + 2] / 255;
+        if (ev) { const k = Math.pow(2, ev * wt); r *= k; g *= k; b *= k; }
+        let L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        if (hi || sh) {
+          const dl = (hi * smooth(0.45, 1, L) * 0.35 + sh * (1 - smooth(0, 0.55, L)) * 0.35) * wt;
+          r += dl; g += dl; b += dl; L += dl;
+        }
+        if (con) { const k = 1 + con * 0.8 * wt; r = 0.5 + (r - 0.5) * k; g = 0.5 + (g - 0.5) * k; b = 0.5 + (b - 0.5) * k; L = 0.5 + (L - 0.5) * k; }
+        if (clar && blur) { const dl = (L - blur[i] / 255) * clar * 1.2 * wt; r += dl; g += dl; b += dl; }
+        if (temp) { r += temp * 0.12 * wt; b -= temp * 0.12 * wt; }
+        if (sat) { const y = 0.2126 * r + 0.7152 * g + 0.0722 * b, k = 1 + sat * wt; r = y + (r - y) * k; g = y + (g - y) * k; b = y + (b - y) * k; }
+        data[o] = r * 255; data[o + 1] = g * 255; data[o + 2] = b * 255;
+      }
+    }
+  };
+
   const render = E.render;
   E.render = function (src, p, stats, detail = true) {
     const img = render(src, p, stats, detail);
     if (p.desk) {
       const d = M.desk(p);
       if (p.desk.grade && M.gradeActive(p)) E.colorGrade(img, d.grade);
+      if (d.masks.list.length) E.applyMasks(img, d.masks.list);
       if (p.desk.tex && d.tex.amount && detail) E.texture(img, d.tex.amount);
     }
     return img;

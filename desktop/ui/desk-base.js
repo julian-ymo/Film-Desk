@@ -264,7 +264,7 @@ function previewArea() {
     S.loading || !S.previewImg ? h('div', { class: 'd-placeholder center' }, S.loading && S.currentIsRaw ? 'Developing RAW…' : 'Loading…') : null);
   // Hold the mouse on the photo to see the original.
   const hold = on => { if (!D.before) stage.classList.toggle('before', on && !!S.origImg); };
-  stage.addEventListener('pointerdown', e => { if (e.button === 0 && e.target.tagName === 'CANVAS') hold(true); });
+  stage.addEventListener('pointerdown', e => { if (e.button === 0 && (e.target === EL.preview || e.target === EL.orig)) hold(true); });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => stage.addEventListener(ev, () => hold(false)));
   stage.addEventListener('contextmenu', e => e.preventDefault());
   return stage;

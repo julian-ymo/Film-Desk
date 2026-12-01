@@ -4,7 +4,7 @@
 'use strict';
 
 D.views.pro = () => editorView(qmLeft(), proRight());
-D.onPreview = () => { drawHistogram(); placeGrid(); };
+D.onPreview = () => { drawHistogram(); placeGrid(); placeMaskOverlay(true); };
 
 const Z8 = () => [0, 0, 0, 0, 0, 0, 0, 0];
 const proUp = o => change(M.copy(S.params, o));
@@ -79,7 +79,7 @@ function proRight() {
     cropSection(),
     perspSection(),
     soon('pro:subject', 'Subject Perspective', 'Turn, tilt and lean a person or subject with AI selection — coming in a later update.'),
-    soon('pro:mask', 'Masking', 'Brush, gradients, colour and luminance range masks (and AI Subject / Sky) are coming in a later update.'),
+    maskSection(),
     dSection({ id: 'pro:light', title: 'Light', summary: proSummary(p, L), changed: anyChanged(p, L), onReset: () => resetKeys(L),
       body: () => [
         h('div', { class: 'd-row' }, h('div', { class: 'd-grow' }), h('button', { class: 'd-btn', onclick: autoTone, title: 'Set exposure, whites and blacks from this photo' }, 'Auto')),
@@ -306,4 +306,192 @@ function gradeSection() {
       dSlider({ name: 'Blending', min: 0, max: 100, step: 1, def: 50, origin: 50, fmt: v => String(Math.round(v)), get: () => gradeOf().blend, onInput: v => gradeSet({ blend: v }), onSet: v => gradeSet({ blend: v }, true) }),
       dSlider({ name: 'Balance', min: -100, max: 100, step: 1, def: 0, get: () => gradeOf().bal, onInput: v => gradeSet({ bal: v }), onSet: v => gradeSet({ bal: v }, true) }),
       h('div', { class: 'd-note' }, 'Click or drag in a wheel to tint that part of the picture · double-click a wheel to clear it.')] });
+}
+
+// ------------------------------------------------------------------ masking
+D.maskOverlay = true; D.brush = { size: 6, erase: false };
+const masksOf = () => M.desk(S.params).masks.list;
+const maskById = id => masksOf().find(m => m.id === id);
+function setMasks(list, final) {
+  updateParams(M.withDesk(S.params, 'masks', list.length ? { list } : null));
+  if (final) { commit(); refreshEditor(); }
+}
+function updateMask(id, o, final) { setMasks(masksOf().map(m => m.id === id ? Object.assign(JSON.parse(JSON.stringify(m)), o) : m), final); placeMaskOverlay(true); }
+function addMask(type) {
+  if (!hasImage()) return;
+  const n = masksOf().filter(m => m.type === type).length + 1, m = M.newMask(type, n);
+  if (type === 'color') toast('Click the photo to pick the colour to select');
+  if (type === 'brush') toast('Paint on the photo · hold Alt to erase');
+  // A new mask starts with a visible change so you can see where it is.
+  if (type === 'linear') m.adj.exp = -25;
+  if (type === 'radial') m.adj.exp = 20;
+  D.maskSel = m.id;
+  setMasks(masksOf().concat([m]), true);
+}
+const maskEditing = () => D.module === 'pro' && D.open.has('pro:mask') && !!maskById(D.maskSel) && S.tab !== 'Crop';
+function maskSection() {
+  const list = masksOf(), sel = maskById(D.maskSel) || null;
+  if (!sel && list.length && D.maskSel !== null) D.maskSel = list[list.length - 1].id;
+  const cur = maskById(D.maskSel);
+  return dSection({ id: 'pro:mask', title: 'Masking', summary: list.length ? list.length + (list.length === 1 ? ' mask' : ' masks') : 'No masks', changed: list.length > 0,
+    onToggle: () => placeMaskOverlay(true), onReset: () => { D.maskSel = null; setMasks([], true); },
+    body: () => [
+      h('div', { class: 'd-sub d-muted' }, 'Create'),
+      h('div', { class: 'd-pills' }, M.MASK_TYPES.map(([t, l]) => h('button', { onclick: () => addMask(t) }, '+ ' + l))),
+      h('div', { class: 'd-soon' }, 'Select Subject, Sky and Background (AI) are coming in a later update.'),
+      list.length ? h('div', { class: 'd-col', style: { gap: '2px' } }, list.map(m => h('div', { class: 'd-row d-maskrow' + (cur && cur.id === m.id ? ' on' : '') },
+        h('button', { class: 'd-grow', style: { textAlign: 'left', padding: '6px 8px', opacity: m.hidden ? 0.5 : 1 }, onclick: () => { D.maskSel = m.id; render(); } }, m.name + (m.invert ? ' (inverted)' : '')),
+        h('button', { class: 'ic', title: 'Invert', 'aria-label': 'Invert ' + m.name, style: m.invert ? { color: 'var(--d-amber)' } : null, onclick: () => updateMask(m.id, { invert: !m.invert }, true) }, '⇄'),
+        h('button', { class: 'ic', title: m.hidden ? 'Show' : 'Hide', 'aria-label': (m.hidden ? 'Show ' : 'Hide ') + m.name, onclick: () => updateMask(m.id, { hidden: !m.hidden }, true) }, m.hidden ? '◌' : '●'),
+        h('button', { class: 'ic', title: 'Delete', 'aria-label': 'Delete ' + m.name, onclick: () => { if (D.maskSel === m.id) D.maskSel = null; setMasks(masksOf().filter(x => x.id !== m.id), true); toast('Deleted ' + m.name, () => undo()); } }, '×')))) : null,
+      list.length ? switchRow('Show overlay', 'Red shows where the selected mask works', D.maskOverlay, v => { D.maskOverlay = v; render(); }) : null,
+      cur ? maskSettings(cur) : null,
+    ] });
+}
+function maskSettings(m) {
+  const sl = (name, key, min, max, def, fmt) => dSlider({ name, min, max, step: 1, def, origin: def, fmt: fmt || (v => String(Math.round(v))),
+    get: () => (maskById(m.id) || m)[key], onInput: v => updateMask(m.id, { [key]: v }), onSet: v => updateMask(m.id, { [key]: v }, true) });
+  const adj = (name, key) => dSlider({ name, min: -100, max: 100, step: 1, def: 0, get: () => ((maskById(m.id) || m).adj || {})[key] || 0,
+    onInput: v => updateMask(m.id, { adj: Object.assign({}, maskById(m.id).adj, { [key]: v }) }), onSet: v => updateMask(m.id, { adj: Object.assign({}, maskById(m.id).adj, { [key]: v }) }, true) });
+  const extra = [];
+  if (m.type === 'linear') extra.push(h('div', { class: 'd-note' }, 'Drag the dots on the photo: full effect at the first line, none at the second. Drag empty space to draw a new gradient.'));
+  if (m.type === 'radial') extra.push(sl('Feather', 'feather', 0, 100, 50), h('div', { class: 'd-note' }, 'Drag the centre to move, the edge dots to resize · drag empty space to draw a new one.'));
+  if (m.type === 'brush') extra.push(
+    dSlider({ name: 'Size', min: 1, max: 30, step: 1, def: 6, origin: 1, fmt: v => Math.round(v) + '%', get: () => D.brush.size, onInput: v => { D.brush.size = v; }, onSet: v => { D.brush.size = v; } }),
+    sl('Feather', 'feather', 0, 100, 50),
+    h('div', { class: 'd-row', style: { gap: '8px' } }, seg([[false, 'Paint'], [true, 'Erase']], D.brush.erase, v => { D.brush.erase = v; render(); }),
+      h('button', { class: 'd-btn', disabled: !m.dots.length, onclick: () => updateMask(m.id, { dots: [] }, true) }, 'Clear')),
+    h('div', { class: 'd-note' }, 'Paint on the photo · hold Alt to erase.'));
+  if (m.type === 'color') extra.push(
+    h('div', { class: 'd-row', style: { gap: '10px' } }, h('div', { style: { width: '26px', height: '26px', borderRadius: '6px', border: '1px solid var(--d-line)', background: m.rgb ? 'rgb(' + m.rgb.join(',') + ')' : 'transparent' } }),
+      h('div', { class: 'd-note d-grow' }, m.rgb ? 'Click the photo to pick another colour.' : 'Click the photo to pick the colour to select.')),
+    sl('Range', 'range', 0, 100, 30));
+  if (m.type === 'lum') extra.push(sl('From', 'lo', 0, 100, 60), sl('To', 'hi', 0, 100, 100), sl('Feather', 'feather', 0, 100, 20));
+  return h('div', { class: 'd-col', style: { gap: '9px', paddingTop: '6px', borderTop: '1px solid var(--d-line)' } },
+    h('div', { class: 'd-sub', style: { fontWeight: 600 } }, m.name), extra,
+    h('div', { class: 'd-sub d-muted' }, 'Adjust inside the mask'), M.MASK_ADJ.map(([k, l]) => adj(l, k)));
+}
+
+// --- the overlay on the photo: red mask + handles, and painting / dragging
+let maskCv = null, maskImgCv = null, maskImgKey = '';
+function placeMaskOverlay(recompute) {
+  const st = document.getElementById('stage');
+  if (!st) return;
+  const on = maskEditing() && EL.preview && EL.preview.isConnected && S.previewImg && !S.previewCrop;
+  if (!on) { if (maskCv && maskCv.isConnected) maskCv.remove(); return; }
+  if (!maskCv) { maskCv = h('canvas', { class: 'd-maskov' }); bindMaskOverlay(maskCv); }
+  if (!maskCv.isConnected) st.append(maskCv);
+  const c = EL.preview;
+  Object.assign(maskCv.style, { left: c.offsetLeft + 'px', top: c.offsetTop + 'px', width: c.offsetWidth + 'px', height: c.offsetHeight + 'px' });
+  if (recompute) maskImgKey = '';
+  drawMaskOverlay();
+}
+function drawMaskOverlay() {
+  if (!maskCv || !maskCv.isConnected) return;
+  const m = maskById(D.maskSel); if (!m) return;
+  const w = maskCv.clientWidth, hh = maskCv.clientHeight;
+  if (!w || !hh) return;
+  const g = dprCanvas(maskCv, w, hh);
+  g.clearRect(0, 0, w, hh);
+  if (D.maskOverlay) {
+    const key = JSON.stringify(m) + '|' + (S.previewImg && S.previewImg.w);
+    if (key !== maskImgKey) {
+      const pv = S.previewImg, k = Math.min(1, 420 / Math.max(pv.w, pv.h)), sw = Math.max(1, Math.round(pv.w * k)), sh = Math.max(1, Math.round(pv.h * k));
+      const small = pixelsOf(imgToCanvas({ w: pv.w, h: pv.h, buf: pv.buf }), sw, sh);
+      const wt = FDE.maskWeights(small, Object.assign({}, m, { hidden: false }));
+      maskImgCv = maskImgCv || document.createElement('canvas');
+      maskImgCv.width = sw; maskImgCv.height = sh;
+      const ctx = maskImgCv.getContext('2d'), id = ctx.createImageData(sw, sh);
+      for (let i = 0; i < wt.length; i++) { id.data[i * 4] = 235; id.data[i * 4 + 1] = 40; id.data[i * 4 + 2] = 40; id.data[i * 4 + 3] = Math.round(wt[i] * 140); }
+      ctx.putImageData(id, 0, 0);
+      maskImgKey = key;
+    }
+    g.imageSmoothingEnabled = true; g.drawImage(maskImgCv, 0, 0, w, hh);
+  }
+  const P = (x, y) => [x * w, y * hh];
+  const dot = (x, y, r) => { g.beginPath(); g.arc(x, y, r || 6, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#141415'; g.stroke(); };
+  g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,.9)';
+  if (m.type === 'linear') {
+    const [ax, ay] = P(...m.a), [bx, by] = P(...m.b), dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, nx = -dy / l * 2000, ny = dx / l * 2000;
+    g.setLineDash([6, 5]);
+    [[ax, ay], [bx, by]].forEach(([x, y]) => { g.beginPath(); g.moveTo(x - nx, y - ny); g.lineTo(x + nx, y + ny); g.stroke(); });
+    g.setLineDash([]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+    dot(ax, ay); dot(bx, by, 5);
+  } else if (m.type === 'radial') {
+    const [cx, cy] = P(...m.c), rx = m.rx * w, ry = m.ry * hh;
+    g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.stroke();
+    const f = 1 - Math.max(0.02, m.feather / 100);
+    g.setLineDash([5, 5]); g.beginPath(); g.ellipse(cx, cy, rx * f, ry * f, 0, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+    dot(cx, cy); dot(cx + rx, cy, 5); dot(cx, cy - ry, 5);
+  } else if (m.type === 'brush' && D.brushPos) {
+    const r = D.brush.size / 100 * Math.min(w, hh);
+    g.beginPath(); g.arc(D.brushPos[0], D.brushPos[1], r, 0, Math.PI * 2); g.strokeStyle = D.brushErase ? 'rgba(255,120,120,.9)' : 'rgba(255,255,255,.9)'; g.stroke();
+  }
+}
+function bindMaskOverlay(cv) {
+  let drag = null;
+  const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.clientX - r.left, e.clientY - r.top]; };
+  const near = (px, py, x, y) => Math.hypot(px - x * cv.clientWidth, py - y * cv.clientHeight) < 12;
+  cv.addEventListener('pointerdown', e => {
+    const m = maskById(D.maskSel); if (!m || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const [x, y, px, py] = pos(e);
+    try { cv.setPointerCapture(e.pointerId); } catch (_) { }
+    S.dragging = true;
+    if (m.type === 'linear') {
+      if (near(px, py, ...m.a)) drag = { kind: 'a' };
+      else if (near(px, py, ...m.b)) drag = { kind: 'b' };
+      else drag = { kind: 'new', from: [x, y] };
+    } else if (m.type === 'radial') {
+      if (near(px, py, m.c[0] + m.rx, m.c[1])) drag = { kind: 'rx' };
+      else if (near(px, py, m.c[0], m.c[1] - m.ry)) drag = { kind: 'ry' };
+      else if (Math.hypot((x - m.c[0]) / m.rx, (y - m.c[1]) / m.ry) < 1) drag = { kind: 'move', off: [x - m.c[0], y - m.c[1]] };
+      else drag = { kind: 'new', from: [x, y] };
+    } else if (m.type === 'brush') {
+      drag = { kind: 'paint', erase: e.altKey || D.brush.erase, dots: m.dots.slice(), last: null };
+      paintAt(drag, x, y);
+    } else if (m.type === 'color') {
+      const pv = S.previewImg, ix = clamp(Math.floor(x * pv.w), 0, pv.w - 1), iy = clamp(Math.floor(y * pv.h), 0, pv.h - 1), d = new Uint8Array(pv.buf), o = (iy * pv.w + ix) * 4;
+      updateMask(m.id, { rgb: [d[o], d[o + 1], d[o + 2]] });
+      drag = { kind: 'pick' };
+    } else drag = null;
+  });
+  cv.addEventListener('pointermove', e => {
+    const [x, y, px, py] = pos(e), m = maskById(D.maskSel);
+    if (m && m.type === 'brush') { D.brushPos = [px, py]; D.brushErase = e.altKey || D.brush.erase; if (!drag) drawMaskOverlay(); }
+    if (!drag || !m) return;
+    if (drag.kind === 'a') updateMask(m.id, { a: [x, y] });
+    else if (drag.kind === 'b') updateMask(m.id, { b: [x, y] });
+    else if (drag.kind === 'new' && m.type === 'linear') { if (Math.hypot(x - drag.from[0], y - drag.from[1]) > 0.01) updateMask(m.id, { a: drag.from, b: [x, y] }); }
+    else if (drag.kind === 'new' && m.type === 'radial') updateMask(m.id, { c: drag.from, rx: Math.max(0.02, Math.abs(x - drag.from[0])), ry: Math.max(0.02, Math.abs(y - drag.from[1])) });
+    else if (drag.kind === 'move') updateMask(m.id, { c: [x - drag.off[0], y - drag.off[1]] });
+    else if (drag.kind === 'rx') updateMask(m.id, { rx: Math.max(0.02, Math.abs(x - m.c[0])) });
+    else if (drag.kind === 'ry') updateMask(m.id, { ry: Math.max(0.02, Math.abs(m.c[1] - y)) });
+    else if (drag.kind === 'paint') paintAt(drag, x, y);
+  });
+  const end = () => {
+    if (!drag) { S.dragging = false; return; }
+    const m = maskById(D.maskSel);
+    if (drag.kind === 'paint' && m) updateMask(m.id, { dots: drag.dots });
+    drag = null; dragEnded(); commit(); refreshEditor();
+  };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('pointerleave', () => { D.brushPos = null; drawMaskOverlay(); });
+}
+/** Adds brush dots along the stroke (spaced a third of the brush apart). */
+function paintAt(drag, x, y) {
+  const m = maskById(D.maskSel); if (!m) return;
+  const pv = S.previewImg, short = Math.min(pv.w, pv.h), r = D.brush.size / 100, aspect = pv.w / pv.h;
+  const step = r / 3, add = (px, py) => { if (drag.dots.length < 6000) drag.dots.push([Math.round(px * 1e4) / 1e4, Math.round(py * 1e4) / 1e4, r, drag.erase ? 1 : 0]); };
+  if (!drag.last) add(x, y);
+  else {
+    // distance in "short edge" units
+    const dx = (x - drag.last[0]) * (aspect >= 1 ? aspect : 1), dy = (y - drag.last[1]) * (aspect < 1 ? 1 / aspect : 1), d = Math.hypot(dx, dy);
+    if (d < step) return;
+    const n = Math.ceil(d / step);
+    for (let i = 1; i <= n; i++) add(drag.last[0] + (x - drag.last[0]) * i / n, drag.last[1] + (y - drag.last[1]) * i / n);
+  }
+  drag.last = [x, y];
+  void short;
+  updateMask(m.id, { dots: drag.dots.slice() });
 }

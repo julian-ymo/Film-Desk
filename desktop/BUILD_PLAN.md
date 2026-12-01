@@ -192,7 +192,7 @@ Commit messages end with the attribution lines required by the session. Never pu
 - [x] Perspective (Upright Off/Auto/Level/Vertical/Full + sliders + grid) in preview and export
 - [x] Color Grading wheels + Blending (+ Balance)
 - [x] Texture
-- [ ] Masks: Brush, Linear, Radial, Color Range, Luminance Range, per-mask adjustments, invert/hide/delete/overlay
+- [x] Masks: Brush, Linear, Radial, Color Range, Luminance Range, per-mask adjustments, invert/hide/delete/overlay
 
 ### Stage 6 — AI (offline)
 - [ ] onnxruntime-web + models bundled by the workflow; loader with progress; fallback message if a model fails
