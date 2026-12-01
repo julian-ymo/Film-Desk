@@ -8,8 +8,8 @@
 html, body { background: var(--d-bg) !important; color: var(--d-text); font-family: var(--d-sans); font-size: 13px; padding: 0 !important; }
 #app { width: 100vw; height: 100vh; }
 .desk { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--d-bg); }
-.desk button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-.desk button:disabled { cursor: default; opacity: .45; }
+.desk :where(button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.desk :where(button):disabled { cursor: default; opacity: .45; }
 .d-mono { font-family: var(--d-mono); }
 .d-muted { color: var(--d-muted); }
 .d-amber { color: var(--d-amber); }
@@ -47,6 +47,8 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-btn:hover:not(:disabled) { background: #343438 !important; }
 .d-btn.amber { background: var(--d-amber) !important; color: var(--d-on-amber) !important; font-weight: 700; }
 .d-btn.outline { background: transparent !important; border: 1px solid #3A3A3E !important; }
+.d-btn.amber:hover:not(:disabled) { background: var(--d-amber-2) !important; }
+.d-btn.outline:hover:not(:disabled) { background: rgba(255,255,255,.05) !important; }
 .d-primary { padding: 13px; border-radius: 10px !important; background: var(--d-amber) !important; color: var(--d-on-amber) !important; font-weight: 700; font-size: 14px !important; width: 100%; }
 .d-primary:disabled { background: #5A4A33 !important; opacity: 1 !important; }
 .d-kbd { font-family: var(--d-mono); opacity: .65; margin-left: 4px; }

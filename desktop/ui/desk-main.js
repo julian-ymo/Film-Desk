@@ -1,0 +1,122 @@
+/* Lumora Film desktop — start-up: engine, saved Library, file input, drag & drop, paste,
+   keyboard shortcuts (also reached from the app menu through deskMenu) and source polling. */
+'use strict';
+
+const typingIn = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
+
+/** Commands from the keyboard and from the app menu (Edit › Copy, Paste, Select All, Undo, Redo).
+    Returns true when the desktop handled it; the menu then skips the normal text command. */
+let lastCmd = { name: '', at: 0, from: '' };
+function deskMenu(name, from = 'menu') {
+  if (typingIn(document.activeElement)) return false;
+  if (document.querySelector('.scrim')) return false;
+  // A key press can arrive both as a key event and as a menu command: do it once.
+  const now = Date.now();
+  if (lastCmd.name === name && lastCmd.from !== from && now - lastCmd.at < 200) return true;
+  lastCmd = { name, at: now, from };
+  const lib = D.module === 'import' && D.view === 'library';
+  const editor = SCREEN_OF[D.module] === 'editor';
+  switch (name) {
+    case 'copy': if (lib) { libCopy(); return true; } if (editor && hasImage()) { copyCurrent(); return true; } return false;
+    case 'paste': if (lib) { libPaste(); return true; } if (editor && S.clipboard && hasImage()) { pasteCurrent(new Set(D.pasteParts)); return true; } return false;
+    case 'selectAll':
+      if (lib) { selectAllLib(); return true; }
+      if (D.module === 'import' && D.srcPhotos.length) { visibleSourcePhotos().forEach(p => D.srcSel.add(p.id)); render(); return true; }
+      return false;
+    case 'undo': if (editor) { undo(); return true; } return false;
+    case 'redo': if (editor) { redo(); return true; } return false;
+    case 'reset':
+      if (lib) { libReset(); return true; }
+      if (editor && hasImage()) { change(M.withGeometryOf(M.defaults(), S.params)); toast('Reset all edits', () => undo()); return true; }
+      return false;
+  }
+  return false;
+}
+
+function onKey(e) {
+  if (typingIn(e.target) || document.querySelector('.scrim')) return;
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  const lib = D.module === 'import' && D.view === 'library';
+  const editor = SCREEN_OF[D.module] === 'editor';
+  const run = name => { if (deskMenu(name, 'key')) e.preventDefault(); };
+  if (mod && !e.altKey) {
+    if (k === 'a') return run('selectAll');
+    if (k === 'c') return run('copy');
+    if (k === 'v') return run('paste');
+    if (k === 'r') { e.preventDefault(); return run('reset'); }
+    if (k === 'z') return run(e.shiftKey ? 'redo' : 'undo');
+    if (k === 'y') return run('redo');
+    if (k === 'e' && S.studio.length) { e.preventDefault(); return document.querySelector('.d-nav button:nth-child(4)').click(); }
+    return;
+  }
+  if (lib) {
+    if (k === 'escape' && S.selection.size) { clearLibSelection(); e.preventDefault(); }
+    else if ((k === 'delete' || k === 'backspace') && S.selection.size) { libRemove(); e.preventDefault(); }
+    else if (k === 'enter' && S.selection.size) { openInEditor(firstSelectedOrFirst(), 'qmenu'); e.preventDefault(); }
+    else if (k === 'arrowright' || k === 'arrowleft') {
+      const i = S.studio.findIndex(it => it.id === D.libAnchor), j = clamp(i + (k === 'arrowright' ? 1 : -1), 0, S.studio.length - 1);
+      if (S.studio[j]) { S.selection = new Set([S.studio[j].id]); D.libAnchor = S.studio[j].id; render(); const c = document.querySelector('[data-cell="' + D.libAnchor + '"]'); if (c) c.scrollIntoView({ block: 'nearest' }); e.preventDefault(); }
+    }
+  } else if (editor) {
+    if (k === '\\') { toggleBefore(); e.preventDefault(); }
+    else if (k === 'escape') { setModule('import'); e.preventDefault(); }
+    else if ((k === 'arrowright' || k === 'arrowleft') && !e.target.closest('.d-sl, .d-right, .d-side')) {
+      const i = S.studio.findIndex(it => it.id === S.currentId), n = S.studio[i + (k === 'arrowright' ? 1 : -1)];
+      if (n) { openInEditor(n.id, D.module); e.preventDefault(); }
+    }
+  }
+}
+
+async function deskBoot() {
+  await injectWebStyles();
+  W.init();
+  loadRecipes();
+  loadExport();
+  history.replaceState({ fd: 0 }, '');
+  render();
+  await loadStudio();
+  S.screen = 'studio';
+  render();
+  const file = document.getElementById('file');
+  file.accept = 'image/*,' + RAW_ACCEPT; // main.js waits for this before handing over "Open with" files
+  file.addEventListener('change', () => { if (file.files && file.files.length) importDropped(file.files); });
+
+  // Drag and drop photos anywhere.
+  let depth = 0;
+  const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  window.addEventListener('dragenter', e => { if (hasFiles(e)) { depth++; appEl().classList.add('dragging-files'); } });
+  window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) appEl().classList.remove('dragging-files'); });
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => {
+    e.preventDefault(); depth = 0; appEl().classList.remove('dragging-files');
+    if (e.dataTransfer && e.dataTransfer.files.length) importDropped(e.dataTransfer.files);
+  });
+  // Paste: an image from the clipboard is imported; otherwise Ctrl/Cmd+V pastes edits.
+  window.addEventListener('paste', e => {
+    if (typingIn(document.activeElement) || !e.clipboardData) return;
+    const files = [...e.clipboardData.files].filter(f => f.type.startsWith('image/'));
+    if (files.length) { e.preventDefault(); importDropped(files); }
+  });
+  window.addEventListener('keydown', onKey);
+  // Mouse wheel scrolls sideways rows (WB presets, filmstrip).
+  document.addEventListener('wheel', e => {
+    const row = e.target.closest && e.target.closest('.d-wbrow, .scroll-x');
+    if (!row || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const max = row.scrollWidth - row.clientWidth;
+    if (max <= 1) return;
+    e.preventDefault(); row.scrollLeft = clamp(row.scrollLeft + e.deltaY, 0, max);
+  }, { passive: false });
+  // Re-layout the editor when the window changes size.
+  let rt = 0;
+  window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (SCREEN_OF[D.module] === 'editor' && !S.dragging && !typingIn(document.activeElement)) render(); }, 150); });
+
+  if (DESK) {
+    try { D.version = await DESK.version(); } catch (_) { }
+    try { if (!D.exportDir) D.exportDir = ''; } catch (_) { }
+    await refreshSources(true);
+    // Memory cards and USB drives come and go: look every 4 seconds while Import is open.
+    setInterval(() => { if (D.module === 'import' && !document.hidden) refreshSources(false); }, 4000);
+    updateHeadInfo();
+  }
+}
+deskBoot();

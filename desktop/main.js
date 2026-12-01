@@ -1,7 +1,7 @@
 // Lumora Film for Windows and Mac.
 // A desktop window around the Lumora web editor (bundled in ./web at build time),
 // so the desktop, web and Android versions share one film engine.
-const { app, BrowserWindow, Menu, protocol, shell, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, protocol, shell, dialog, ipcMain, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -60,6 +60,7 @@ function flushOpen() {
     const files = [];
     for (const it of items) { const r = await fetch('${ORIGIN}/__open/' + it.id); if (r.ok) files.push(new File([await r.blob()], it.name)); }
     if (!files.length || typeof importFiles !== 'function') return;
+    if (typeof importDropped === 'function') { importDropped(files); return; } // the desktop interface
     try { if (S.screen !== 'studio') { S.backStack = []; S.screen = 'studio'; } } catch (e) {}
     importFiles(files);
   })();`;
@@ -326,6 +327,18 @@ ipcMain.handle('shell:openPath', (_e, p) => shell.openPath(String(p)));
 // ---------------------------------------------------------------- window + menu
 function pickPhotos() { if (win) win.webContents.executeJavaScript("typeof pickFiles === 'function' && pickFiles()", true).catch(() => {}); }
 
+// Edit menu commands go to the desktop interface first (copy/paste edits, select photos);
+// in a text box, or in the older web interface, they do the normal text command.
+function deskCommand(name, fallback) {
+  return () => {
+    if (!win) return;
+    const wc = win.webContents;
+    if (name === 'paste' && !clipboard.readImage().isEmpty()) return wc.paste(); // a picture: import it
+    wc.executeJavaScript(`typeof deskMenu === 'function' && deskMenu(${JSON.stringify(name)})`, true)
+      .then(done => { if (!done) fallback(wc); }).catch(() => fallback(wc));
+  };
+}
+
 function buildMenu() {
   const mac = process.platform === 'darwin';
   const template = [
@@ -336,7 +349,12 @@ function buildMenu() {
       { type: 'separator' },
       mac ? { role: 'close' } : { role: 'quit', label: 'Exit' },
     ] },
-    { label: 'Edit', submenu: [{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    { label: 'Edit', submenu: [
+      { role: 'cut' },
+      { label: 'Copy', accelerator: 'CmdOrCtrl+C', click: deskCommand('copy', wc => wc.copy()) },
+      { label: 'Paste', accelerator: 'CmdOrCtrl+V', click: deskCommand('paste', wc => wc.paste()) },
+      { label: 'Select All', accelerator: 'CmdOrCtrl+A', click: deskCommand('selectAll', wc => wc.selectAll()) },
+    ] },
     { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
     { label: 'Help', submenu: [
       { label: 'Lumora Film Website', click: () => shell.openExternal(WEBSITE) },
