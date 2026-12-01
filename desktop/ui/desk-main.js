@@ -72,7 +72,10 @@ async function deskBoot() {
   W.init();
   // Desktop-only answers from the render worker (Upright line detection).
   const mainHandler = W.main.onmessage;
-  W.main.onmessage = e => { if (e.data && e.data.type === 'upright') onUpright(e.data); else mainHandler(e); };
+  W.main.onmessage = e => {
+    const t = e.data && e.data.type;
+    if (t === 'upright') onUpright(e.data); else if (t === 'base') onBaseImage(e.data); else mainHandler(e);
+  };
   loadRecipes();
   loadExport();
   history.replaceState({ fd: 0 }, '');

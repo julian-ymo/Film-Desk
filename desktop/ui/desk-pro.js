@@ -78,7 +78,7 @@ function proRight() {
   const sections = [
     cropSection(),
     perspSection(),
-    soon('pro:subject', 'Subject Perspective', 'Turn, tilt and lean a person or subject with AI selection — coming in a later update.'),
+    subjSection(),
     maskSection(),
     dSection({ id: 'pro:light', title: 'Light', summary: proSummary(p, L), changed: anyChanged(p, L), onReset: () => resetKeys(L),
       body: () => [
@@ -221,6 +221,7 @@ let uprightSeq = 0;
 function runUpright(mode) {
   if (!hasImage()) return;
   if (mode === 'off') { perspSet({ upright: 'off', ur: 0, uv: 0, uh: 0 }, true); return; }
+  if (mode === 'subject') return uprightSubject();
   D.uprightBusy = mode;
   W.main.postMessage({ type: 'upright', seq: ++uprightSeq, mode, rotation: S.params.rotation, flipH: S.params.flipH });
   render();
@@ -243,7 +244,7 @@ function perspSection() {
       pills(M.UPRIGHT_MODES, D.uprightBusy || s.upright, runUpright),
       D.uprightBusy ? h('div', { class: 'd-note d-amber' }, 'Looking for straight lines…')
         : s.upright !== 'off' ? h('div', { class: 'd-note' }, 'Found: rotate ' + signedDeg(s.ur) + ' · vertical ' + signedDeg(s.uv) + ' · horizontal ' + signedDeg(s.uh) + '. The sliders adjust on top.') 
-        : h('div', { class: 'd-note' }, 'Auto balances level and perspective · Level straightens · Vertical fixes leaning buildings · Full does both directions.'),
+        : h('div', { class: 'd-note' }, 'Auto balances level and perspective · Level straightens · Vertical fixes leaning buildings · Full does both directions · Subject uses the lines of the main subject only (AI).'),
       perspSlider('Vertical', 'v', -100, 100, 0), perspSlider('Horizontal', 'h', -100, 100, 0),
       perspSlider('Rotate', 'rot', -100, 100, 0, v => (v / 10).toFixed(1) + '°'),
       perspSlider('Aspect', 'aspect', -100, 100, 0), perspSlider('Scale', 'scale', 50, 150, 100, v => Math.round(v) + '%'),
@@ -328,7 +329,19 @@ function addMask(type) {
   D.maskSel = m.id;
   setMasks(masksOf().concat([m]), true);
 }
-const maskEditing = () => D.module === 'pro' && D.open.has('pro:mask') && !!maskById(D.maskSel) && S.tab !== 'Crop';
+/** What the overlay on the photo edits: the Subject Perspective selection, or the selected mask. */
+function editTarget() {
+  if (D.module !== 'pro' || S.tab === 'Crop') return null;
+  if (D.open.has('pro:subject')) {
+    const sj = subjOf();
+    if (sj.sel === 'brush') return { kind: 'subj', show: true, m: { id: 'subj', type: 'brush', dots: sj.dots, feather: 30, invert: false, adj: {} }, set: (o, final) => subjSet(o, final) };
+    if (sj.bits) return { kind: 'subj', show: true, m: { id: 'subj', type: 'subject', bits: sj.bits, bw: sj.bw, bh: sj.bh, invert: false, adj: {} }, set: () => {} };
+    return null;
+  }
+  const m = D.open.has('pro:mask') ? maskById(D.maskSel) : null;
+  return m ? { kind: 'mask', show: D.maskOverlay, m, set: (o, final) => updateMask(m.id, o, final) } : null;
+}
+const maskEditing = () => !!editTarget();
 function maskSection() {
   const list = masksOf(), sel = maskById(D.maskSel) || null;
   if (!sel && list.length && D.maskSel !== null) D.maskSel = list[list.length - 1].id;
@@ -338,7 +351,9 @@ function maskSection() {
     body: () => [
       h('div', { class: 'd-sub d-muted' }, 'Create'),
       h('div', { class: 'd-pills' }, M.MASK_TYPES.map(([t, l]) => h('button', { onclick: () => addMask(t) }, '+ ' + l))),
-      h('div', { class: 'd-soon' }, 'Select Subject, Sky and Background (AI) are coming in a later update.'),
+      h('div', { class: 'd-sub d-muted' }, 'AI (works offline)'),
+      h('div', { class: 'd-pills' }, M.AI_MASK_TYPES.map(([t, l]) => h('button', { disabled: !!D.aiBusy, onclick: () => createAiMask(t) }, (D.aiBusy === t ? '… ' : '+ ') + 'Select ' + l))),
+      D.aiBusy ? h('div', { class: 'd-note d-amber', id: 'aistatus' }, D.aiStatus || 'Working…') : null,
       list.length ? h('div', { class: 'd-col', style: { gap: '2px' } }, list.map(m => h('div', { class: 'd-row d-maskrow' + (cur && cur.id === m.id ? ' on' : '') },
         h('button', { class: 'd-grow', style: { textAlign: 'left', padding: '6px 8px', opacity: m.hidden ? 0.5 : 1 }, onclick: () => { D.maskSel = m.id; render(); } }, m.name + (m.invert ? ' (inverted)' : '')),
         h('button', { class: 'ic', title: 'Invert', 'aria-label': 'Invert ' + m.name, style: m.invert ? { color: 'var(--d-amber)' } : null, onclick: () => updateMask(m.id, { invert: !m.invert }, true) }, '⇄'),
@@ -388,12 +403,13 @@ function placeMaskOverlay(recompute) {
 }
 function drawMaskOverlay() {
   if (!maskCv || !maskCv.isConnected) return;
-  const m = maskById(D.maskSel); if (!m) return;
+  const t = editTarget(); if (!t) return;
+  const m = t.m;
   const w = maskCv.clientWidth, hh = maskCv.clientHeight;
   if (!w || !hh) return;
   const g = dprCanvas(maskCv, w, hh);
   g.clearRect(0, 0, w, hh);
-  if (D.maskOverlay) {
+  if (t.show) {
     const key = JSON.stringify(m) + '|' + (S.previewImg && S.previewImg.w);
     if (key !== maskImgKey) {
       const pv = S.previewImg, k = Math.min(1, 420 / Math.max(pv.w, pv.h)), sw = Math.max(1, Math.round(pv.w * k)), sh = Math.max(1, Math.round(pv.h * k));
@@ -433,7 +449,7 @@ function bindMaskOverlay(cv) {
   const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.clientX - r.left, e.clientY - r.top]; };
   const near = (px, py, x, y) => Math.hypot(px - x * cv.clientWidth, py - y * cv.clientHeight) < 12;
   cv.addEventListener('pointerdown', e => {
-    const m = maskById(D.maskSel); if (!m || e.button !== 0) return;
+    const t = editTarget(), m = t && t.m; if (!m || e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
     const [x, y, px, py] = pos(e);
     try { cv.setPointerCapture(e.pointerId); } catch (_) { }
@@ -452,27 +468,27 @@ function bindMaskOverlay(cv) {
       paintAt(drag, x, y);
     } else if (m.type === 'color') {
       const pv = S.previewImg, ix = clamp(Math.floor(x * pv.w), 0, pv.w - 1), iy = clamp(Math.floor(y * pv.h), 0, pv.h - 1), d = new Uint8Array(pv.buf), o = (iy * pv.w + ix) * 4;
-      updateMask(m.id, { rgb: [d[o], d[o + 1], d[o + 2]] });
+      t.set({ rgb: [d[o], d[o + 1], d[o + 2]] });
       drag = { kind: 'pick' };
     } else drag = null;
   });
   cv.addEventListener('pointermove', e => {
-    const [x, y, px, py] = pos(e), m = maskById(D.maskSel);
+    const [x, y, px, py] = pos(e), t = editTarget(), m = t && t.m;
     if (m && m.type === 'brush') { D.brushPos = [px, py]; D.brushErase = e.altKey || D.brush.erase; if (!drag) drawMaskOverlay(); }
     if (!drag || !m) return;
-    if (drag.kind === 'a') updateMask(m.id, { a: [x, y] });
-    else if (drag.kind === 'b') updateMask(m.id, { b: [x, y] });
-    else if (drag.kind === 'new' && m.type === 'linear') { if (Math.hypot(x - drag.from[0], y - drag.from[1]) > 0.01) updateMask(m.id, { a: drag.from, b: [x, y] }); }
-    else if (drag.kind === 'new' && m.type === 'radial') updateMask(m.id, { c: drag.from, rx: Math.max(0.02, Math.abs(x - drag.from[0])), ry: Math.max(0.02, Math.abs(y - drag.from[1])) });
-    else if (drag.kind === 'move') updateMask(m.id, { c: [x - drag.off[0], y - drag.off[1]] });
-    else if (drag.kind === 'rx') updateMask(m.id, { rx: Math.max(0.02, Math.abs(x - m.c[0])) });
-    else if (drag.kind === 'ry') updateMask(m.id, { ry: Math.max(0.02, Math.abs(m.c[1] - y)) });
+    if (drag.kind === 'a') t.set({ a: [x, y] });
+    else if (drag.kind === 'b') t.set({ b: [x, y] });
+    else if (drag.kind === 'new' && m.type === 'linear') { if (Math.hypot(x - drag.from[0], y - drag.from[1]) > 0.01) t.set({ a: drag.from, b: [x, y] }); }
+    else if (drag.kind === 'new' && m.type === 'radial') t.set({ c: drag.from, rx: Math.max(0.02, Math.abs(x - drag.from[0])), ry: Math.max(0.02, Math.abs(y - drag.from[1])) });
+    else if (drag.kind === 'move') t.set({ c: [x - drag.off[0], y - drag.off[1]] });
+    else if (drag.kind === 'rx') t.set({ rx: Math.max(0.02, Math.abs(x - m.c[0])) });
+    else if (drag.kind === 'ry') t.set({ ry: Math.max(0.02, Math.abs(m.c[1] - y)) });
     else if (drag.kind === 'paint') paintAt(drag, x, y);
   });
   const end = () => {
     if (!drag) { S.dragging = false; return; }
-    const m = maskById(D.maskSel);
-    if (drag.kind === 'paint' && m) updateMask(m.id, { dots: drag.dots });
+    const t = editTarget();
+    if (drag.kind === 'paint' && t) t.set({ dots: drag.dots });
     drag = null; dragEnded(); commit(); refreshEditor();
   };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
@@ -480,7 +496,7 @@ function bindMaskOverlay(cv) {
 }
 /** Adds brush dots along the stroke (spaced a third of the brush apart). */
 function paintAt(drag, x, y) {
-  const m = maskById(D.maskSel); if (!m) return;
+  const t = editTarget(); if (!t) return;
   const pv = S.previewImg, short = Math.min(pv.w, pv.h), r = D.brush.size / 100, aspect = pv.w / pv.h;
   const step = r / 3, add = (px, py) => { if (drag.dots.length < 6000) drag.dots.push([Math.round(px * 1e4) / 1e4, Math.round(py * 1e4) / 1e4, r, drag.erase ? 1 : 0]); };
   if (!drag.last) add(x, y);
@@ -493,5 +509,133 @@ function paintAt(drag, x, y) {
   }
   drag.last = [x, y];
   void short;
-  updateMask(m.id, { dots: drag.dots.slice() });
+  t.set({ dots: drag.dots.slice() });
+}
+
+// ------------------------------------------------------------------ offline AI (subject / face) — see ai-worker.js
+const AIC = { w: null, seq: 0, jobs: new Map() };
+function aiRun(type, img) {
+  if (!AIC.w) {
+    AIC.w = new Worker('ai-worker.js');
+    AIC.w.onmessage = e => {
+      const m = e.data, j = AIC.jobs.get(m.job);
+      if (!j) return;
+      if (m.type === 'progress') { D.aiStatus = m.text; const el = document.getElementById('aistatus'); if (el) el.textContent = m.text; return; }
+      AIC.jobs.delete(m.job); D.aiStatus = null;
+      m.type === 'result' ? j.resolve(m) : j.reject(m);
+    };
+    AIC.w.onerror = e => { e.preventDefault(); AIC.jobs.forEach(j => j.reject({ code: 'FAILED', message: e.message || 'the AI stopped' })); AIC.jobs.clear(); AIC.w.terminate(); AIC.w = null; };
+  }
+  const job = ++AIC.seq;
+  return new Promise((resolve, reject) => { AIC.jobs.set(job, { resolve, reject }); AIC.w.postMessage({ type, job, img }, [img.buf]); });
+}
+const aiErrorText = e => e && e.code === 'NOAI' ? 'The offline AI is not included in this copy of the app yet — it comes with an update.'
+  : e && e.code === 'NOMODEL' ? 'This AI model could not be included in this build of the app.'
+  : 'The AI could not finish on this photo' + (e && e.message ? ' (' + e.message + ')' : '');
+/** RGBA copy of a packed image at exactly tw×th. */
+const scaledCopy = (pv, tw, th) => { const px = pixelsOf(imgToCanvas({ w: pv.w, h: pv.h, buf: pv.buf }), tw, th); return { w: tw, h: th, buf: px.data.buffer }; };
+function resampleU8(src, sw, sh, tw, th) {
+  const out = new Uint8Array(tw * th);
+  for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
+    const fx = clamp((x + 0.5) * sw / tw - 0.5, 0, sw - 1), fy = clamp((y + 0.5) * sh / th - 0.5, 0, sh - 1), ix = fx | 0, iy = fy | 0, ix1 = Math.min(sw - 1, ix + 1), iy1 = Math.min(sh - 1, iy + 1), ax = fx - ix, ay = fy - iy;
+    const a = src[iy * sw + ix] + (src[iy * sw + ix1] - src[iy * sw + ix]) * ax, b = src[iy1 * sw + ix] + (src[iy1 * sw + ix1] - src[iy1 * sw + ix]) * ax;
+    out[y * tw + x] = Math.round(a + (b - a) * ay);
+  }
+  return out;
+}
+/** The main subject as an 8-bit tw×th mask (U²-Net on a 320×320 copy). */
+async function subjectBits(tw, th, pv) {
+  const r = await aiRun('subject', scaledCopy(pv || S.previewImg, 320, 320));
+  return resampleU8(r.mask, 320, 320, tw, th);
+}
+/** The largest face as a soft ellipse (head and a little neck), 8-bit tw×th. */
+async function faceBits(tw, th) {
+  const r = await aiRun('face', scaledCopy(S.previewImg, 320, 240));
+  if (!r.faces || !r.faces.length) return null;
+  const f = r.faces.slice().sort((a, b) => (b.x2 - b.x1) * (b.y2 - b.y1) - (a.x2 - a.x1) * (a.y2 - a.y1))[0];
+  const cx = (f.x1 + f.x2) / 2, cy = (f.y1 + f.y2) / 2 + (f.y2 - f.y1) * 0.08, rx = (f.x2 - f.x1) * 0.68, ry = (f.y2 - f.y1) * 0.78, out = new Uint8Array(tw * th);
+  for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
+    const d = Math.hypot(((x + 0.5) / tw - cx) / rx, ((y + 0.5) / th - cy) / ry);
+    out[y * tw + x] = Math.round(255 * (1 - Math.min(1, Math.max(0, (d - 0.85) / 0.3))));
+  }
+  return out;
+}
+async function createAiMask(kind) {
+  if (!hasImage() || !S.previewImg || D.aiBusy) return;
+  D.aiBusy = kind; D.aiStatus = kind === 'sky' ? 'Looking for the sky…' : 'Starting the AI…'; render();
+  try {
+    const pv = S.previewImg, k = 192 / Math.max(pv.w, pv.h), bw = Math.max(8, Math.round(pv.w * k)), bh = Math.max(8, Math.round(pv.h * k));
+    let bits;
+    if (kind === 'sky') {
+      let subj = null;
+      try { subj = await subjectBits(bw, bh); } catch (_) { /* the sky works without the subject model too */ }
+      const small = pixelsOf(imgToCanvas({ w: pv.w, h: pv.h, buf: pv.buf }), bw, bh);
+      bits = FDE.skyMask(small, subj);
+      if (!bits.some(v => v > 128)) { toast('No sky found in this photo'); return; }
+    } else {
+      const sub = await subjectBits(bw, bh);
+      bits = kind === 'background' ? sub.map(v => 255 - v) : sub;
+    }
+    const n = masksOf().filter(m => m.type === kind).length + 1, m = M.newMask(kind, n);
+    m.bits = M.packBits(bits); m.bw = bw; m.bh = bh;
+    m.adj.exp = kind === 'sky' ? -20 : kind === 'subject' ? 15 : -15;
+    D.maskSel = m.id;
+    setMasks(masksOf().concat([m]), true);
+  } catch (e) { toast(aiErrorText(e)); }
+  finally { D.aiBusy = null; D.aiStatus = null; render(); }
+}
+
+// ------------------------------------------------------------------ Subject Perspective
+const subjOf = () => M.desk(S.params).subj;
+function subjSet(o, final) {
+  updateParams(M.withDesk(S.params, 'subj', Object.assign(subjOf(), o)));
+  if (final) { S.origKey = null; commit(); refreshEditor(); }
+  placeMaskOverlay(true);
+}
+async function findSubject(sel) {
+  if (!hasImage() || !S.previewImg || D.aiBusy) return;
+  if (sel === 'brush') { subjSet({ sel, bits: '', bw: 0, bh: 0 }, true); toast('Paint over the subject · hold Alt to erase'); return; }
+  D.aiBusy = 'subj'; D.aiStatus = 'Starting the AI…'; render();
+  try {
+    const pv = S.previewImg, k = 192 / Math.max(pv.w, pv.h), bw = Math.max(8, Math.round(pv.w * k)), bh = Math.max(8, Math.round(pv.h * k));
+    const bits = sel === 'face' ? await faceBits(bw, bh) : await subjectBits(bw, bh);
+    if (!bits) { toast('No face found — try Subject or Brush'); subjSet({ sel, bits: '', bw: 0, bh: 0 }, true); return; }
+    subjSet({ sel, bits: M.packBits(bits), bw, bh, dots: [] }, true);
+  } catch (e) { toast(aiErrorText(e)); }
+  finally { D.aiBusy = null; D.aiStatus = null; render(); }
+}
+function subjSection() {
+  const p = S.params, sj = subjOf(), has = !!(p.desk && p.desk.subj), active = M.subjActive(p);
+  const ready = sj.sel === 'brush' ? sj.dots.length > 0 : !!sj.bits;
+  const sl = (name, key, def = 0, min = -100, max = 100) => dSlider({ name, min, max, step: 1, def, origin: def, fmt: def ? (v => String(Math.round(v))) : null, get: () => subjOf()[key], onInput: v => subjSet({ [key]: v }), onSet: v => subjSet({ [key]: v }, true) });
+  const labels = { subject: 'Subject', face: 'Face', brush: 'Brush' };
+  return dSection({ id: 'pro:subject', title: 'Subject Perspective', summary: active ? labels[sj.sel] + ' · ' + ['turn', 'tilt', 'lean', 'width', 'height'].filter(k => sj[k]).map(k => k[0].toUpperCase() + k.slice(1) + ' ' + signedInt(sj[k])).join(' · ') : 'Off',
+    changed: has, onReset: () => { S.origKey = null; change(M.withDesk(S.params, 'subj', null)); }, onToggle: () => placeMaskOverlay(true),
+    body: () => [
+      seg([['subject', 'Subject (AI)'], ['face', 'Face (AI)'], ['brush', 'Brush']], sj.sel, v => findSubject(v)),
+      D.aiBusy === 'subj' ? h('div', { class: 'd-note d-amber', id: 'aistatus' }, D.aiStatus || 'Working…')
+        : ready ? h('div', { class: 'd-row', style: { gap: '8px' } }, h('div', { class: 'd-note d-grow' }, sj.sel === 'brush' ? 'Painted — shown in red. Paint more or hold Alt to erase.' : 'Found — shown in red on the photo.'),
+          sj.sel !== 'brush' ? h('button', { class: 'd-btn', onclick: () => findSubject(sj.sel) }, 'Find again') : h('button', { class: 'd-btn', onclick: () => subjSet({ dots: [] }, true) }, 'Clear'))
+          : sj.sel === 'brush' ? h('div', { class: 'd-note' }, 'Paint over the subject on the photo.')
+            : h('button', { class: 'd-btn', onclick: () => findSubject(sj.sel) }, sj.sel === 'face' ? 'Find the face' : 'Find the subject'),
+      sj.sel === 'brush' ? dSlider({ name: 'Brush size', min: 1, max: 30, step: 1, def: 6, origin: 1, fmt: v => Math.round(v) + '%', get: () => D.brush.size, onInput: v => { D.brush.size = v; }, onSet: v => { D.brush.size = v; } }) : null,
+      sl('Turn L / R', 'turn'), sl('Tilt', 'tilt'), sl('Lean', 'lean'), sl('Width', 'width'), sl('Height', 'height'),
+      sl('Edge softness', 'soft', 40, 0, 100),
+      tick('Protect background', sj.protect, v => subjSet({ protect: v }, true)),
+      h('div', { class: 'd-note' }, 'Small amounts look natural (about 10–15°). Nothing is invented behind the subject.')] });
+}
+
+// ------------------------------------------------------------------ Upright: Subject (lines of the subject only)
+let baseSeq = 0;
+function uprightSubject() {
+  D.uprightBusy = 'subject'; render();
+  W.main.postMessage({ type: 'base', seq: ++baseSeq, rotation: S.params.rotation, flipH: S.params.flipH, max: 480 });
+}
+async function onBaseImage(m) {
+  if (m.seq !== baseSeq || D.uprightBusy !== 'subject') return;
+  try {
+    const bw = 160, bh = Math.max(8, Math.round(160 * m.img.h / m.img.w));
+    const bits = await subjectBits(bw, bh, m.img);
+    W.main.postMessage({ type: 'upright', seq: ++uprightSeq, mode: 'subject', rotation: S.params.rotation, flipH: S.params.flipH, bits: M.packBits(bits), bw, bh });
+  } catch (e) { D.uprightBusy = null; render(); toast(aiErrorText(e)); }
 }

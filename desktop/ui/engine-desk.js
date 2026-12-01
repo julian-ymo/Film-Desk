@@ -12,17 +12,19 @@
   const GRADE_DEF = { sh: [0, 0], mid: [0, 0], hi: [0, 0], blend: 50, bal: 0 };
   const TEX_DEF = { amount: 0 };
   const MASKS_DEF = { list: [] };
-  M.DESK = { persp: PERSP_DEF, grade: GRADE_DEF, tex: TEX_DEF, masks: MASKS_DEF };
+  const SUBJ_DEF = { sel: 'subject', bits: '', bw: 0, bh: 0, dots: [], turn: 0, tilt: 0, lean: 0, width: 0, height: 0, soft: 40, protect: true };
+  M.DESK = { persp: PERSP_DEF, grade: GRADE_DEF, tex: TEX_DEF, masks: MASKS_DEF, subj: SUBJ_DEF };
   M.MASK_TYPES = [['brush', 'Brush'], ['linear', 'Linear Gradient'], ['radial', 'Radial Gradient'], ['color', 'Color Range'], ['lum', 'Luminance Range']];
+  M.AI_MASK_TYPES = [['subject', 'Subject'], ['sky', 'Sky'], ['background', 'Background']];
   M.MASK_ADJ = [['exp', 'Exposure'], ['con', 'Contrast'], ['hi', 'Highlights'], ['sh', 'Shadows'], ['temp', 'Temp'], ['sat', 'Saturation'], ['clar', 'Clarity']];
   if (M.PASTE_PARTS && !M.PASTE_PARTS.some(x => x.id === 'Masks')) M.PASTE_PARTS.push({ id: 'Masks', title: 'Masks', subtitle: 'Local adjustments (usually different for each photo)', on: false, keys: [] });
-  M.UPRIGHT_MODES = [['off', 'Off'], ['auto', 'Auto'], ['level', 'Level'], ['vertical', 'Vertical'], ['full', 'Full']];
+  M.UPRIGHT_MODES = [['off', 'Off'], ['auto', 'Auto'], ['level', 'Level'], ['vertical', 'Vertical'], ['full', 'Full'], ['subject', 'Subject']];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   /** The desktop part of [p], with defaults filled in. */
   M.desk = p => {
     const d = (p && p.desk) || {};
     return { persp: Object.assign({}, PERSP_DEF, d.persp || {}), grade: Object.assign({}, GRADE_DEF, d.grade || {}), tex: Object.assign({}, TEX_DEF, d.tex || {}),
-      masks: { list: (d.masks && Array.isArray(d.masks.list)) ? d.masks.list : [] } };
+      masks: { list: (d.masks && Array.isArray(d.masks.list)) ? d.masks.list : [] }, subj: Object.assign({}, SUBJ_DEF, d.subj || {}) };
   };
   /** Copy of [p] with one desktop part replaced; parts at their default are left out (and desk too when empty). */
   M.withDesk = (p, part, value) => {
@@ -47,17 +49,19 @@
   }
   const pt2 = (a, d) => Array.isArray(a) ? [num(a[0], -1, 2, d[0]), num(a[1], -1, 2, d[1])] : d.slice();
   M.newMask = (type, n) => {
-    const m = { id: Math.random().toString(36).slice(2, 9), type, name: (M.MASK_TYPES.find(t => t[0] === type) || [0, 'Mask'])[1] + (n ? ' ' + n : ''), invert: false, hidden: false, adj: {} };
+    const m = { id: Math.random().toString(36).slice(2, 9), type, name: (M.MASK_TYPES.concat(M.AI_MASK_TYPES).find(t => t[0] === type) || [0, 'Mask'])[1] + (n ? ' ' + n : ''), invert: false, hidden: false, adj: {} };
     M.MASK_ADJ.forEach(([k]) => { m.adj[k] = 0; });
     if (type === 'linear') { m.a = [0.5, 0.1]; m.b = [0.5, 0.55]; }
     if (type === 'radial') { m.c = [0.5, 0.5]; m.rx = 0.25; m.ry = 0.3; m.feather = 50; }
     if (type === 'brush') { m.dots = []; m.feather = 50; }
     if (type === 'color') { m.rgb = null; m.range = 30; }
     if (type === 'lum') { m.lo = 60; m.hi = 100; m.feather = 20; }
+    if (M.AI_MASK_TYPES.some(t => t[0] === type)) { m.bits = ''; m.bw = 0; m.bh = 0; }
     return m;
   };
+  const isBits = o => typeof o.bits === 'string' && o.bits.length < 200000 && /^[A-Za-z0-9+/=]*$/.test(o.bits);
   function sanitizeMask(o) {
-    if (!o || typeof o !== 'object' || !M.MASK_TYPES.some(t => t[0] === o.type)) return null;
+    if (!o || typeof o !== 'object' || !M.MASK_TYPES.concat(M.AI_MASK_TYPES).some(t => t[0] === o.type)) return null;
     const m = M.newMask(o.type);
     m.id = String(o.id || m.id).slice(0, 12); m.name = String(o.name || m.name).slice(0, 40); m.invert = !!o.invert; m.hidden = !!o.hidden;
     M.MASK_ADJ.forEach(([k]) => { m.adj[k] = num(o.adj && o.adj[k], -100, 100, 0); });
@@ -69,6 +73,7 @@
     }
     if (o.type === 'color') { m.rgb = Array.isArray(o.rgb) ? o.rgb.slice(0, 3).map(v => num(v, 0, 255, 128)) : null; m.range = num(o.range, 0, 100, 30); }
     if (o.type === 'lum') { m.lo = num(o.lo, 0, 100, 60); m.hi = num(o.hi, 0, 100, 100); m.feather = num(o.feather, 0, 100, 20); }
+    if ('bits' in m) { if (isBits(o)) { m.bits = o.bits; m.bw = num(o.bw, 0, 1024, 0) | 0; m.bh = num(o.bh, 0, 1024, 0) | 0; } }
     return m;
   }
   // Keep params.desk when photos and recipes are saved and read back.
@@ -81,6 +86,13 @@
       const gr = sanitizeGrade(o.desk.grade);
       if (gr) p = M.withDesk(p, 'grade', gr);
       if (o.desk.tex && typeof o.desk.tex === 'object') p = M.withDesk(p, 'tex', { amount: num(o.desk.tex.amount, -100, 100, 0) });
+      if (o.desk.subj && typeof o.desk.subj === 'object') {
+        const q = o.desk.subj, sj = { sel: ['subject', 'face', 'brush'].includes(q.sel) ? q.sel : 'subject', soft: num(q.soft, 0, 100, 40), protect: q.protect !== false };
+        ['turn', 'tilt', 'lean', 'width', 'height'].forEach(k => { sj[k] = num(q[k], -100, 100, 0); });
+        if (isBits(q)) { sj.bits = q.bits; sj.bw = num(q.bw, 0, 1024, 0) | 0; sj.bh = num(q.bh, 0, 1024, 0) | 0; }
+        sj.dots = (Array.isArray(q.dots) ? q.dots : []).slice(0, 6000).filter(d => Array.isArray(d)).map(d => [num(d[0], -1, 2, 0), num(d[1], -1, 2, 0), num(d[2], 0.002, 0.5, 0.05), d[3] ? 1 : 0]);
+        p = M.withDesk(p, 'subj', sj);
+      }
       if (o.desk.masks && Array.isArray(o.desk.masks.list)) {
         const list = o.desk.masks.list.slice(0, 20).map(sanitizeMask).filter(Boolean);
         if (list.length) p = M.withDesk(p, 'masks', { list });
@@ -91,7 +103,11 @@
   // Perspective belongs to the photo (like crop): it travels with the geometry, not with recipes.
   const withGeometryOf = M.withGeometryOf;
   // Masks too: they are drawn on this photo.
-  M.withGeometryOf = (p, other) => { const d = M.desk(other); return M.withDesk(M.withDesk(withGeometryOf(p, other), 'persp', d.persp), 'masks', d.masks.list.length ? d.masks : null); };
+  M.withGeometryOf = (p, other) => {
+    const d = M.desk(other), od = other.desk || {};
+    return M.withDesk(M.withDesk(M.withDesk(withGeometryOf(p, other), 'persp', d.persp), 'masks', d.masks.list.length ? d.masks : null), 'subj', od.subj ? d.subj : null);
+  };
+  M.subjActive = p => { const s = M.desk(p).subj; return !!(s.turn || s.tilt || s.lean || s.width || s.height) && (s.sel === 'brush' ? s.dots.length > 0 : !!s.bits); };
   M.withoutGeometry = p => M.withGeometryOf(p, M.DEF);
   const pasteFrom = M.pasteFrom;
   M.pasteFrom = (p, src, parts) => {
@@ -168,13 +184,60 @@
     }
     return out;
   };
-  // Perspective goes after the 90° turns / flip and before straighten + crop.
+  // Perspective goes after the 90° turns / flip and before straighten + crop; Subject Perspective after the crop.
   const applyGeometry = E.applyGeometry;
   E.applyGeometry = function (src, p) {
-    if (!p.desk || !p.desk.persp || !M.perspActive(p)) return applyGeometry(src, p);
-    const bmp = E.rotateFlip(src, p.rotation, p.flipH);
-    const warped = E.perspWarp(bmp === src ? { w: src.w, h: src.h, data: src.data } : bmp, M.desk(p).persp);
-    return applyGeometry(warped, Object.assign({}, p, { rotation: 0, flipH: false }));
+    let out;
+    if (!p.desk || !p.desk.persp || !M.perspActive(p)) out = applyGeometry(src, p);
+    else {
+      const bmp = E.rotateFlip(src, p.rotation, p.flipH);
+      const warped = E.perspWarp(bmp === src ? { w: src.w, h: src.h, data: src.data } : bmp, M.desk(p).persp);
+      out = applyGeometry(warped, Object.assign({}, p, { rotation: 0, flipH: false }));
+    }
+    if (p.desk && p.desk.subj && M.subjActive(p)) out = E.subjectWarp(out, M.desk(p).subj);
+    return out;
+  };
+  /** The selection of Subject Perspective as 0…1 weights on a w×h picture. */
+  E.subjectWeights = function (s, w, h) {
+    if (s.sel === 'brush') return E.maskWeights({ w, h, data: new Uint8ClampedArray(0) }, { type: 'brush', dots: s.dots, feather: 30, invert: false });
+    const out = new Float32Array(w * h);
+    if (s.bits && s.bw && s.bh) E.sampleBits(M.unpackBits(s.bits, s.bw * s.bh), s.bw, s.bh, w, h, out);
+    return out;
+  };
+  /** Turns, tilts, leans or resizes the selected subject a little (mesh-free warp with a soft edge, no filling). */
+  E.subjectWarp = function (img, s) {
+    const { w, h, data } = img, n = w * h, raw = E.subjectWeights(s, w, h);
+    let sum = 0, sx = 0, sy = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const v = raw[y * w + x];
+      if (v > 0.5) { sum += v; sx += x * v; sy += y * v; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (sum < 16) return img;
+    const cx = sx / sum, cy = sy / sum, bw = Math.max(8, x1 - x0), bh = Math.max(8, y1 - y0);
+    // Soft edge: blur the selection (Edge softness), and keep the background still when protected.
+    const r = Math.max(1, Math.round(Math.min(w, h) * (0.004 + s.soft / 100 * 0.06)));
+    let W = blurL(blurL(raw, w, h, r), w, h, r);
+    if (s.protect) for (let i = 0; i < n; i++) W[i] = W[i] * smooth(0.05, 0.6, raw[i] + W[i] * 0.5);
+    const kt = Math.sin(s.turn / 100 * 15 * DEG) * 0.9, kv = Math.sin(s.tilt / 100 * 15 * DEG) * 0.9, kl = Math.tan(s.lean / 100 * 15 * DEG);
+    const sw = 1 + s.width / 100 * 0.25, shh = 1 + s.height / 100 * 0.25;
+    const out = E.newImage(w, h), od = out.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, o = i * 4, wt = W[i];
+      if (wt < 0.002) { od[o] = data[o]; od[o + 1] = data[o + 1]; od[o + 2] = data[o + 2]; od[o + 3] = 255; continue; }
+      // Where this pixel comes from: the inverse of the subject's move, scaled by how much it belongs to it.
+      const u = (x - cx) / bw, v = (y - cy) / bh, persp = 1 + kt * u + kv * v;
+      let tx = cx + (x - cx) / sw * persp - kl * (y - cy), ty = cy + (y - cy) / shh * persp;
+      tx = x + (tx - x) * wt; ty = y + (ty - y) * wt;
+      const fx = clamp(tx, 0, w - 1), fy = clamp(ty, 0, h - 1), ix = fx | 0, iy = fy | 0, ax = fx - ix, ay = fy - iy;
+      const ix1 = ix + 1 < w ? ix + 1 : ix, iy1 = iy + 1 < h ? iy + 1 : iy;
+      const a0 = (iy * w + ix) * 4, b0 = (iy * w + ix1) * 4, c0 = (iy1 * w + ix) * 4, d0 = (iy1 * w + ix1) * 4;
+      for (let k = 0; k < 3; k++) {
+        const top = data[a0 + k] + (data[b0 + k] - data[a0 + k]) * ax, bot = data[c0 + k] + (data[d0 + k] - data[c0 + k]) * ax;
+        od[o + k] = top + (bot - top) * ay;
+      }
+      od[o + 3] = 255;
+    }
+    return out;
   };
 
   // ------------------------------------------------------------------ colour grading + texture (after the film look)
@@ -232,7 +295,13 @@
   /** How much each pixel belongs to mask [m] (0…1), on picture [img]. */
   E.maskWeights = function (img, m) {
     const { w, h, data } = img, out = new Float32Array(w * h);
-    if (m.type === 'linear') {
+    if ('bits' in m && m.type !== 'brush') {
+      if (m.bits && m.bw && m.bh) {
+        const b = M.unpackBits(m.bits, m.bw * m.bh);
+        E.sampleBits(b, m.bw, m.bh, w, h, out);
+        for (let i = 0; i < out.length; i++) out[i] = smooth(0.25, 0.75, out[i]);
+      }
+    } else if (m.type === 'linear') {
       const ax = m.a[0] * w, ay = m.a[1] * h, dx = m.b[0] * w - ax, dy = m.b[1] * h - ay, l2 = dx * dx + dy * dy || 1;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = 1 - smooth(0, 1, ((x + 0.5 - ax) * dx + (y + 0.5 - ay) * dy) / l2);
     } else if (m.type === 'radial') {
@@ -283,6 +352,56 @@
     return out;
   };
   const maskOn = m => !m.hidden && M.MASK_ADJ.some(([k]) => m.adj[k]);
+  /** 8-bit mask ⇄ base64 (small masks from the AI are stored with the photo). */
+  M.packBits = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); };
+  const bitsCache = new Map();
+  M.unpackBits = (b64, n) => {
+    const hit = bitsCache.get(b64); if (hit) return hit;
+    const s = atob(b64), u8 = new Uint8Array(n);
+    for (let i = 0; i < Math.min(n, s.length); i++) u8[i] = s.charCodeAt(i);
+    if (bitsCache.size > 24) bitsCache.clear();
+    bitsCache.set(b64, u8);
+    return u8;
+  };
+  /** Bilinear upscale of a bw×bh 8-bit mask into [out] (w×h, 0…1). */
+  E.sampleBits = function (b, bw, bh, w, h, out) {
+    for (let y = 0; y < h; y++) {
+      const fy = clamp((y + 0.5) * bh / h - 0.5, 0, bh - 1), iy = fy | 0, iy1 = Math.min(bh - 1, iy + 1), ty = fy - iy;
+      for (let x = 0; x < w; x++) {
+        const fx = clamp((x + 0.5) * bw / w - 0.5, 0, bw - 1), ix = fx | 0, ix1 = Math.min(bw - 1, ix + 1), tx = fx - ix;
+        const a = b[iy * bw + ix] + (b[iy * bw + ix1] - b[iy * bw + ix]) * tx, c = b[iy1 * bw + ix] + (b[iy1 * bw + ix1] - b[iy1 * bw + ix]) * tx;
+        out[y * w + x] = (a + (c - a) * ty) / 255;
+      }
+    }
+    return out;
+  };
+  /** Sky without a model: smooth, sky-coloured areas joined to the top edge. Returns 8-bit w×h. */
+  E.skyMask = function (img, subject) {
+    const { w, h, data } = img, n = w * h, L = new Float32Array(n), sky = new Uint8Array(n);
+    for (let i = 0, o = 0; i < n; i++, o += 4) L[i] = lumOf(data, o) / 255;
+    const like = i => {
+      const o = i * 4, r = data[o] / 255, g = data[o + 1] / 255, b = data[o + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0;
+      const blue = b >= r && b >= g * 0.92 && mx > 0.25;
+      const grey = sat < 0.18 && mx > 0.55;               // overcast / white sky
+      const warm = r > b && mx > 0.6 && (i / w | 0) < h * 0.55; // sunset glow, upper half only
+      return blue || grey || warm;
+    };
+    const grad = i => { const x = i % w, y = i / w | 0; const xl = x > 0 ? i - 1 : i, xr = x < w - 1 ? i + 1 : i, yu = y > 0 ? i - w : i, yd = y < h - 1 ? i + w : i; return Math.abs(L[xr] - L[xl]) + Math.abs(L[yd] - L[yu]); };
+    const queue = new Int32Array(n); let qh = 0, qt = 0;
+    for (let x = 0; x < w; x++) if (like(x) && grad(x) < 0.12) { sky[x] = 1; queue[qt++] = x; }
+    while (qh < qt) {
+      const i = queue[qh++], x = i % w, y = i / w | 0;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+        if (j < 0 || sky[j]) continue;
+        if (Math.abs(L[j] - L[i]) < 0.06 && grad(j) < 0.14 && like(j) && !(subject && subject[j] > 128)) { sky[j] = 1; queue[qt++] = j; }
+      }
+    }
+    // Soften the edge a little.
+    const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = sky[i];
+    const bl = blurL(f, w, h, 1), out = new Uint8Array(n);
+    for (let i = 0; i < n; i++) out[i] = Math.round(clamp(bl[i], 0, 1) * 255);
+    return out;
+  };
   E.applyMasks = function (img, list) {
     const active = list.filter(maskOn);
     if (!active.length) return;
@@ -330,7 +449,7 @@
 
   // ------------------------------------------------------------------ Upright (line detection)
   /** Finds rotation / vertical / horizontal angles (degrees) that make the photo's lines straight. */
-  E.detectUpright = function (src, mode) {
+  E.detectUpright = function (src, mode, weightAt) {
     // 1. Small grey copy.
     const k = Math.min(1, 480 / Math.max(src.w, src.h)), w = Math.max(8, Math.round(src.w * k)), h = Math.max(8, Math.round(src.h * k));
     const g = new Float32Array(w * h), d = src.data;
@@ -363,7 +482,9 @@
       const tx = Math.cos(ang), ty = Math.sin(ang);
       const vert = Math.abs(tx) < Math.sin(25 * DEG), horiz = Math.abs(ty) < Math.sin(25 * DEG);
       if (!vert && !horiz) continue;
-      pts.push({ a: (x + 0.5 - w / 2) / u, b: (y + 0.5 - h / 2) / u, tx, ty, vert, wgt: Math.min(m, thr * 4) });
+      const wa = weightAt ? weightAt((x + 0.5) / w, (y + 0.5) / h) : 1;
+      if (wa < 0.3) continue;
+      pts.push({ a: (x + 0.5 - w / 2) / u, b: (y + 0.5 - h / 2) / u, tx, ty, vert, wgt: Math.min(m, thr * 4) * wa });
     }
     if (pts.length < 30) return { r: 0, v: 0, h: 0, found: false };
     // 3. Forward mapping (source → corrected) for given angles, and how far lines are from straight.
@@ -396,6 +517,7 @@
       return best;
     };
     let r = 0, v = 0, hh = 0;
+    if (mode === 'subject') mode = 'vertical';
     const useV = true, useH = mode === 'full' || mode === 'auto' || mode === 'level';
     if (mode === 'level') {
       r = search(t => cost(t, 0, 0, true, true), -15, 15, 0.5);

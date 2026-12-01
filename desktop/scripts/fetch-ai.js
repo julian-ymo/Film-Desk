@@ -39,7 +39,7 @@ async function download(url, dest, min) {
   if (fs.existsSync(ORT)) {
     const files = fs.readdirSync(ORT);
     console.log('onnxruntime-web dist:', files.join(', '));
-    const want = files.filter(f => /^ort\.wasm\.min\.js$/.test(f) || /^ort-wasm-simd-threaded\.(wasm|mjs)$/.test(f));
+    const want = files.filter(f => /^ort\.wasm(\.bundle)?\.min\.m?js$/.test(f) || /^ort-wasm-simd-threaded\.(wasm|mjs)$/.test(f));
     for (const f of want) fs.copyFileSync(path.join(ORT, f), path.join(AI, f));
     manifest.runtime = want.includes('ort.wasm.min.js') && want.some(f => f.endsWith('.wasm'));
     console.log('copied:', want.join(', '));
