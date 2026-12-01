@@ -66,6 +66,16 @@ jobs:
         continue-on-error: true
         run: node scripts/ai-smoke.js
 
+      # Opens the real app hidden and runs the offline AI inside it (never blocks the installer).
+      - name: Check the app itself
+        working-directory: desktop
+        shell: bash
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          LUMORA_SMOKE: '1'
+        run: npx electron . 2>&1 | grep -E "^\[(smoke|page)\]" || true
+
       - name: Build installer
         working-directory: desktop
         run: npm run ${{ matrix.script }}

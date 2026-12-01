@@ -9,6 +9,7 @@ const AI = path.join(__dirname, '..', 'ai');
   let ort;
   try { ort = require('onnxruntime-web'); } catch (e) { console.log('onnxruntime-web missing:', e.message); return; }
   ort.env.wasm.numThreads = 1;
+  ort.env.logLevel = 'error';
   const shapes = { subject: [1, 3, 320, 320], face: [1, 3, 240, 320] };
   for (const [id, info] of Object.entries(manifest.models)) {
     if (!info) { console.log(id + ': skipped (not downloaded)'); continue; }

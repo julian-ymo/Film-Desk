@@ -379,7 +379,13 @@ function createWindow() {
     backgroundColor: '#0B0B0C', title: 'Lumora Film', show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
-  win.once('ready-to-show', () => win.show());
+  if (process.env.LUMORA_SMOKE) {
+    win.webContents.on('console-message', (e, level, message) => {
+      const lv = e && e.level !== undefined ? e.level : level, msg = e && e.message !== undefined ? e.message : message;
+      if (/^(2|3|warning|error)$/.test(String(lv))) process.stdout.write('[page] ' + msg + '\n');
+    });
+    win.webContents.once('did-finish-load', () => setTimeout(smokeTest, 3000));
+  } else win.once('ready-to-show', () => win.show());
   win.webContents.on('did-finish-load', flushOpen);
 
   // Links to other sites open in the normal browser, never inside the app.
@@ -394,6 +400,42 @@ function createWindow() {
   win.loadURL(ORIGIN + '/index.html');
 }
 
+// ---------------------------------------------------------------- build self-test (LUMORA_SMOKE=1)
+// Used by the build: opens the app hidden, runs the offline AI once on a test picture, prints the result and quits.
+async function smokeTest() {
+  const out = (msg) => process.stdout.write('[smoke] ' + msg + '\n');
+  const timer = setTimeout(() => { out('TIMEOUT'); app.exit(2); }, 120000);
+  try {
+    const r = await win.webContents.executeJavaScript(`(async () => {
+      const res = { ui: typeof deskBoot === 'function', engine: typeof FDE === 'object' && typeof FDE.subjectWarp === 'function' };
+      const c = document.createElement('canvas'); c.width = 320; c.height = 320;
+      const g = c.getContext('2d'); g.fillStyle = '#6f8fb0'; g.fillRect(0, 0, 320, 320); g.fillStyle = '#c0442f'; g.beginPath(); g.arc(160, 180, 80, 0, 7); g.fill();
+      const px = g.getImageData(0, 0, 320, 320).data;
+      const w = new Worker('ai-worker.js');
+      const run = (type, img) => new Promise((ok, no) => { w.onmessage = e => { if (e.data.type === 'result') ok(e.data); else if (e.data.type === 'error') no(e.data); }; w.postMessage({ type, job: 1, img }, [img.buf]); });
+      try {
+        const m = await run('subject', { w: 320, h: 320, buf: px.slice().buffer });
+        let inside = 0, outside = 0;
+        for (let y = 0; y < 320; y++) for (let x = 0; x < 320; x++) { const v = m.mask[y * 320 + x]; if (Math.hypot(x - 160, y - 180) < 60) inside += v; else if (Math.hypot(x - 160, y - 180) > 110) outside += v; }
+        res.subject = { inside: Math.round(inside / 11310), outside: Math.round(outside / (102400 - 38013)) };
+      } catch (e) { res.subject = { error: e.code || e.message || String(e) }; }
+      try {
+        const f = document.createElement('canvas'); f.width = 320; f.height = 240;
+        const fd = f.getContext('2d').getImageData(0, 0, 320, 240).data;
+        const r2 = await run('face', { w: 320, h: 240, buf: fd.slice().buffer });
+        res.face = { found: r2.faces.length };
+      } catch (e) { res.face = { error: e.code || e.message || String(e) }; }
+      w.terminate();
+      return JSON.stringify(res);
+    })()`, true);
+    out(r);
+    const o = JSON.parse(r);
+    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && o.face && !o.face.error;
+    out(ok ? 'PASSED' : 'FAILED');
+    clearTimeout(timer); app.exit(ok ? 0 : 1);
+  } catch (e) { out('ERROR ' + (e && e.message || e)); clearTimeout(timer); app.exit(1); }
+}
+
 ipcMain.handle('app-version', () => app.getVersion());
 ipcMain.handle('open-exports-folder', () => shell.openPath(exportsDir()));
 ipcMain.handle('check-for-updates', () => checkForUpdates(true));
@@ -403,7 +445,7 @@ app.whenReady().then(() => {
   buildMenu();
   queueOpen(photoArgs(process.argv));
   createWindow();
-  setTimeout(() => checkForUpdates(false), 8000);
+  if (!process.env.LUMORA_SMOKE) setTimeout(() => checkForUpdates(false), 8000);
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

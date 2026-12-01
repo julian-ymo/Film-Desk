@@ -17,6 +17,7 @@ async function ready(job) {
     post({ type: 'progress', job, text: 'Starting the AI…' });
     importScripts('ai/ort.wasm.min.js');
     ort = self.ort;
+    ort.env.logLevel = 'error';
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.proxy = false;
     ort.env.wasm.wasmPaths = new URL('ai/', self.location.href).href;
