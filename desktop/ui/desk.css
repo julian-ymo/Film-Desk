@@ -192,3 +192,6 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 
 /* web toast sits above our layout */
 .toast { z-index: 50; }
+
+/* perspective grid over the photo */
+.d-grid-ov { position: absolute; pointer-events: none; background-image: linear-gradient(rgba(255,255,255,.28) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.28) 1px, transparent 1px); background-size: 10% 10%; border: 1px solid rgba(255,255,255,.28); }

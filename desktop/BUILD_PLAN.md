@@ -127,10 +127,13 @@ Bottom bar: summary (count · format · size · ≈MB) · Cancel · **Export N p
 - Test harness used by the runs: a Python static server mapping paths like `main.js` (`/web/…`, `/__src/<n>`,
   `/__preview/<n>`, else `ui/` then `web/`), a stub `window.lumoraDesktop` added with Playwright `add_init_script`,
   and a fake card of PIL-made JPEGs. Rebuild it in the scratchpad each run (it is not committed).
-- Engine additions (perspective, colour grading, texture, masks, subject warp): add them to a desktop copy of the
-  engine (`desktop/ui/engine-desk.js` loaded after `engine.js`, also `importScripts` it into a desktop worker
-  `desktop/ui/worker-desk.js`), keeping new params in a separate `params.desk` object so recipes stay compatible
-  with the Android/web app. Never change the gh-pages files.
+- Engine additions (perspective, colour grading, texture, masks, subject warp) live in `desktop/ui/engine-desk.js`
+  (loaded after `engine.js` on the page, and in the render workers through `desktop/ui/worker.js`, which shadows the
+  web `worker.js` and does `importScripts('web/worker.js', 'engine-desk.js')`; it also answers `{type:'upright'}`).
+  New params live in `params.desk` (`M.desk(p)` reads with defaults, `M.withDesk(p, part, value)` writes and drops
+  default parts) so recipes stay compatible with the Android/web app. `M.fromJson`, `M.withGeometryOf`,
+  `M.pasteFrom`, `M.cropBase` are wrapped there (perspective travels with the crop, not with recipes).
+  `E.applyGeometry` is wrapped: 90° turns/flip → perspective warp → straighten + crop. Never change gh-pages files.
 - AI models: run with onnxruntime-web (wasm) inside the app, fully offline. The workflow may `npm install` packages
   and download model files at build time (the workspace itself has no package network). Keep models small
   (< 50 MB total). Face/subject: e.g. a MODNet/U²-Net-small style matting model; sky: a small segmentation model.
@@ -186,7 +189,7 @@ Commit messages end with the attribution lines required by the session. Never pu
 - [x] Library "Export selected" uses the same pipeline
 
 ### Stage 5 — engine additions
-- [ ] Perspective (Upright Off/Auto/Level/Vertical/Full + sliders + grid) in preview and export
+- [x] Perspective (Upright Off/Auto/Level/Vertical/Full + sliders + grid) in preview and export
 - [ ] Color Grading wheels + Blending
 - [ ] Texture
 - [ ] Masks: Brush, Linear, Radial, Color Range, Luminance Range, per-mask adjustments, invert/hide/delete/overlay

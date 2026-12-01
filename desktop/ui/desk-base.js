@@ -85,7 +85,7 @@ function render() {
       if (t) { el.scrollLeft = Math.max(0, t.offsetLeft - 80); el.scrollTop = Math.max(0, t.offsetTop - 80); }
     }
   });
-  if (S.screen === 'editor') { drawPreview(); if (typeof drawCrop === 'function') drawCrop(); if (typeof drawGraph === 'function') drawGraph(); }
+  if (S.screen === 'editor') { if (D.onPreview) requestAnimationFrame(D.onPreview); drawPreview(); if (typeof drawCrop === 'function') drawCrop(); if (typeof drawGraph === 'function') drawGraph(); }
   if (D.afterRender) { const f = D.afterRender; D.afterRender = null; f(); }
 }
 function refreshEditor() { if (S.screen === 'editor') render(); }

@@ -70,6 +70,9 @@ function onKey(e) {
 async function deskBoot() {
   await injectWebStyles();
   W.init();
+  // Desktop-only answers from the render worker (Upright line detection).
+  const mainHandler = W.main.onmessage;
+  W.main.onmessage = e => { if (e.data && e.data.type === 'upright') onUpright(e.data); else mainHandler(e); };
   loadRecipes();
   loadExport();
   history.replaceState({ fd: 0 }, '');

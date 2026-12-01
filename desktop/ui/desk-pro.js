@@ -4,7 +4,7 @@
 'use strict';
 
 D.views.pro = () => editorView(qmLeft(), proRight());
-D.onPreview = () => drawHistogram();
+D.onPreview = () => { drawHistogram(); placeGrid(); };
 
 const Z8 = () => [0, 0, 0, 0, 0, 0, 0, 0];
 const proUp = o => change(M.copy(S.params, o));
@@ -77,7 +77,7 @@ function proRight() {
   const DT = ['sharpness', 'noiseReduction', 'clarity'];
   const sections = [
     cropSection(),
-    soon('pro:persp', 'Perspective', 'Upright (Auto · Level · Vertical · Full) and perspective sliders are coming in a later update.'),
+    perspSection(),
     soon('pro:subject', 'Subject Perspective', 'Turn, tilt and lean a person or subject with AI selection — coming in a later update.'),
     soon('pro:mask', 'Masking', 'Brush, gradients, colour and luminance range masks (and AI Subject / Sky) are coming in a later update.'),
     dSection({ id: 'pro:light', title: 'Light', summary: proSummary(p, L), changed: anyChanged(p, L), onReset: () => resetKeys(L),
@@ -202,4 +202,63 @@ function curveSection() {
       return [box, h('div', { class: 'd-curvewrap', style: { margin: '0 -12px' } }, editSection(), softClipSection()),
         h('div', { class: 'd-note' }, 'Click the graph to add a point · drag to move · double-click a point to delete')];
     } });
+}
+
+// ------------------------------------------------------------------ perspective
+const perspOf = () => M.desk(S.params).persp;
+const withPersp = o => M.withDesk(S.params, 'persp', Object.assign(perspOf(), o));
+function perspSet(o, final) {
+  updateParams(withPersp(o));
+  if (final) { S.origKey = null; commit(); refreshEditor(); }
+}
+function perspSlider(name, key, min, max, def, fmt, step) {
+  return dSlider({ name, min, max, step: step || 1, def, origin: def, fmt: fmt || (v => signedInt(Math.round(v))), get: () => perspOf()[key],
+    onInput: v => perspSet({ [key]: v }), onSet: v => perspSet({ [key]: v }, true) });
+}
+let uprightSeq = 0;
+function runUpright(mode) {
+  if (!hasImage()) return;
+  if (mode === 'off') { perspSet({ upright: 'off', ur: 0, uv: 0, uh: 0 }, true); return; }
+  D.uprightBusy = mode;
+  W.main.postMessage({ type: 'upright', seq: ++uprightSeq, mode, rotation: S.params.rotation, flipH: S.params.flipH });
+  render();
+}
+function onUpright(m) {
+  if (m.seq !== uprightSeq) return;
+  D.uprightBusy = null;
+  const r = m.result || {};
+  if (!r.found) { render(); toast('No clear straight lines found in this photo'); return; }
+  perspSet({ upright: m.mode, ur: r.r, uv: r.v, uh: r.h }, true);
+}
+function perspSection() {
+  const p = S.params, s = perspOf(), active = M.perspActive(p);
+  const label = (M.UPRIGHT_MODES.find(m => m[0] === s.upright) || [0, 'Off'])[1];
+  const summary = active ? (s.upright !== 'off' ? 'Upright ' + label : 'Manual') + (s.v || s.h ? ' · V ' + signedInt(s.v) + ' H ' + signedInt(s.h) : '') : 'Off';
+  return dSection({ id: 'pro:persp', title: 'Perspective', summary, changed: active,
+    onReset: () => { S.origKey = null; change(M.withDesk(S.params, 'persp', null)); },
+    body: () => [
+      h('div', { class: 'd-sub d-muted' }, 'Upright'),
+      pills(M.UPRIGHT_MODES, D.uprightBusy || s.upright, runUpright),
+      D.uprightBusy ? h('div', { class: 'd-note d-amber' }, 'Looking for straight lines…')
+        : s.upright !== 'off' ? h('div', { class: 'd-note' }, 'Found: rotate ' + signedDeg(s.ur) + ' · vertical ' + signedDeg(s.uv) + ' · horizontal ' + signedDeg(s.uh) + '. The sliders adjust on top.') 
+        : h('div', { class: 'd-note' }, 'Auto balances level and perspective · Level straightens · Vertical fixes leaning buildings · Full does both directions.'),
+      perspSlider('Vertical', 'v', -100, 100, 0), perspSlider('Horizontal', 'h', -100, 100, 0),
+      perspSlider('Rotate', 'rot', -100, 100, 0, v => (v / 10).toFixed(1) + '°'),
+      perspSlider('Aspect', 'aspect', -100, 100, 0), perspSlider('Scale', 'scale', 50, 150, 100, v => Math.round(v) + '%'),
+      perspSlider('Offset X', 'x', -100, 100, 0), perspSlider('Offset Y', 'y', -100, 100, 0),
+      h('div', { class: 'd-row', style: { gap: '16px' } },
+        tick('Constrain crop', s.constrain, v => perspSet({ constrain: v }, true)),
+        tick('Grid', !!D.perspGrid, v => { D.perspGrid = v; render(); })),
+    ] });
+}
+/** A 10×10 grid over the photo while Grid is on (and Perspective is open). */
+function placeGrid() {
+  const st = document.getElementById('stage');
+  if (!st) return;
+  let g = st.querySelector('.d-grid-ov');
+  const on = D.perspGrid && D.module === 'pro' && D.open.has('pro:persp') && EL.preview && EL.preview.isConnected;
+  if (!on) { if (g) g.remove(); return; }
+  if (!g) { g = h('div', { class: 'd-grid-ov' }); st.append(g); }
+  const c = EL.preview;
+  Object.assign(g.style, { left: c.offsetLeft + 'px', top: c.offsetTop + 'px', width: c.offsetWidth + 'px', height: c.offsetHeight + 'px' });
 }
