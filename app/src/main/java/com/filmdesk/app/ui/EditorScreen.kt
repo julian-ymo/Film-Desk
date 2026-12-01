@@ -309,7 +309,8 @@ internal fun PreviewArea(vm: EditorViewModel, modifier: Modifier) {
         LaunchedEffect(wantDetail, vm.params, vm.currentId) {
             if (wantDetail) vm.requestDetail()
         }
-        LaunchedEffect(zoomedIn) { if (!zoomedIn) vm.dropDetail(keepSource = true) }
+        // Zoomed back out: free the big copies so normal editing has the memory.
+        LaunchedEffect(zoomedIn) { if (!zoomedIn) vm.dropDetail() }
 
         Box(
             Modifier

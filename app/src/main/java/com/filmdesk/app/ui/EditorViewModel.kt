@@ -673,7 +673,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             delay(350)
             val ctx = getApplication<Application>()
             val src0 = source ?: return@launch
-            val edge = minOf(fullLongEdge, BitmapIO.maxExportLongEdge(), DETAIL_MAX_EDGE)
+            // Leave room for the normal preview and the render's own working memory.
+            val edge = minOf(fullLongEdge, (BitmapIO.maxExportLongEdge() * 0.75f).toInt(), DETAIL_MAX_EDGE)
             // Not worth it when the original is barely larger than the editing copy.
             if (edge < max(src0.width, src0.height) * 1.25f) return@launch
             try {
