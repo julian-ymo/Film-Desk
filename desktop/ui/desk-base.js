@@ -45,8 +45,9 @@ function setModule(m) {
   D.module = m;
   S.screen = SCREEN_OF[m];
   S.backStack = [];
-  if (m === 'pro' || m === 'qmenu') deskEditorModes();
+  deskEditorModes(); // crop overlay / curve mode only while their Pro sections are open
   render();
+  if (m === 'export') { S.exportEstimate = null; scheduleEstimate(); }
 }
 /** Crop overlay and curve mode follow which Pro sections are open (crop wins when both are). */
 function deskEditorModes() {

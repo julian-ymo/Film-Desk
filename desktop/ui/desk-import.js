@@ -388,7 +388,10 @@ async function quickExport() {
   if (!items.length || S.exporting) return;
   const pr = M.BUILT_IN_PRESETS.find(p => p.name === D.quickPreset) || M.BUILT_IN_PRESETS[1];
   const settings = M.presetApply(pr, S.exportSettings);
+  const e = D.exp;
   await deskExportItems(items, settings, {
+    subfolder: e.dated ? todayStamp() : '', ifExists: e.ifExists, nameOf: (it, i) => exportNameOf(it, i, e),
+    border: e.border ? { color: e.borderColor } : null, after: e.after,
     onProgress: (i, total) => {
       D.quickPct = Math.round(i / total * 100);
       S.batchProgress = 'Exporting ' + Math.min(total, i + 1) + ' of ' + total + '…';
