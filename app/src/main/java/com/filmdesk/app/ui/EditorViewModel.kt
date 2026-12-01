@@ -547,21 +547,27 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Quietly asks GitHub for a newer build, at most once a day (or now, when [force]). */
     fun checkForUpdate(force: Boolean = false) {
         val ctx = getApplication<Application>()
-        if (!force && !Updater.dueForCheck(ctx) && update == null) {
+        if (!force && !Updater.dueForCheck(ctx)) {
             // Checked today already: still offer a build found earlier that wasn't dismissed.
-            val kept = lastFound
-            if (kept != null && kept.build > Updater.dismissedBuild(ctx)) update = kept
+            viewModelScope.launch {
+                val kept = withContext(Dispatchers.IO) { Updater.lastFound(ctx) }
+                if (kept != null && kept.build > Updater.dismissedBuild(ctx)) update = kept
+            }
             return
         }
         viewModelScope.launch {
-            val found = try { withContext(Dispatchers.IO) { Updater.check(ctx) } } catch (e: Exception) { null }
-            if (found != null) lastFound = found
-            if (found != null && (force || found.build > Updater.dismissedBuild(ctx))) update = found
-            else if (force) message = "You have the newest version"
+            withContext(Dispatchers.IO) { Updater.cleanDownloads(ctx) }
+            val result = try { Result.success(withContext(Dispatchers.IO) { Updater.check(ctx) }) } catch (e: Exception) { Result.failure(e) }
+            val found = result.getOrNull()
+            when {
+                found != null && (force || found.build > Updater.dismissedBuild(ctx)) -> update = found
+                !force -> {}
+                result.isFailure -> message = "Couldn't check for updates. Check your connection."
+                found == null -> message = "You have the newest version"
+            }
+            if (force && found != null) updateSheet = true
         }
     }
-
-    private var lastFound: UpdateInfo? = null
 
     // After the update fields above exist (init blocks run in order).
     init { checkForUpdate() }

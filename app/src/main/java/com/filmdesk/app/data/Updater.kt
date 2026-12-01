@@ -47,6 +47,39 @@ object Updater {
         ""
     }
 
+    /** The newer build found by the last check, kept so the bar is still there after a restart. */
+    fun lastFound(context: Context): UpdateInfo? = try {
+        prefs(context).getString("found", null)?.let { JSONObject(it) }?.let { o ->
+            val notes = o.optJSONArray("notes")
+            UpdateInfo(
+                build = o.getInt("build"), version = o.optString("version"),
+                notes = List(notes?.length() ?: 0) { notes!!.optString(it) },
+                apkUrl = o.getString("url"), size = o.optLong("size"),
+            )
+        }?.takeIf { it.build > installedBuild(context) }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun remember(context: Context, info: UpdateInfo?) {
+        val e = prefs(context).edit()
+        if (info == null) e.remove("found") else e.putString(
+            "found",
+            JSONObject().put("build", info.build).put("version", info.version).put("url", info.apkUrl)
+                .put("size", info.size).put("notes", org.json.JSONArray(info.notes)).toString(),
+        )
+        e.apply()
+    }
+
+    /** Deletes a downloaded update once it is installed (or older than this app). */
+    fun cleanDownloads(context: Context) {
+        val have = installedBuild(context)
+        File(context.cacheDir, "updates").listFiles()?.forEach { f ->
+            val b = f.name.removePrefix("LumoraFilm-").substringBefore('.').toIntOrNull()
+            if (b == null || b <= have) f.delete()
+        }
+    }
+
     /** True at most once a day, so the app doesn't ask GitHub every time it opens. */
     fun dueForCheck(context: Context): Boolean =
         System.currentTimeMillis() - prefs(context).getLong("lastCheck", 0L) > DAY
@@ -75,7 +108,7 @@ object Updater {
         prefs(context).edit().putLong("lastCheck", System.currentTimeMillis()).apply()
         val o = JSONObject(text)
         val build = o.optString("tag_name").removePrefix("build-").toIntOrNull() ?: return null
-        if (build <= installedBuild(context)) return null
+        if (build <= installedBuild(context)) { remember(context, null); return null }
         val assets = o.optJSONArray("assets") ?: return null
         var url: String? = null
         var size = 0L
@@ -93,6 +126,7 @@ object Updater {
         val notes = body.lines().map { it.trim() }.filter { it.startsWith("- ") }.map { it.removePrefix("- ").trim() }
             .filter { it.isNotEmpty() }.take(8)
         return UpdateInfo(build, version, notes.ifEmpty { listOf("Improvements and bug fixes") }, url, size)
+            .also { remember(context, it) }
     }
 
     private fun apkFile(context: Context, build: Int) =
@@ -118,12 +152,16 @@ object Updater {
                 tmp.outputStream().use { output ->
                     val buf = ByteArray(64 * 1024)
                     var done = 0L
+                    var shown = -1f
                     while (true) {
                         val n = input.read(buf)
                         if (n < 0) break
                         output.write(buf, 0, n)
                         done += n
-                        if (total > 0) onProgress((done / total.toFloat()).coerceIn(0f, 1f))
+                        if (total > 0) {
+                            val p = (done / total.toFloat()).coerceIn(0f, 1f)
+                            if (p - shown >= 0.01f || p >= 1f) { shown = p; onProgress(p) }
+                        }
                     }
                 }
             }
