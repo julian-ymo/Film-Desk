@@ -287,6 +287,26 @@ function cropSection() {
 
 // ------------------------------------------------------------------ color mixer
 D.hslBand = 0;
+D.hslMode = 'mixer';   // mixer · point
+D.pointSel = 0;
+const pointsOf = () => M.desk(S.params).point.list;
+function setPoints(list, final) {
+  updateParams(M.withDesk(S.params, 'point', list.length ? { list } : null));
+  if (final) { commit(); refreshEditor(); }
+}
+function startPointPick() {
+  if (D.pointPick) { D.pointPick = null; render(); return; }
+  D.pointPick = (fx, fy) => {
+    const c = rgbAt(fx, fy);
+    D.pointPick = null;
+    if (!c) return render();
+    const list = pointsOf().concat([{ c, dh: 0, ds: 0, dl: 0, range: 50 }]).slice(-8);
+    D.pointSel = list.length - 1;
+    setPoints(list, true); render();
+  };
+  render();
+  toast('Click a colour in the photo');
+}
 function hslSection(keys) {
   const p = S.params, b = D.hslBand;
   const edited = i => p.hslHue[i] || p.hslSat[i] || p.hslLum[i];
@@ -296,14 +316,31 @@ function hslSection(keys) {
     if (final) { commit(); refreshEditor(); }
   };
   const row = (name, key) => dSlider({ name, min: -100, max: 100, step: 1, def: 0, get: () => S.params[key][D.hslBand], onInput: v => setList(key, v), onSet: v => setList(key, v, true) });
-  return dSection({ id: 'pro:hsl', title: 'Color Mixer', summary: M.HSL_NAMES.filter((_, i) => edited(i)).join(', ') || 'No changes', changed: anyChanged(p, keys),
-    onReset: () => proUp({ hslHue: Z8(), hslSat: Z8(), hslLum: Z8() }),
+  const pts = pointsOf();
+  const prow = (name, key, def) => dSlider({ name, min: key === 'range' ? 0 : -100, max: 100, step: 1, def, fmt: key === 'range' ? v => String(Math.round(v)) : undefined,
+    get: () => { const l = pointsOf(); return l[D.pointSel] ? l[D.pointSel][key] : def; },
+    onInput: v => { const l = JSON.parse(JSON.stringify(pointsOf())); if (!l[D.pointSel]) return; l[D.pointSel][key] = v; setPoints(l); },
+    onSet: v => { const l = JSON.parse(JSON.stringify(pointsOf())); if (!l[D.pointSel]) return; l[D.pointSel][key] = v; setPoints(l, true); } });
+  const sel = pts[Math.min(D.pointSel, pts.length - 1)];
+  if (pts.length && D.pointSel >= pts.length) D.pointSel = pts.length - 1;
+  const pointBody = () => [
+    h('div', { class: 'd-row', style: { gap: '8px', flexWrap: 'wrap' } },
+      h('button', { class: 'd-btn' + (D.pointPick ? ' amber' : ''), onclick: startPointPick, title: 'Pick a colour from the photo' }, '⌖ ' + (D.pointPick ? 'Click the photo…' : 'Pick colour')),
+      pts.map((x, i) => h('button', { class: 'd-pt' + (i === D.pointSel ? ' on' : ''), style: { background: 'rgb(' + x.c.join(',') + ')' }, 'aria-label': 'Point colour ' + (i + 1), onclick: () => { D.pointSel = i; render(); } }))),
+    sel ? [prow('Hue', 'dh', 0), prow('Saturation', 'ds', 0), prow('Luminance', 'dl', 0), prow('Range', 'range', 50),
+      h('button', { class: 'd-amber', style: { fontSize: '12px', alignSelf: 'flex-start' }, onclick: () => { const l = pointsOf().filter((_, i) => i !== D.pointSel); D.pointSel = Math.max(0, D.pointSel - 1); setPoints(l, true); render(); } }, 'Delete this colour')]
+      : h('div', { class: 'd-note' }, 'Pick a colour in the photo, then shift its hue, saturation and brightness. Range sets how similar a colour must be to change.')];
+  return dSection({ id: 'pro:hsl', title: 'Color Mixer', summary: [M.HSL_NAMES.filter((_, i) => edited(i)).join(', '), pts.length ? plural(pts.length, 'point colour', 'point colours') : ''].filter(Boolean).join(' · ') || 'No changes',
+    changed: anyChanged(p, keys) || pts.length > 0,
+    onReset: () => change(M.withDesk(M.copy(S.params, { hslHue: Z8(), hslSat: Z8(), hslLum: Z8() }), 'point', null)),
     body: () => [
-      h('div', { class: 'd-dots', role: 'radiogroup', 'aria-label': 'Colour' }, M.HSL_SWATCHES.map((c, i) =>
-        h('button', { class: b === i ? 'on' : '', role: 'radio', 'aria-checked': String(b === i), title: M.HSL_NAMES[i] + (edited(i) ? ' (changed)' : ''), style: { background: c, outline: edited(i) && b !== i ? '2px solid var(--d-amber)' : null, outlineOffset: '2px' },
-          onclick: () => { D.hslBand = i; render(); } }))),
-      h('div', { class: 'd-sub' }, M.HSL_NAMES[b]),
-      row('Hue', 'hslHue'), row('Saturation', 'hslSat'), row('Luminance', 'hslLum')] });
+      seg([['mixer', 'Mixer'], ['point', 'Point Color']], D.hslMode, v => { D.hslMode = v; if (v !== 'point') D.pointPick = null; render(); }, { label: 'Color Mixer mode' }),
+      D.hslMode === 'point' ? pointBody() : [
+        h('div', { class: 'd-dots', role: 'radiogroup', 'aria-label': 'Colour' }, M.HSL_SWATCHES.map((c, i) =>
+          h('button', { class: b === i ? 'on' : '', role: 'radio', 'aria-checked': String(b === i), title: M.HSL_NAMES[i] + (edited(i) ? ' (changed)' : ''), style: { background: c, outline: edited(i) && b !== i ? '2px solid var(--d-amber)' : null, outlineOffset: '2px' },
+            onclick: () => { D.hslBand = i; render(); } }))),
+        h('div', { class: 'd-sub' }, M.HSL_NAMES[b]),
+        row('Hue', 'hslHue'), row('Saturation', 'hslSat'), row('Luminance', 'hslLum')]] });
 }
 
 // ------------------------------------------------------------------ tone curve (the web editor's widget)

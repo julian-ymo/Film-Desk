@@ -123,7 +123,7 @@
     let q = pasteFrom(p, src, parts);
     const ds = M.desk(src);
     if (parts.has('Crop')) q = M.withDesk(q, 'persp', ds.persp);
-    if (parts.has('Color')) q = M.withDesk(q, 'grade', ds.grade);
+    if (parts.has('Color')) { q = M.withDesk(q, 'grade', ds.grade); q = M.withDesk(q, 'point', ds.point.list.length ? ds.point : null); }
     if (parts.has('Detail')) q = M.withDesk(q, 'tex', ds.tex);
     if (parts.has('Masks')) q = M.withDesk(q, 'masks', ds.masks.list.length ? ds.masks : null);
     return q;
@@ -450,11 +450,54 @@
     }
   };
 
+  // ------------------------------------------------------------------ Point Color
+  const num01 = (v, a, b, d) => { v = Number(v); return isNaN(v) ? d : clamp(v, a, b); };
+  M.addDeskPart('point', { list: [] }, o => {
+    const list = (Array.isArray(o.list) ? o.list : []).slice(0, 8).filter(x => x && Array.isArray(x.c)).map(x => ({
+      c: x.c.slice(0, 3).map(v => num01(v, 0, 255, 128) | 0), dh: num01(x.dh, -100, 100, 0), ds: num01(x.ds, -100, 100, 0), dl: num01(x.dl, -100, 100, 0), range: num01(x.range, 0, 100, 50) }));
+    return list.length ? { list } : null;
+  });
+  function rgb2hsv(r, g, b, out) {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let hh = 0;
+    if (d > 1e-6) { if (mx === r) hh = ((g - b) / d) % 6; else if (mx === g) hh = (b - r) / d + 2; else hh = (r - g) / d + 4; hh *= 60; if (hh < 0) hh += 360; }
+    out[0] = hh; out[1] = mx > 1e-6 ? d / mx : 0; out[2] = mx;
+  }
+  M.rgb2hsv = (r, g, b) => { const o = [0, 0, 0]; rgb2hsv(r / 255, g / 255, b / 255, o); return o; };
+  /** Shifts the hue / saturation / brightness of colours close to each picked colour. */
+  E.pointColor = function (img, list) {
+    const pts = list.filter(x => x.dh || x.ds || x.dl).map(x => {
+      const hsv = M.rgb2hsv(x.c[0], x.c[1], x.c[2]), hw = 8 + x.range * 0.6, sw = 0.12 + x.range / 250;
+      return { h: hsv[0], s: hsv[1], hw, sw, dh: x.dh * 0.6, ds: x.ds / 100, dl: x.dl / 100 * 0.5 };
+    });
+    if (!pts.length) return;
+    const d = img.data, hsv = [0, 0, 0];
+    for (let o = 0; o < d.length; o += 4) {
+      const r = d[o] / 255, g = d[o + 1] / 255, b = d[o + 2] / 255;
+      rgb2hsv(r, g, b, hsv);
+      if (hsv[1] < 0.02) continue;
+      let H = hsv[0], Sx = hsv[1], V = hsv[2], hit = false;
+      for (const pt of pts) {
+        let dist = Math.abs(hsv[0] - pt.h); if (dist > 180) dist = 360 - dist;
+        if (dist >= pt.hw) continue;
+        const w = (1 - smooth(pt.hw * 0.45, pt.hw, dist)) * smooth(0.02, 0.1, hsv[1]) * (1 - smooth(pt.sw, pt.sw * 2.2, Math.abs(hsv[1] - pt.s)));
+        if (w <= 0.001) continue;
+        H += pt.dh * w; Sx *= 1 + pt.ds * w; V *= 1 + pt.dl * w; hit = true;
+      }
+      if (!hit) continue;
+      H = ((H % 360) + 360) % 360; Sx = clamp(Sx, 0, 1); V = Math.max(0, V);
+      const c = V * Sx, x = c * (1 - Math.abs((H / 60) % 2 - 1)), m = V - c, k = (H / 60) | 0;
+      const rr = [c, x, 0, 0, x, c][k], gg = [x, c, c, x, 0, 0][k], bb = [0, 0, x, c, c, x][k];
+      d[o] = (rr + m) * 255; d[o + 1] = (gg + m) * 255; d[o + 2] = (bb + m) * 255;
+    }
+  };
+
   const render = E.render;
   E.render = function (src, p, stats, detail = true) {
     const img = render(src, p, stats, detail);
     if (p.desk) {
       const d = M.desk(p);
+      if (p.desk.point && d.point.list.length) E.pointColor(img, d.point.list);
       if (p.desk.grade && M.gradeActive(p)) E.colorGrade(img, d.grade);
       if (d.masks.list.length) E.applyMasks(img, d.masks.list);
       if (p.desk.tex && d.tex.amount && detail) E.texture(img, d.tex.amount);

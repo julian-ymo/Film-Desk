@@ -104,7 +104,7 @@ function previewArea() {
   if (!EL.preview) { EL.preview = h('canvas', { class: 'pv', 'aria-label': 'Photo preview', role: 'img' }); EL.orig = h('canvas', { class: 'orig', 'aria-hidden': 'true' }); }
   if (!navCv) { navCv = h('canvas', { class: 'd-nav-cv', 'aria-label': 'Navigator' }); bindNavigator(navCv); }
   const divider = h('div', { class: 'd-divider', role: 'slider', 'aria-label': 'Before / after divider' }, h('span', null, '⇔'));
-  const stage = h('div', { class: 'd-stage d-view' + (S.picker ? ' picking' : ''), id: 'stage' }, EL.preview, EL.orig, divider,
+  const stage = h('div', { class: 'd-stage d-view' + (S.picker || D.pointPick ? ' picking' : ''), id: 'stage' }, EL.preview, EL.orig, divider,
     D.ba === 'before' ? h('div', { class: 'd-flag' }, 'BEFORE') : null,
     D.ba === 'split' ? [h('div', { class: 'd-flag l' }, 'BEFORE'), h('div', { class: 'd-flag r' }, 'AFTER')] : null,
     navCv,
