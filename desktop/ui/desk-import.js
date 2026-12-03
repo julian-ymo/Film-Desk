@@ -409,13 +409,10 @@ function libraryPanel() {
   const allParts = D.pasteParts.size === M.PASTE_PARTS.length;
   return h('div', { class: 'd-right' },
     h('div', { class: 'd-scroll d-col', style: { flex: '1' }, 'data-keep': 'libpanel' },
-      h('div', { style: { padding: '16px 16px 4px', fontWeight: 600, fontSize: '14px' } },
-        n ? (n === 1 ? one.name : n + ' photos selected') : 'No photo selected'),
-      h('div', { class: 'd-note', style: { padding: '0 16px 12px' } },
-        n === 1 ? (one.params ? M.copySummary(one.params) : 'Not edited yet') + (one.raw ? ' · RAW' : '')
-          : n ? 'Click a photo to select it, Shift-click for a range.' : 'Click a photo to select it · double-click to edit.'),
+      photoInfoCard(sel),
       rateLabelCard(sel),
-      card('Edits',
+      keywordsCard(sel),
+      card('Copy & paste edits',
         h('div', { class: 'd-row', style: { gap: '8px' } },
           h('button', { class: 'd-btn d-grow', disabled: !(one && one.params), onclick: libCopy }, 'Copy edits', h('span', { class: 'd-kbd' }, MOD_KEY + 'C')),
           h('button', { class: 'd-btn d-grow', disabled: !(clip && n), onclick: libPaste }, 'Paste edits', h('span', { class: 'd-kbd' }, MOD_KEY + 'V'))),
@@ -437,6 +434,57 @@ function libraryPanel() {
         h('button', { class: 'd-btn amber', id: 'qexbtn', disabled: !n || S.exporting, onclick: () => quickExport() },
           S.batchProgress || (n > 1 ? 'Export ' + n + ' photos' : 'Export photo')),
         h('button', { class: 'd-btn outline', disabled: !n, onclick: () => { S.exportTargets = sel.map(it => it.id); setModule('export'); } }, 'More export settings…'))));
+}
+/** PHOTO INFO: file, camera, lens, settings, date and size of the first selected photo (can be hidden). */
+D.infoOpen = LS.get('desk.infoOpen', true);
+function photoInfoCard(sel) {
+  const it = sel[0], L = it ? libOf(it) : null, e = (L && L.exif) || {};
+  if (it && S.currentId === it.id && S.fullW && !e.w && L.exif) { L.exif.w = S.fullW; L.exif.h = S.fullH; storeItem(it); }
+  const vcN = L && L.vc != null ? virtualCopyNumber(it) : 0;
+  const mb = e.size ? (e.size >= 1048576 ? Math.round(e.size / 1048576) + ' MB' : Math.max(1, Math.round(e.size / 1024)) + ' KB') : '';
+  const rows = it ? [
+    ['File', it.name + (vcN ? ' (copy ' + vcN + ')' : '') + (sel.length > 1 ? ' + ' + (sel.length - 1) + ' more' : '')],
+    ['Camera', cameraText(e) || '—'],
+    ['Lens', e.lens || '—'],
+    ['Settings', [exposureText(e.exp), e.fn ? 'f/' + e.fn : '', e.iso ? 'ISO ' + e.iso : '', e.focal ? e.focal + ' mm' : ''].filter(Boolean).join(' · ') || '—'],
+    ['Taken', e.time ? dateText(e.time) + ' · ' + timeText(e.time) : '—'],
+    ['Size', [e.w ? e.w + ' × ' + e.h : '', mb].filter(Boolean).join(' · ') || '—'],
+  ] : [];
+  return h('div', { class: 'd-col', style: { gap: '9px', padding: '14px 16px', borderBottom: '1px solid var(--d-line)' } },
+    h('div', { class: 'd-row' }, h('div', { class: 'd-cap d-grow' }, 'Photo info'),
+      h('button', { class: 'd-amber', style: { fontSize: '11px' }, onclick: () => { D.infoOpen = !D.infoOpen; LS.set('desk.infoOpen', D.infoOpen); render(); } }, D.infoOpen ? 'Hide' : 'Show')),
+    D.infoOpen ? (it ? h('div', { class: 'd-info' }, rows.map(([k, v]) => [h('span', { class: 'd-muted' }, k), h('span', { class: 'd-mono', title: v }, v)]))
+      : h('div', { class: 'd-note' }, 'Click a photo to select it · double-click to edit.')) : null);
+}
+/** KEYWORDS: chips of the first selected photo; a new keyword (Enter) goes onto every selected photo. */
+const KEYWORD_LIST = ['street', 'portrait', 'landscape', 'night', 'travel', 'family', 'city', 'nature', 'architecture', 'food', 'beach', 'mountains', 'sunset', 'dusk', 'snow', 'friends', 'pets', 'flowers', 'black and white', 'film'];
+function keywordSuggestions(it, n = 4) {
+  const have = new Set(libOf(it).kw.map(k => k.toLowerCase()));
+  // Keywords already used in the Library first (most used), then the built-in list.
+  const count = new Map();
+  S.studio.forEach(x => libOf(x).kw.forEach(k => count.set(k, (count.get(k) || 0) + 1)));
+  const used = [...count.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
+  const out = [];
+  for (const k of used.concat(KEYWORD_LIST)) { if (!have.has(k.toLowerCase()) && !out.some(o => o.toLowerCase() === k.toLowerCase())) out.push(k); if (out.length >= n) break; }
+  return out;
+}
+function keywordsCard(sel) {
+  const it = sel[0], kw = it ? libOf(it).kw : [];
+  const input = h('input', { class: 'd-search', id: 'kwi', style: { maxWidth: 'none', marginLeft: '0' }, placeholder: 'Add keyword, press Enter', 'aria-label': 'Add keyword', disabled: !it });
+  input.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const words = input.value.split(',').map(w => w.trim()).filter(Boolean);
+    if (!words.length) return;
+    words.forEach(w => addKeyword(w, sel));
+    const el = document.getElementById('kwi'); if (el) el.focus();
+  });
+  return h('div', { class: 'd-col', style: { gap: '9px', padding: '14px 16px', borderBottom: '1px solid var(--d-line)' } },
+    h('div', { class: 'd-cap' }, 'Keywords'),
+    kw.length ? h('div', { class: 'd-chips' }, kw.map(k => h('span', { class: 'd-chip' }, k,
+      h('button', { 'aria-label': 'Remove keyword ' + k, title: 'Remove from the selected photos', onclick: () => removeKeyword(k, sel) }, '✕')))) : null,
+    input,
+    it ? h('div', { class: 'd-row', style: { gap: '6px', flexWrap: 'wrap' } }, h('span', { class: 'd-muted', style: { fontSize: '11px' } }, 'Suggested:'),
+      keywordSuggestions(it).map(k => h('button', { class: 'd-chip add', onclick: () => addKeyword(k, sel) }, '+ ' + k))) : null);
 }
 /** RATE & LABEL: stars, Pick / Reject / Unflag and colour labels for the selected photos (keys 0–5, P, X, U, 6–9). */
 function rateLabelCard(sel) {

@@ -248,3 +248,14 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-calday .n { position: absolute; left: 7px; bottom: 6px; font-size: 10px; background: rgba(0,0,0,.6); color: #fff; padding: 1px 5px; border-radius: 3px; }
 .d-fbar .d-seg button { padding-left: 8px; padding-right: 8px; }
 .d-fbar > .d-btn { padding: 6px 9px; }
+
+/* Photo info + keywords */
+.d-info { display: grid; grid-template-columns: 64px 1fr; gap: 5px 10px; font-size: 12px; }
+.d-info span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d-info .d-mono { font-size: 11px; color: var(--d-soft); }
+.d-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.d-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--d-chip); border-radius: 12px; padding: 3px 9px; font-size: 12px; }
+.d-chip button { color: var(--d-muted); font-size: 10px; }
+.d-chip button:hover { color: var(--d-text); }
+.d-chip.add { color: var(--d-amber-2); background: transparent; border: 1px dashed #4A4A4E; font-size: 11px; padding: 2px 8px; }
+.d-col > .d-search { flex: none; width: auto; max-width: none; margin-left: 0; }
