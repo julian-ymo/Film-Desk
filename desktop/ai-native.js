@@ -1,4 +1,4 @@
-// Lumora Film desktop — the big offline AI models (BiRefNet, LaMa, NAFNet, CLIP) run here, in the main process,
+// Lumora Film desktop — the big offline AI models (BiRefNet, LaMa, NAFNet width64 / width32, CLIP) run here, in the main process,
 // with onnxruntime-node: native speed on all CPU cores (DirectML / CoreML when available) and no WebAssembly
 // memory limit. The page prepares the tensors and reads the results; nothing leaves the computer.
 const fs = require('fs');
@@ -19,7 +19,7 @@ function readManifest() {
 /** Which models can run natively. */
 function info() {
   const m = readManifest(), r = runtime(), out = {};
-  for (const id of ['birefnet', 'lama', 'nafnet', 'clip']) out[id] = !!(r && m.models && m.models[id] && fs.existsSync(path.join(AI_DIR, m.models[id].file)));
+  for (const id of ['birefnet', 'lama', 'nafnet', 'nafnet64', 'clip']) out[id] = !!(r && m.models && m.models[id] && fs.existsSync(path.join(AI_DIR, m.models[id].file)));
   return { runtime: !!r, error: loadError, models: out };
 }
 async function session(id, gpu) {

@@ -53,7 +53,8 @@ function loadManifest() { if (aiManifest) return; aiManifest = {}; fetch('ai/man
 const CREDITS = [
   ['birefnet', 'BiRefNet', 'Select Subject / Background, Subject Perspective', 'MIT', 'github.com/ZhengPeng7/BiRefNet'],
   ['lama', 'big-LaMa', 'AI Erase', 'Apache 2.0', 'github.com/advimman/lama · ONNX by Carve'],
-  ['nafnet', 'NAFNet', 'AI Denoise', 'MIT', 'github.com/megvii-research/NAFNet'],
+  ['nafnet64', 'NAFNet SIDD width64', 'AI Denoise · Best', 'MIT', 'github.com/megvii-research/NAFNet · converted to ONNX from the official weights'],
+  ['nafnet', 'NAFNet SIDD width32', 'AI Denoise · Fast', 'MIT', 'github.com/megvii-research/NAFNet · ONNX by mlboydaisuke'],
   ['clip', 'CLIP ViT-B/32', 'Keyword suggestions and search', 'MIT', 'github.com/openai/CLIP · ONNX by Xenova'],
   ['yunet', 'YuNet', 'Face detection, eyes for AI Cull', 'MIT', 'github.com/opencv/opencv_zoo'],
   ['subject', 'U²-Net small', 'Quick masks while you work', 'Apache 2.0', 'github.com/xuebinqin/U-2-Net'],
@@ -70,7 +71,7 @@ D.settingsBuilders.about = () => {
   return ['Lumora Film ' + (D.version || '') + ' for ' + (IS_MAC ? 'Mac' : 'Windows') + '. All AI runs offline on this computer and is included in the app — nothing is uploaded or downloaded later.' + (total ? ' AI models: ' + fmtSize(total) + '.' : ''),
     CREDITS.map(([id, name, what, lic, src]) => {
       const info = m[id], size = info ? fmtSize(info.size) : id === 'lensfun' && aiManifest && aiManifest.lensfun ? aiManifest.lensfun.lenses + ' lenses' : '';
-      const missing = ['birefnet', 'lama', 'nafnet', 'clip', 'yunet', 'subject', 'face'].includes(id) && aiManifest && aiManifest.models && !info;
+      const missing = ['birefnet', 'lama', 'nafnet64', 'nafnet', 'clip', 'yunet', 'subject', 'face'].includes(id) && aiManifest && aiManifest.models && !info;
       return setBtns(name + (size ? ' · ' + size : ''), what + ' · ' + lic + ' licence · free for commercial use' + (missing ? ' · not in this build' : ''),
         [['Licence', () => dialog(name, h('div', { class: 'd-col', style: { gap: '8px', maxWidth: '420px' } }, h('div', null, name + ' is used under the ' + lic + ' licence.'), h('div', { class: 'd-note' }, 'Source: ' + src), h('div', { class: 'd-note' }, 'The licence texts are included with Lumora (ai/ and web/ folders).')), [{ label: 'OK', onclick: () => {} }])]]);
     })];

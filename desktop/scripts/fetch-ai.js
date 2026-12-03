@@ -19,8 +19,8 @@ const MODELS = [
     'https://huggingface.co/onnx-community/BiRefNet-ONNX/resolve/main/onnx/model.onnx'] },
   // big-LaMa (Apache 2.0): AI Erase, 512×512 image + mask.
   { id: 'lama', file: 'lama_fp32.onnx', min: 5e7, urls: ['https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx'] },
-  // NAFNet SIDD width64 (MIT): AI Denoise.
-  // No public ONNX of width64 was found (build log 2026-12-03); the MIT SIDD width32 export is used instead.
+  // NAFNet SIDD width32 (MIT): AI Denoise "Fast". The "Best" model (width64) has no public ONNX; it is converted
+  // from the official weights by the nafnet64 CI job (scripts/nafnet64/convert.py) and picked up below.
   { id: 'nafnet', file: 'nafnet-sidd-width32-fp16.onnx', min: 1e7, search: 'nafnet', urls: [
     'https://huggingface.co/mlboydaisuke/NAFNet-SIDD-width32-OpenVINO/resolve/main/nafnet_sidd_width32_fp16.onnx'] },
   // CLIP ViT-B/32 image encoder (MIT, 8-bit): keyword suggestions. Text embeddings are made at build time.
@@ -41,6 +41,7 @@ const SHA256 = {
   lama: '1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6',
   clip: '583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299',
   yunet: '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4',
+  nafnet64: '',
   nafnet: 'a9ca266868fad47ce1d19ae2677809e8e69a3c131afbe54ba24c431fe0dc069a',
 };
 const crypto = require('crypto');
@@ -96,6 +97,19 @@ async function download(url, dest, min) {
     console.log(m.id + ':', size ? m.file + ' ' + (size / 1e6).toFixed(1) + ' MB sha256=' + hash + ' from ' + from : 'NOT AVAILABLE');
     if (!size && m.search) await discover(m.search);
   }
+  // NAFNet SIDD width64 ("Best" AI Denoise), made by the nafnet64 job and downloaded into ai/ before this step.
+  const n64 = path.join(AI, 'nafnet-sidd-width64.onnx');
+  manifest.models.nafnet64 = null;
+  if (fs.existsSync(n64)) {
+    const hash = sha256(n64), size = fs.statSync(n64).size;
+    let rep = {}; try { rep = JSON.parse(fs.readFileSync(path.join(AI, 'nafnet64.json'), 'utf8')); } catch (_) { }
+    if (SHA256.nafnet64 && SHA256.nafnet64 !== hash) { console.log('nafnet64: SHA-256 MISMATCH ' + hash + ' (expected ' + SHA256.nafnet64 + ') — not used'); fs.unlinkSync(n64); }
+    else {
+      manifest.models.nafnet64 = { file: 'nafnet-sidd-width64.onnx', size, sha256: hash, from: 'converted in CI from ' + ((rep.weights && rep.weights.from) || 'the official NAFNet-SIDD-width64.pth'),
+        weightsSha256: rep.weights && rep.weights.sha256, onnx: rep.onnx && { weights: rep.onnx.weights, checks: rep.onnx.checks }, pytorch: rep.pytorch };
+      console.log('nafnet64: ' + (size / 1e6).toFixed(1) + ' MB sha256=' + hash + ' weights sha256=' + (rep.weights && rep.weights.sha256));
+    }
+  } else console.log('nafnet64: NOT AVAILABLE (the nafnet64 job made no model)');
   try { manifest.clipText = await require('./clip-keywords.js')(AI); } catch (e) { console.log('clip keywords failed:', e.message); manifest.clipText = null; }
   try { manifest.lensfun = await require('./fetch-lensfun.js')(); } catch (e) { console.log('lensfun failed:', e.message); manifest.lensfun = null; }
   fs.writeFileSync(path.join(AI, 'manifest.json'), JSON.stringify(manifest, null, 2));

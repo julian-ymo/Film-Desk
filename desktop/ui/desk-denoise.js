@@ -1,9 +1,19 @@
 /* Lumora Film desktop — AI Denoise (NAFNet, offline): the photo is cleaned once at full size in tiles (progress,
-   cancel), kept in a cache per photo, and blended with the original by Amount wherever the photo is decoded
-   (editor, export, loupe). The switch and amount live in params.desk.dn. */
+   cancel), kept in a cache per photo and quality, and blended with the original by Amount wherever the photo is
+   decoded (editor, export, loupe). Quality "Best" = NAFNet SIDD width64 (converted in CI from the official weights),
+   "Fast" = NAFNet SIDD width32. The switch, quality and amount live in params.desk.dn. */
 'use strict';
 
-if (FDM.addDeskPart) FDM.addDeskPart('dn', { on: false, amount: 60 }, o => ({ on: o.on === true, amount: Math.max(0, Math.min(100, Number(o.amount) || 0)) }));
+if (FDM.addDeskPart) FDM.addDeskPart('dn', { on: false, amount: 60 }, o => {
+  const r = { on: o.on === true, amount: Math.max(0, Math.min(100, Number(o.amount) || 0)) };
+  if (o.q === 'fast' || o.q === 'best') r.q = o.q;
+  return r;
+});
+const DN_MODEL = { best: 'nafnet64', fast: 'nafnet' };
+/** Cache key: "Fast" keeps the plain photo id (the cache made by earlier versions was width32). */
+const dnKey = (id, q) => q === 'fast' ? id : id + ':best';
+// Edits made before Best existed have no quality: they were cleaned with width32 (Fast).
+const dnQ = d => d && d.q === 'best' ? 'best' : 'fast';
 // The cleaned photos live in their own IndexedDB database (the Cache API does not work on app://).
 let dnDbP = null;
 const dnDb = () => dnDbP || (dnDbP = new Promise((res, rej) => { const r = indexedDB.open('lumora-denoise', 1); r.onupgradeneeded = () => r.result.createObjectStore('dn'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
@@ -17,7 +27,7 @@ function dnFor(blob) {
   const it = S.studio.find(x => x.blob === blob); if (!it) return null;
   const p = it.id === S.currentId && S.params ? S.params : it.params;
   const d = p && p.desk && p.desk.dn;
-  return d && d.on && d.amount > 0 ? { it, amount: d.amount / 100 } : null;
+  return d && d.on && d.amount > 0 ? { it, amount: d.amount / 100, key: dnKey(it.id, dnQ(d)) } : null;
 }
 // Decoding goes through these two, so the editor, export and loupe all get the cleaned photo.
 const dnOrigBitmapOf = bitmapOf, dnOrigDevelopRaw = developRaw;
@@ -25,7 +35,7 @@ const dnOrigBitmapOf = bitmapOf, dnOrigDevelopRaw = developRaw;
 bitmapOf = async function (blob) {
   const bmp = await dnOrigBitmapOf(blob), d = blob && dnFor(blob);
   if (!d) return bmp;
-  const den = await dnGet(d.it.id); if (!den) return bmp;
+  const den = await dnGet(d.key); if (!den) return bmp;
   const db = await dnOrigBitmapOf(den), w = bmpW(bmp), hh = bmpH(bmp);
   const c = document.createElement('canvas'); c.width = w; c.height = hh;
   const g = c.getContext('2d'); g.drawImage(bmp, 0, 0); g.globalAlpha = d.amount; g.drawImage(db, 0, 0, w, hh);
@@ -36,19 +46,57 @@ bitmapOf = async function (blob) {
 developRaw = async function (blob, maxEdge, fit) {
   const r = await dnOrigDevelopRaw(blob, maxEdge, fit), d = dnFor(blob);
   if (!d) return r;
-  const den = await dnGet(d.it.id); if (!den) return r;
+  const den = await dnGet(d.key); if (!den) return r;
   const db = await dnOrigBitmapOf(den), c = imgToCanvas({ w: r.img.w, h: r.img.h, buf: r.img.data.buffer }), g = c.getContext('2d');
   g.globalAlpha = d.amount; g.drawImage(db, 0, 0, r.img.w, r.img.h); if (db.close) db.close();
   const px = g.getImageData(0, 0, r.img.w, r.img.h);
   return { img: { w: r.img.w, h: r.img.h, data: px.data }, fullW: r.fullW, fullH: r.fullH };
 };
 
-D.dn = null; // { id, done, total, cancel } while running
-/** Cleans the whole photo at full size with NAFNet, 512 px tiles with a 32 px overlap. */
-async function runDenoise() {
+D.dn = null; // { id, done, total, cancel, q } while running
+D.dnQ = null; // quality picked while AI Denoise is off (used when it is switched on)
+
+// ------------------------------------------------------------------ speed: estimates for Best / Fast
+// Milliseconds per megapixel, measured on this computer after each run (per quality, GPU on / off). Until then the
+// build's own measurement (CPU of the build machine) is used, a little faster with a graphics card.
+const DN_SPEED_KEY = 'fd.desk.dnSpeed';
+let dnManifest = null;
+function dnLoadManifest() { if (dnManifest) return; dnManifest = {}; fetch('ai/manifest.json').then(r => r.ok ? r.json() : {}).then(j => { dnManifest = j || {}; if (D.module === 'pro' || S.screen === 'editor') render(); }).catch(() => {}); }
+function dnSpeeds() { try { return JSON.parse(localStorage.getItem(DN_SPEED_KEY) || '{}') || {}; } catch (_) { return {}; } }
+/** True when the AI can use a real graphics card (GPU switch on and a hardware WebGL2 renderer). */
+function dnHasGpu() {
+  if (D.set && D.set.gpu === false) return false;
+  const g = D.gpuInfo;
+  if (!g) { if (typeof gpuRefresh === 'function' && !D.dnGpuAsked) { D.dnGpuAsked = true; gpuRefresh().then(() => { if (S.screen === 'editor') render(); }); } return null; }
+  return !!(g.ok && !/swiftshader|llvmpipe|software|basic render/i.test(g.renderer || ''));
+}
+function dnMsPerMP(q) {
+  const gpu = dnHasGpu() === true, sp = dnSpeeds()[q + (gpu ? ':gpu' : ':cpu')];
+  if (sp) return sp;
+  dnLoadManifest();
+  const m = dnManifest && dnManifest.models && dnManifest.models[DN_MODEL[q]], ms = m && m.native && m.native.runMs;
+  const cpu = ms ? ms / (256 * 256 / 1e6) : q === 'best' ? 40000 : 10000; // the build measures one 256 px tile
+  return gpu ? cpu / 3 : cpu;
+}
+const dnMP = () => S.fullW && S.fullH ? S.fullW * S.fullH / 1e6 : 24;
+function dnTime(ms) {
+  const s = ms / 1000;
+  if (s < 50) return 'under a minute';
+  if (s < 90) return 'about a minute';
+  if (s < 3600) return 'about ' + Math.round(s / 60) + ' min';
+  return 'about ' + (s / 3600).toFixed(1).replace(/\.0$/, '') + ' h';
+}
+const dnEstimate = q => dnTime(dnMsPerMP(q) * dnMP() * 1.25); // overlap between tiles ≈ +25 %
+
+/** Cleans the whole photo at full size with NAFNet (q = 'best' | 'fast'), 512 px tiles with a 32 px overlap. */
+async function runDenoise(q) {
   const it = itemById(S.currentId); if (!it || D.dn) return;
   const inf = await nativeAI();
-  if (!inf.models || !inf.models.nafnet) { toast('AI Denoise is not included in this build'); return false; }
+  let model = DN_MODEL[q];
+  if (!inf.models || !inf.models[model]) {
+    if (q === 'best' && inf.models && inf.models.nafnet) { toast('AI Denoise Best is not included in this build — using Fast'); q = 'fast'; model = 'nafnet'; }
+    else { toast('AI Denoise is not included in this build'); return false; }
+  }
   const raw = it.raw || await isRawBlob(it.blob);
   const full = raw ? (await dnOrigDevelopRaw(it.blob, 0, 0)).img : (() => null)();
   let src = full;
@@ -56,47 +104,65 @@ async function runDenoise() {
   const W2 = src.w, H2 = src.h, T = 512, O = 32, step = T - O * 2;
   const tiles = []; for (let y = 0; y < H2; y += step) for (let x = 0; x < W2; x += step) tiles.push([x, y]);
   const out = new Float32Array(W2 * H2 * 3), wsum = new Float32Array(W2 * H2);
-  const run = D.dn = { id: it.id, done: 0, total: tiles.length, cancel: false };
+  const run = D.dn = { id: it.id, done: 0, total: tiles.length, cancel: false, q, t0: Date.now() };
   render();
   try {
     for (const [tx, ty] of tiles) {
       if (run.cancel) { toast('AI Denoise stopped'); return false; }
-      const x0 = Math.max(0, tx - O), y0 = Math.max(0, ty - O), x1 = Math.min(W2, tx + step + O), y1 = Math.min(H2, ty + step + O), tw = x1 - x0, th = y1 - y0, n = tw * th;
+      const x0 = Math.max(0, tx - O), y0 = Math.max(0, ty - O), x1 = Math.min(W2, tx + step + O), y1 = Math.min(H2, ty + step + O), tw = x1 - x0, th = y1 - y0;
+      // The network halves the size four times: the tile is padded (edge pixels repeated) to multiples of 16.
+      const pw = Math.ceil(tw / 16) * 16, ph = Math.ceil(th / 16) * 16, n = pw * ph;
       const t = new Float32Array(3 * n);
-      for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) { const o = ((y0 + y) * W2 + x0 + x) * 4, i = y * tw + x; t[i] = src.data[o] / 255; t[n + i] = src.data[o + 1] / 255; t[2 * n + i] = src.data[o + 2] / 255; }
-      const r = await nativeRun('nafnet', [{ dims: [1, 3, th, tw], data: t }]);
+      for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) { const o = ((y0 + Math.min(y, th - 1)) * W2 + x0 + Math.min(x, tw - 1)) * 4, i = y * pw + x; t[i] = src.data[o] / 255; t[n + i] = src.data[o + 1] / 255; t[2 * n + i] = src.data[o + 2] / 255; }
+      const r = await nativeRun(model, [{ dims: [1, 3, ph, pw], data: t }]);
       const o2 = r.outputs[r.names[0]].data;
       for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
         // Feather the tile edges so the seams disappear (weights are normalised afterwards).
         const wgt = Math.max(1e-3, Math.min(1, (x + 1) / O, (tw - x) / O) * Math.min(1, (y + 1) / O, (th - y) / O));
-        const i = y * tw + x, p = (y0 + y) * W2 + x0 + x;
+        const i = y * pw + x, p = (y0 + y) * W2 + x0 + x;
         out[p * 3] += o2[i] * wgt; out[p * 3 + 1] += o2[n + i] * wgt; out[p * 3 + 2] += o2[2 * n + i] * wgt; wsum[p] += wgt;
       }
       run.done++;
-      const el = document.getElementById('dnprog'); if (el) el.textContent = 'Cleaning ' + run.done + ' of ' + run.total + '…';
+      const el = document.getElementById('dnprog'); if (el) el.textContent = dnProgText(run);
     }
     const c = document.createElement('canvas'); c.width = W2; c.height = H2;
     const g = c.getContext('2d'), id2 = g.createImageData(W2, H2);
     for (let p = 0; p < W2 * H2; p++) { const k = 255 / (wsum[p] || 1); id2.data[p * 4] = out[p * 3] * k; id2.data[p * 4 + 1] = out[p * 3 + 1] * k; id2.data[p * 4 + 2] = out[p * 3 + 2] * k; id2.data[p * 4 + 3] = 255; }
     g.putImageData(id2, 0, 0);
     const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.97));
-    await dnPut(it.id, blob);
-    return true;
+    await dnPut(dnKey(it.id, q), blob);
+    // Remember this computer's speed for the next estimate.
+    try { const sp = dnSpeeds(); sp[q + (dnHasGpu() === true ? ':gpu' : ':cpu')] = Math.round((Date.now() - run.t0) / (W2 * H2 / 1e6) / 1.25); localStorage.setItem(DN_SPEED_KEY, JSON.stringify(sp)); } catch (_) { }
+    return q;
   } catch (e) { toast(aiErrorText(e)); return false; }
   finally { D.dn = null; render(); }
 }
+function dnProgText(run) {
+  const left = run.done ? (Date.now() - run.t0) / run.done * (run.total - run.done) : 0;
+  return 'Cleaning ' + run.done + ' of ' + run.total + (run.q === 'fast' ? ' (Fast)' : ' (Best)') + '…' + (run.done ? ' · ' + dnTime(left).replace('about ', '') + ' left' : '');
+}
 /** Reopens the photo so the editor uses the (un)cleaned picture, keeping the edits. */
 function dnReload() { if (S.currentId == null) return; commit(); flushSave(); const id = S.currentId, mod = D.module; openItem(id).then(() => { D.module = mod; S.screen = 'editor'; render(); }); }
+/** The quality shown: the photo's own choice, else Best — or Fast when this computer has no graphics card for the AI. */
+function dnShownQ(d) { return d.q === 'fast' || d.q === 'best' ? d.q : d.on ? 'fast' : D.dnQ || (dnHasGpu() === false ? 'fast' : 'best'); }
 async function setDenoise(o, final) {
   const cur = Object.assign({ on: false, amount: 60 }, (S.params.desk && S.params.desk.dn) || {}), next = Object.assign({}, cur, o);
-  if (o.on && !(await dnGet(S.currentId))) { const ok = await runDenoise(); if (!ok) return; }
+  next.q = o.q || dnShownQ(cur);
+  if (next.on && (o.on || o.q) && !(await dnGet(dnKey(S.currentId, next.q)))) { const ok = await runDenoise(next.q); if (!ok) return; next.q = ok; }
   updateParams(FDM.withDesk(S.params, 'dn', next.on ? next : null));
   if (final) { commit(); refreshEditor(); dnReload(); }
 }
 function denoiseRows() {
-  const d = Object.assign({ on: false, amount: 60 }, (S.params.desk && S.params.desk.dn) || {});
-  if (D.dn) return [h('div', { class: 'd-row', style: { gap: '8px' } }, h('span', { class: 'd-note d-amber d-grow', id: 'dnprog' }, 'Cleaning ' + D.dn.done + ' of ' + D.dn.total + '…'), h('button', { class: 'd-btn', onclick: () => { D.dn.cancel = true; } }, 'Stop'))];
-  return [switchRow('AI Denoise', 'Offline NAFNet · cleans the whole photo once, then blends by Amount', d.on, v => setDenoise({ on: v }, true)),
+  const d = Object.assign({ on: false, amount: 60 }, (S.params.desk && S.params.desk.dn) || {}), q = dnShownQ(d), gpu = dnHasGpu();
+  if (D.dn) return [h('div', { class: 'd-row', style: { gap: '8px' } }, h('span', { class: 'd-note d-amber d-grow', id: 'dnprog' }, dnProgText(D.dn)), h('button', { class: 'd-btn', onclick: () => { D.dn.cancel = true; } }, 'Stop'))];
+  const mp = Math.round(dnMP());
+  const qNote = gpu === false && !d.q && !D.dnQ
+    ? 'Fast suggested — no graphics card for the AI on this computer · Fast ' + dnEstimate('fast') + ', Best ' + dnEstimate('best') + ' for this ' + mp + ' MP photo'
+    : (q === 'best' ? 'Best · NAFNet width64, the cleanest result · ' : 'Fast · NAFNet width32 · ') + dnEstimate(q) + ' for this ' + mp + ' MP photo' + (q === 'best' ? ' (Fast: ' + dnEstimate('fast') + ')' : '');
+  return [switchRow('AI Denoise (RAW)', d.on ? 'Ready · ' + dnEstimate(q) + ' for a ' + mp + ' MP photo on this ' + (IS_MAC ? 'Mac' : 'PC') + ' · your original is kept' : 'Removes high-ISO noise far better than the slider. Built in (NAFNet), runs offline.', d.on, v => setDenoise({ on: v }, true)),
+    h('div', { class: 'd-row', style: { gap: '10px', alignItems: 'center' } }, h('span', { class: 'd-note' }, 'Quality'),
+      seg([['best', 'Best'], ['fast', 'Fast']], q, v => { D.dnQ = v; if (d.on) setDenoise({ q: v }, true); else render(); }, { label: 'AI Denoise quality' })),
+    h('div', { class: 'd-note', id: 'dnqnote' }, qNote),
     d.on ? dSlider({ name: 'AI Denoise', min: 0, max: 100, step: 1, def: 60, origin: 0, fmt: v => String(Math.round(v)), get: () => Object.assign({ amount: 60 }, (S.params.desk && S.params.desk.dn) || {}).amount,
       onInput: () => {}, onSet: v => setDenoise({ amount: v }, true) }) : null];
 }

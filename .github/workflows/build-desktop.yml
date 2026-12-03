@@ -47,8 +47,46 @@ jobs:
             desktop/ai/LibRaw-LICENSE.*
           retention-days: 1
 
+  # "Best" AI Denoise: NAFNet SIDD width64 (MIT). There is no public ONNX, so the official PyTorch weights are
+  # converted here and checked against PyTorch (scripts/nafnet64/convert.py). Cached while the script is unchanged.
+  nafnet64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: nafnet64-out
+          key: nafnet64-${{ hashFiles('desktop/scripts/nafnet64/convert.py') }}
+      - uses: actions/setup-python@v5
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          python-version: '3.11'
+      - name: Convert NAFNet SIDD width64 to ONNX
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          pip install --quiet torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet numpy==1.26.4 onnx==1.17.0 onnxruntime==1.20.1 gdown==5.2.0
+          git clone --depth 1 https://github.com/megvii-research/NAFNet nafnet-src
+          echo "NAFNet code: $(git -C nafnet-src rev-parse HEAD)"
+          python desktop/scripts/nafnet64/convert.py nafnet-src nafnet64-out
+          cp nafnet-src/LICENSE nafnet64-out/NAFNet-LICENSE.txt || true
+      - name: Show result
+        shell: bash
+        run: ls -la nafnet64-out && cat nafnet64-out/nafnet64.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: nafnet64
+          path: |
+            nafnet64-out/nafnet-sidd-width64.onnx
+            nafnet64-out/nafnet64.json
+            nafnet64-out/NAFNet-LICENSE.txt
+          retention-days: 1
+
   build:
-    needs: raw16
+    needs: [raw16, nafnet64]
     if: ${{ always() }}
     strategy:
       fail-fast: false
@@ -82,6 +120,13 @@ jobs:
       - name: Install
         working-directory: desktop
         run: npm install --no-audit --no-fund
+
+      # "Best" AI Denoise model from the nafnet64 job (fetch-ai.js adds it to the manifest when it is there).
+      - uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          name: nafnet64
+          path: desktop/ai
 
       # Offline AI: onnxruntime-web (WebAssembly) and the small models, checked once in Node.
       # Never blocks the installer: without them the AI buttons explain that the model is missing.

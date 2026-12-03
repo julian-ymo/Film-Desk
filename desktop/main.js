@@ -621,10 +621,20 @@ async function smokeTest() {
       const inf = aiNative.info();
       if (inf.models.clip) { const t0 = Date.now(); const c = await aiNative.run('clip', [{ dims: [1, 3, 224, 224], data: new Float32Array(3 * 224 * 224).fill(0.1) }]); o.native = { clip: c.outputs[c.names[0]].dims.join('x'), ms: Date.now() - t0 }; }
       else o.native = { skipped: inf.error || 'no model' };
+      // AI Denoise "Best" (NAFNet width64) on a flat grey tile with noise: the result must be cleaner and keep the grey.
+      if (inf.models.nafnet64) {
+        const n = 256 * 256, t = new Float32Array(3 * n);
+        let s = 12345; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+        for (let i = 0; i < 3 * n; i++) t[i] = Math.min(1, Math.max(0, 0.5 + (rnd() - 0.5) * 0.2));
+        const sd = a => { let m = 0, v = 0; for (let i = 0; i < a.length; i++) m += a[i]; m /= a.length; for (let i = 0; i < a.length; i++) v += (a[i] - m) * (a[i] - m); return [m, Math.sqrt(v / a.length)]; };
+        const t0 = Date.now(), d = await aiNative.run('nafnet64', [{ dims: [1, 3, 256, 256], data: t }]), od = d.outputs[d.names[0]].data;
+        const [mi, si] = sd(t), [mo, so] = sd(od);
+        o.native.nafnet64 = { dims: d.outputs[d.names[0]].dims.join('x'), ms: Date.now() - t0, noiseIn: +si.toFixed(4), noiseOut: +so.toFixed(4), meanOut: +mo.toFixed(3), ok: so < si * 0.5 && Math.abs(mo - mi) < 0.03 };
+      } else o.native.nafnet64 = { skipped: 'not in this build' };
     } catch (e) { o.native = { error: String(e.message || e) }; }
     out(JSON.stringify(o));
     const raw16ok = o.raw16 && (o.raw16.error ? /not in this build/.test(o.raw16.error) : o.raw16.levels > 300 && o.raw16.tiff);
-    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && o.face && !o.face.error && !(o.native && o.native.error) && raw16ok;
+    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && o.face && !o.face.error && !(o.native && o.native.error) && raw16ok && !(o.native && o.native.nafnet64 && o.native.nafnet64.ok === false);
     out(ok ? 'PASSED' : 'FAILED');
     clearTimeout(timer); app.exit(ok ? 0 : 1);
   } catch (e) { out('ERROR ' + (e && e.message || e)); clearTimeout(timer); app.exit(1); }
