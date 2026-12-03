@@ -127,10 +127,27 @@ function sourceCenter() {
         : list.map((p, i) => sourceCell(p, i, list, lib.has(srcKey(p)))));
   return h('div', { class: 'd-center', style: { background: 'var(--d-bg)' } }, bar, grid);
 }
+/** One thumbnail element per photo, kept across re-renders so clicking or selecting never reloads
+ *  pictures from the card. Small cached thumbnails come from the app; the full file is only a fallback. */
+const srcThumbEls = new Map();
+function sourceThumb(p) {
+  let el = srcThumbEls.get(p.id);
+  if (el) return el;
+  const img = h('img', { src: '__preview/' + encodeURIComponent(p.id), alt: '', loading: 'lazy', decoding: 'async', draggable: false });
+  let triedFull = false;
+  img.addEventListener('error', () => {
+    if (!p.raw && !triedFull) { triedFull = true; img.src = '__src/' + encodeURIComponent(p.id); return; }
+    const ph = h('div', { class: 'd-placeholder', style: { position: 'absolute', inset: '0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--d-mono)', fontSize: '11px' } }, p.ext || 'RAW');
+    srcThumbEls.set(p.id, ph);
+    img.replaceWith(ph);
+  });
+  if (srcThumbEls.size > 6000) srcThumbEls.clear();
+  srcThumbEls.set(p.id, img);
+  return img;
+}
 function sourceCell(p, index, list, imported) {
   const sel = D.srcSel.has(p.id);
-  const img = h('img', { src: (p.raw ? '__preview/' : '__src/') + encodeURIComponent(p.id), alt: '', loading: 'lazy', decoding: 'async', draggable: false });
-  img.addEventListener('error', () => img.replaceWith(h('div', { class: 'd-placeholder', style: { position: 'absolute', inset: '0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--d-mono)', fontSize: '11px' } }, p.ext || 'RAW')));
+  const img = sourceThumb(p);
   const click = e => {
     if (e.shiftKey && D.srcAnchor != null) {
       const a = list.findIndex(x => x.id === D.srcAnchor);
@@ -213,19 +230,23 @@ async function runImport(plan) {
   let copied = null, failed = 0;
   const added = [];
   try {
-    if (o.copy && DESK) {
-      D.importing.text = 'Copying originals…'; updateHeadInfo();
-      const b = document.getElementById('impbtn'); if (b) b.textContent = D.importing.text;
-      try { copied = await DESK.copyOriginals(plan.map(p => p.id)); } catch (_) { copied = null; }
-    }
     for (let i = 0; i < plan.length; i++) {
       importProgress(i, total);
       const p = plan[i];
+      // Copy this original first (one at a time, so the progress bar moves and the card is read once).
+      if (o.copy && DESK) {
+        try { const c = await DESK.copyOriginals([p.id]); if (c) copied = { copied: (copied ? copied.copied : 0) + (c.copied || 0), dir: c.dir }; } catch (_) { }
+      }
       try {
         const r = await fetch('__src/' + encodeURIComponent(p.id));
         if (!r.ok) throw new Error('read');
         const file = new File([await r.blob()], p.name, { lastModified: p.mtime || Date.now() });
-        added.push(...await addToLibrary([file], recipe, null, base + i + 1));
+        const items = await addToLibrary([file], recipe, null, base + i + 1);
+        // An unedited JPEG looks exactly like its grid thumbnail: reuse it so the Library shows it at once.
+        if (!p.raw && !recipe && items[0]) {
+          try { const t = await fetch('__preview/' + encodeURIComponent(p.id)); if (t.ok) { items[0].thumb = await t.blob(); storeItem(items[0]); } } catch (_) { }
+        }
+        added.push(...items);
       } catch (_) { failed++; }
     }
   } finally { D.importing = null; }

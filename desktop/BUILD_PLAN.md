@@ -250,3 +250,4 @@ Commit messages end with the attribution lines required by the session. Never pu
   build" could NOT turn itself off (changing a scheduled task needs the owner's approval in a live chat) — the owner
   was asked to turn it off. **Later runs: everything is done and the owner already knows. Do not build, change or
   notify again; check that the latest desktop build succeeded (re-run a cancelled Mac job if needed) and end quietly.**
+- 2026-12-03: Import speed fix — small cached thumbnails (thumbs.js: RAW preview read by range, proper JPEG end so Sony/Nikon/Canon previews aren't cut, EXIF orientation, OS thumbnails, disk cache), grid images kept across re-renders, drive polling async with timeouts, scan stats in parallel and keeps ids, originals copied per photo with progress.

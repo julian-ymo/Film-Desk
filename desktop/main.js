@@ -1,7 +1,7 @@
 // Lumora Film for Windows and Mac.
 // A desktop window around the Lumora web editor (bundled in ./web at build time),
 // so the desktop, web and Android versions share one film engine.
-const { app, BrowserWindow, Menu, protocol, shell, dialog, ipcMain, clipboard } = require('electron');
+const { app, BrowserWindow, Menu, protocol, shell, dialog, ipcMain, clipboard, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -173,27 +173,38 @@ let srcSeq = 0;
 const RAW_EXT = new Set(['.raf', '.dng', '.cr2', '.cr3', '.crw', '.nef', '.nrw', '.arw', '.srf', '.sr2', '.orf', '.rw2', '.raw', '.pef', '.srw', '.3fr',
   '.fff', '.iiq', '.rwl', '.x3f', '.erf', '.kdc', '.dcr', '.mrw', '.mos', '.mef']);
 
-async function listVolumes() {
+/** fs check that gives up after [ms] (an empty card-reader slot or a sleeping drive can hang). */
+const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(undefined), ms))]);
+const exists = (p, ms = 1500) => within(fs.promises.stat(p).then(() => true, () => false), ms).then(v => v === true);
+let volumesBusy = null;
+function listVolumes() {
+  if (!volumesBusy) volumesBusy = readVolumes().finally(() => { volumesBusy = null; });
+  return volumesBusy;
+}
+async function readVolumes() {
   const out = [];
   if (process.platform === 'win32') {
     const sys = (process.env.SystemDrive || 'C:').toUpperCase();
-    for (let c = 68; c <= 90; c++) { // D: … Z:
-      const letter = String.fromCharCode(c) + ':';
-      if (letter === sys) continue;
+    const letters = [];
+    for (let c = 68; c <= 90; c++) { const l = String.fromCharCode(c) + ':'; if (l !== sys) letters.push(l); } // D: … Z:
+    const found = await Promise.all(letters.map(async letter => {
       const root = letter + '\\';
-      try { await fs.promises.access(root); } catch (e) { continue; }
-      const dcim = fs.existsSync(path.join(root, 'DCIM'));
-      out.push({ path: root, name: (dcim ? 'Memory card' : 'Drive') + ' (' + letter + ')', kind: dcim ? 'card' : 'drive' });
-    }
+      if (!(await exists(root))) return null;
+      const dcim = await exists(path.join(root, 'DCIM'));
+      return { path: root, name: (dcim ? 'Memory card' : 'Drive') + ' (' + letter + ')', kind: dcim ? 'card' : 'drive' };
+    }));
+    found.forEach(v => { if (v) out.push(v); });
   } else if (process.platform === 'darwin') {
     let names = [];
     try { names = await fs.promises.readdir('/Volumes'); } catch (e) { }
-    for (const n of names) {
+    const found = await Promise.all(names.map(async n => {
       const root = path.join('/Volumes', n);
-      try { const real = await fs.promises.realpath(root); if (real === '/') continue; } catch (e) { continue; }
-      const dcim = fs.existsSync(path.join(root, 'DCIM'));
-      out.push({ path: root, name: n + (dcim ? ' (memory card)' : ''), kind: dcim ? 'card' : 'drive' });
-    }
+      const real = await within(fs.promises.realpath(root).catch(() => null), 1500);
+      if (!real || real === '/') return null;
+      const dcim = await exists(path.join(root, 'DCIM'));
+      return { path: root, name: n + (dcim ? ' (memory card)' : ''), kind: dcim ? 'card' : 'drive' };
+    }));
+    found.forEach(v => { if (v) out.push(v); });
   } else {
     for (const base of ['/media', '/run/media']) {
       let users = [];
@@ -201,7 +212,7 @@ async function listVolumes() {
       for (const u of users) {
         let vols = [];
         try { vols = await fs.promises.readdir(path.join(base, u)); } catch (e) { continue; }
-        for (const v of vols) { const root = path.join(base, u, v); const dcim = fs.existsSync(path.join(root, 'DCIM')); out.push({ path: root, name: v, kind: dcim ? 'card' : 'drive' }); }
+        for (const v of vols) { const root = path.join(base, u, v); const dcim = await exists(path.join(root, 'DCIM')); out.push({ path: root, name: v, kind: dcim ? 'card' : 'drive' }); }
       }
     }
   }
@@ -214,63 +225,77 @@ function listFolders() {
   }
   return f;
 }
-/** Photos under [root]: a card's DCIM folder (or the folder itself), newest first, at most 5000. */
+/** Photos under [root]: a card's DCIM folder (or the folder itself), newest first, at most 5000.
+ *  Re-opening the same place keeps the same ids, so thumbnails already shown are reused. */
+const srcIdOf = new Map(); // path -> id
+const SKIP_DIRS = new Set(['node_modules', '$recycle.bin', 'system volume information', 'lumora film']);
 async function scanPhotos(root) {
-  const start = fs.existsSync(path.join(root, 'DCIM')) ? path.join(root, 'DCIM') : root;
+  const start = (await exists(path.join(root, 'DCIM'))) ? path.join(root, 'DCIM') : root;
   const found = [], maxDepth = 4;
   async function walk(dir, depth) {
     if (found.length >= 5000) return;
     let entries = [];
     try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { return; }
+    const files = [], dirs = [];
     for (const e of entries) {
       if (e.name.startsWith('.')) continue;
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) { if (depth < maxDepth) await walk(p, depth + 1); continue; }
+      if (e.isDirectory()) { if (depth < maxDepth && !SKIP_DIRS.has(e.name.toLowerCase())) dirs.push(e.name); continue; }
       const ext = path.extname(e.name).toLowerCase();
-      if (!PHOTO_EXT.has(ext)) continue;
-      try {
-        const st = await fs.promises.stat(p);
-        const id = String(++srcSeq);
-        srcFiles.set(id, { path: p, size: st.size });
-        found.push({ id, name: e.name, size: st.size, mtime: st.mtimeMs, raw: RAW_EXT.has(ext), ext: ext.slice(1).toUpperCase(), folder: path.relative(start, dir) });
-      } catch (err) { }
-      if (found.length >= 5000) return;
+      if (PHOTO_EXT.has(ext)) files.push(e.name);
     }
+    // stat a folder's photos together instead of one by one (much faster on cards and network drives)
+    for (let i = 0; i < files.length && found.length < 5000; i += 64) {
+      const part = await Promise.all(files.slice(i, i + 64).map(async name => {
+        const p = path.join(dir, name);
+        try { const st = await fs.promises.stat(p); return { name, p, st }; } catch (e) { return null; }
+      }));
+      for (const x of part) {
+        if (!x || found.length >= 5000) continue;
+        const ext = path.extname(x.name).toLowerCase(), raw = RAW_EXT.has(ext);
+        let id = srcIdOf.get(x.p);
+        if (!id) { id = String(++srcSeq); srcIdOf.set(x.p, id); }
+        srcFiles.set(id, { path: x.p, size: x.st.size, mtime: x.st.mtimeMs, raw });
+        found.push({ id, name: x.name, size: x.st.size, mtime: x.st.mtimeMs, raw, ext: ext.slice(1).toUpperCase(), folder: path.relative(start, dir) });
+      }
+    }
+    for (const d of dirs) await walk(path.join(dir, d), depth + 1);
   }
   await walk(start, 0);
   found.sort((a, b) => b.mtime - a.mtime);
   return found;
 }
-/** The biggest JPEG stored inside a RAW file (its camera preview), or null. */
-function embeddedJpeg(buf) {
-  if (buf.length > 100 && buf.toString('latin1', 0, 15) === 'FUJIFILMCCD-RAW') {
-    const off = buf.readUInt32BE(84), len = buf.readUInt32BE(88);
-    if (off > 0 && off + len <= buf.length) return buf.subarray(off, off + len);
-  }
-  const SOI = Buffer.from([0xFF, 0xD8, 0xFF]), EOI = Buffer.from([0xFF, 0xD9]);
-  let best = null, pos = 0;
-  for (let n = 0; n < 64; n++) {
-    const s = buf.indexOf(SOI, pos);
-    if (s < 0) break;
-    const e = buf.indexOf(EOI, s + 3);
-    if (e < 0) break;
-    if (!best || e + 2 - s > best.length) best = buf.subarray(s, e + 2);
-    pos = s + 3;
-  }
-  return best && best.length > 4096 ? best : null;
+// Grid thumbnails: small JPEGs made once (from a RAW's own preview, or the system thumbnail) and cached.
+let thumbs = null;
+function thumbMaker() {
+  if (thumbs) return thumbs;
+  const { makeThumbs } = require('./thumbs');
+  const toJpeg = im => (im && !im.isEmpty() ? im.toJPEG(82) : null);
+  thumbs = makeThumbs({
+    cacheDir: path.join(app.getPath('userData'), 'Thumbnails'),
+    image: {
+      fromPath: process.platform === 'linux' ? null : (p, size) =>
+        within(nativeImage.createThumbnailFromPath(p, { width: size, height: size }).then(toJpeg), 15000).then(b => b || null),
+      shrink: (buf, size) => {
+        const im = nativeImage.createFromBuffer(buf);
+        if (im.isEmpty()) return null;
+        const { width, height } = im.getSize();
+        if (Math.max(width, height) <= size) return toJpeg(im);
+        return toJpeg(im.resize(width >= height ? { width: size, quality: 'good' } : { height: size, quality: 'good' }));
+      },
+    },
+  });
+  return thumbs;
 }
-const previewCache = new Map();
 async function serveSource(id, preview) {
   const f = srcFiles.get(id);
   if (!f) return new Response('Not found', { status: 404 });
   try {
-    const buf = await fs.promises.readFile(f.path);
-    if (preview && RAW_EXT.has(path.extname(f.path).toLowerCase())) {
-      let jpg = previewCache.get(id);
-      if (jpg === undefined) { jpg = embeddedJpeg(buf); if (previewCache.size > 400) previewCache.clear(); previewCache.set(id, jpg); }
+    if (preview) {
+      const jpg = await thumbMaker().get(f).catch(() => null);
       if (!jpg) return new Response('No preview', { status: 404 });
-      return new Response(jpg, { headers: { 'content-type': 'image/jpeg' } });
+      return new Response(jpg, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'max-age=86400' } });
     }
+    const buf = await fs.promises.readFile(f.path);
     return new Response(buf, { headers: { 'content-type': 'application/octet-stream' } });
   } catch (e) { return new Response('Not found', { status: 404 }); }
 }
