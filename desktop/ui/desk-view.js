@@ -66,8 +66,12 @@ function setZoom(z, at) {
 function zoomToggle(at) { setZoom(D.zoom === 'fit' ? (D.lastZoom || 1) : 'fit', at); }
 function zoomButtons() {
   const opts = [['fit', 'Fit'], [0.5, '50%'], [1, '100%'], [2, '200%']];
-  return h('div', { class: 'd-seg d-zoomseg', role: 'radiogroup', 'aria-label': 'Zoom' },
-    opts.map(([v, l]) => h('button', { class: D.zoom === v ? 'on' : '', 'data-z': String(v), onclick: () => setZoom(v) }, l)));
+  const steps = [0.25, 0.5, 1, 2, 4];
+  const cur = () => { if (D.zoom !== 'fit') return D.zoom; const g = stageGeometry(); return g && S.previewImg ? g.fitW / (S.previewImg.w * previewScale() / (window.devicePixelRatio || 1)) : 0; };
+  return h('div', { class: 'd-seg d-zoomseg', role: 'group', 'aria-label': 'Zoom' },
+    h('button', { 'aria-label': 'Zoom out', onclick: () => { const z = cur(); const g = stageGeometry(), fz = g && S.previewImg ? g.fitW / (S.previewImg.w * previewScale() / (window.devicePixelRatio || 1)) : 0; const n = steps.slice().reverse().find(s => s < z - 1e-3); setZoom(n && n > fz ? n : 'fit'); } }, '−'),
+    opts.map(([v, l]) => h('button', { class: D.zoom === v ? 'on' : '', 'data-z': String(v), onclick: () => setZoom(v) }, l)),
+    h('button', { 'aria-label': 'Zoom in', onclick: () => { const z = cur(); setZoom(steps.find(s => s > z + 1e-3) || 4); } }, '+'));
 }
 // ------------------------------------------------------------------ Before / After
 function setBA(mode) { D.ba = mode; D.before = mode === 'before'; render(); }
