@@ -313,3 +313,4 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-snap .th { width: 40px; height: 27px; border-radius: 3px; flex: none; background: #333 center / cover; }
 .d-pt { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; box-shadow: 0 0 0 1px #3A3A3E; }
 .d-pt.on { border-color: #EDEDEA; }
+.d-healov { position: absolute; z-index: 3; pointer-events: none; overflow: visible; }

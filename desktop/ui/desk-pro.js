@@ -4,7 +4,7 @@
 'use strict';
 
 D.views.pro = () => editorView(qmLeft(), proRight());
-D.onPreview = () => { drawHistogram(); placeGrid(); placeMaskOverlay(true); };
+D.onPreview = () => { drawHistogram(); placeGrid(); placeMaskOverlay(true); placeHealOverlay(); };
 
 const Z8 = () => [0, 0, 0, 0, 0, 0, 0, 0];
 const proUp = o => change(M.copy(S.params, o));
@@ -138,6 +138,7 @@ function proRight() {
     perspSection(),
     subjSection(),
     maskSection(),
+    healSection(),
     dSection({ id: 'pro:light', title: 'Light', summary: proSummary(p, L), changed: anyChanged(p, L), onReset: () => resetKeys(L),
       body: () => [
         h('div', { class: 'd-row', style: { gap: '6px' } }, h('div', { class: 'd-grow' }),

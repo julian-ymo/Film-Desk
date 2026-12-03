@@ -43,6 +43,7 @@ function layoutStage() {
   if (div) { div.style.display = D.ba === 'split' && S.origImg ? 'block' : 'none'; div.style.left = (g.left + g.w * D.split / 100) + 'px'; div.style.top = Math.max(0, g.top) + 'px'; div.style.height = Math.min(g.sh, g.h) + 'px'; }
   g.st.classList.toggle('zoomed', g.zoomed);
   if (typeof drawClipOverlay === 'function') drawClipOverlay();
+  if (typeof placeHealOverlay === 'function') placeHealOverlay();
   drawNavigator(g);
   document.querySelectorAll('.d-zoomseg button').forEach(b => b.classList.toggle('on', b.dataset.z === String(D.zoom)));
 }
@@ -104,7 +105,7 @@ function previewArea() {
   if (!EL.preview) { EL.preview = h('canvas', { class: 'pv', 'aria-label': 'Photo preview', role: 'img' }); EL.orig = h('canvas', { class: 'orig', 'aria-hidden': 'true' }); }
   if (!navCv) { navCv = h('canvas', { class: 'd-nav-cv', 'aria-label': 'Navigator' }); bindNavigator(navCv); }
   const divider = h('div', { class: 'd-divider', role: 'slider', 'aria-label': 'Before / after divider' }, h('span', null, '⇔'));
-  const stage = h('div', { class: 'd-stage d-view' + (S.picker || D.pointPick ? ' picking' : ''), id: 'stage' }, EL.preview, EL.orig, divider,
+  const stage = h('div', { class: 'd-stage d-view' + (S.picker || D.pointPick || (typeof healOpen === 'function' && healOpen() && D.healTool !== 'erase') ? ' picking' : ''), id: 'stage' }, EL.preview, EL.orig, divider,
     D.ba === 'before' ? h('div', { class: 'd-flag' }, 'BEFORE') : null,
     D.ba === 'split' ? [h('div', { class: 'd-flag l' }, 'BEFORE'), h('div', { class: 'd-flag r' }, 'AFTER')] : null,
     navCv,
@@ -135,6 +136,7 @@ function previewArea() {
     const d = down; down = null; stage.classList.remove('panning');
     if (d.moved) { if (D.onPreview) D.onPreview(); return; }
     const r = stage.getBoundingClientRect(), at = { x: e.clientX - r.left, y: e.clientY - r.top };
+    if (D.stageClick) { const g = stageGeometry(); if (g && D.stageClick((at.x - g.left) / g.w, (at.y - g.top) / g.h)) return; }
     if (S.picker || D.pointPick) {
       const g = stageGeometry(); if (!g) return;
       const fx = (at.x - g.left) / g.w, fy = (at.y - g.top) / g.h;

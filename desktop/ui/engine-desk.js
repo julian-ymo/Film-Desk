@@ -570,6 +570,59 @@
     }
   };
 
+  // ------------------------------------------------------------------ Healing (spot removal): heal and clone
+  // Spots live in output coordinates (like masks): x, y = where to fix, sx, sy = where to copy from (0…1),
+  // r = radius as a share of the long edge, f = feather 0–100, o = opacity 0–100.
+  M.addDeskPart('heal', { list: [] }, o => {
+    const list = (Array.isArray(o.list) ? o.list : []).slice(0, 200).filter(x => x && typeof x === 'object').map(x => ({
+      t: x.t === 'clone' ? 'clone' : 'heal', x: num01(x.x, 0, 1, 0.5), y: num01(x.y, 0, 1, 0.5), sx: num01(x.sx, 0, 1, 0.5), sy: num01(x.sy, 0, 1, 0.5),
+      r: num01(x.r, 0.002, 0.2, 0.02), f: num01(x.f, 0, 100, 50), o: num01(x.o, 0, 100, 100) }));
+    return list.length ? { list } : null;
+  });
+  E.heal = function (img, list) {
+    const { w, h, data } = img, long = Math.max(w, h);
+    for (const sp of list) {
+      const R = Math.max(1.5, sp.r * long), cx = sp.x * w, cy = sp.y * h, dx = Math.round(sp.sx * w - cx), dy = Math.round(sp.sy * h - cy);
+      const x0 = Math.max(0, Math.floor(cx - R) - 1), x1 = Math.min(w - 1, Math.ceil(cx + R) + 1), y0 = Math.max(0, Math.floor(cy - R) - 1), y1 = Math.min(h - 1, Math.ceil(cy + R) + 1);
+      const pw = x1 - x0 + 1, ph = y1 - y0 + 1;
+      if (pw < 2 || ph < 2) continue;
+      // Copy of the source patch and the target patch (3 channels).
+      const src = new Float32Array(pw * ph * 3), tgt = new Float32Array(pw * ph * 3);
+      for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
+        const tx = x0 + x, ty = y0 + y, sxp = clamp(tx + dx, 0, w - 1), syp = clamp(ty + dy, 0, h - 1), i = (y * pw + x) * 3, to = (ty * w + tx) * 4, so = (syp * w + sxp) * 4;
+        for (let c = 0; c < 3; c++) { src[i + c] = data[so + c]; tgt[i + c] = data[to + c]; }
+      }
+      let out = src;
+      if (sp.t === 'heal') {
+        // Keep the source's texture, take the target's colour and brightness (low frequencies from the edge of the spot).
+        const rr = Math.max(1, Math.round(R * 0.5)), lpS = new Float32Array(pw * ph * 3), lpT = new Float32Array(pw * ph * 3);
+        for (let c = 0; c < 3; c++) {
+          const a = new Float32Array(pw * ph), b = new Float32Array(pw * ph);
+          for (let i = 0; i < pw * ph; i++) {
+            const x = i % pw, y = (i / pw) | 0, d = Math.hypot(x0 + x - cx, y0 + y - cy);
+            // Inside the spot the target is unknown (the blemish): use its rim instead.
+            a[i] = src[i * 3 + c];
+            b[i] = d < R * 0.85 ? NaN : tgt[i * 3 + c];
+          }
+          // Fill the hole of b with the average of its rim before blurring.
+          let sum = 0, n = 0; for (let i = 0; i < b.length; i++) if (!isNaN(b[i])) { sum += b[i]; n++; }
+          const avg = n ? sum / n : 128; for (let i = 0; i < b.length; i++) if (isNaN(b[i])) b[i] = avg;
+          const la = blurL(blurL(a, pw, ph, rr), pw, ph, rr), lb = blurL(blurL(b, pw, ph, rr), pw, ph, rr);
+          for (let i = 0; i < pw * ph; i++) { lpS[i * 3 + c] = la[i]; lpT[i * 3 + c] = lb[i]; }
+        }
+        out = new Float32Array(pw * ph * 3);
+        for (let i = 0; i < out.length; i++) out[i] = src[i] - lpS[i] + lpT[i];
+      }
+      const feather = Math.max(0.02, sp.f / 100), op = sp.o / 100;
+      for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
+        const d = Math.hypot(x0 + x - cx, y0 + y - cy) / R;
+        if (d >= 1) continue;
+        const a = op * (1 - smooth(1 - feather, 1, d)), i = (y * pw + x) * 3, o = ((y0 + y) * w + x0 + x) * 4;
+        for (let c = 0; c < 3; c++) data[o + c] = data[o + c] * (1 - a) + out[i + c] * a;
+      }
+    }
+  };
+
   const render = E.render;
   E.render = function (src, p, stats, detail = true) {
     const fx0 = p.desk && p.desk.fx ? M.desk(p).fx : null;
@@ -577,6 +630,7 @@
     const img = render(src, fx0 && fx0.grain ? Object.assign({}, p, { grain: 0 }) : p, stats, detail);
     if (p.desk) {
       const d = M.desk(p);
+      if (p.desk.heal && d.heal.list.length) E.heal(img, d.heal.list);
       if (p.desk.point && d.point.list.length) E.pointColor(img, d.point.list);
       if (p.desk.grade && M.gradeActive(p)) E.colorGrade(img, d.grade);
       if (d.masks.list.length) E.applyMasks(img, d.masks.list);
