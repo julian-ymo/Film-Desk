@@ -628,6 +628,20 @@ ipcMain.handle('app-version', () => app.getVersion());
 const aiNative = require('./ai-native.js');
 ipcMain.handle('ai:info', () => aiNative.info());
 ipcMain.handle('ai:run', async (_e, id, feeds, opts) => { try { return await aiNative.run(String(id), feeds, opts || {}); } catch (e) { return { error: String(e && e.message || e) }; } });
+// "Edit in…" (external editors: Settings › External editors).
+const extEdit = require('./ext-edit.js');
+extEdit.setListener(o => { if (win && !win.isDestroyed()) win.webContents.send('ext:saved', o); });
+ipcMain.handle('ext:detect', () => { try { return extEdit.detect(); } catch (_) { return []; } });
+ipcMain.handle('ext:choose', async () => {
+  const r = await dialog.showOpenDialog(win, process.platform === 'darwin' ? { title: 'Choose an app', defaultPath: '/Applications', properties: ['openFile'], filters: [{ name: 'Apps', extensions: ['app'] }] }
+    : { title: 'Choose an app', defaultPath: process.env.ProgramFiles || undefined, properties: ['openFile'], filters: [{ name: 'Programs', extensions: process.platform === 'win32' ? ['exe'] : ['*'] }] });
+  if (r.canceled || !r.filePaths.length) return null;
+  const p = r.filePaths[0];
+  return { id: 'custom', name: path.basename(p).replace(/\.(app|exe)$/i, ''), path: p };
+});
+ipcMain.handle('ext:open', async (_e, o) => { try { return await extEdit.open(Object.assign({}, o, { fallbackDir: path.join(exportsDir(), 'Edit in') })); } catch (e) { return { error: String(e && e.message || e) }; } });
+ipcMain.handle('ext:unwatch', (_e, token) => extEdit.unwatch(String(token)));
+app.on('will-quit', () => extEdit.unwatchAll());
 ipcMain.on('quit-guard', (_e, text) => { quitGuard = text ? String(text).slice(0, 200) : ''; });
 ipcMain.handle('open-exports-folder', () => shell.openPath(exportsDir()));
 ipcMain.handle('check-for-updates', () => checkForUpdates(true));

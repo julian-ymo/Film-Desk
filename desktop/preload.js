@@ -35,6 +35,12 @@ contextBridge.exposeInMainWorld('lumoraDesktop', {
   backupList: dir => ipcRenderer.invoke('backup:list', dir),
   backupRead: file => ipcRenderer.invoke('backup:read', file),
   backupDefaultDir: () => ipcRenderer.invoke('backup:defaultDir'),
+  // Edit in… (external editors)
+  extDetect: () => ipcRenderer.invoke('ext:detect'),
+  extChoose: () => ipcRenderer.invoke('ext:choose'),
+  extOpen: o => ipcRenderer.invoke('ext:open', o),
+  extUnwatch: token => ipcRenderer.invoke('ext:unwatch', token),
+  onExtSaved: fn => ipcRenderer.on('ext:saved', (_e, o) => fn(o)),
   // Export
   defaultExportDir: () => ipcRenderer.invoke('exp:defaultDir'),
   chooseExportDir: () => ipcRenderer.invoke('exp:chooseDir'),

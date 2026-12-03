@@ -9,7 +9,7 @@ const KEY_ACTIONS = [
   ['r1', 'Rate 1 star', 'Library'], ['r2', 'Rate 2 stars', 'Library'], ['r3', 'Rate 3 stars', 'Library'], ['r4', 'Rate 4 stars', 'Library'], ['r5', 'Rate 5 stars', 'Library'], ['r0', 'Clear rating', 'Library'],
   ['pick', 'Flag as Pick', 'Library'], ['reject', 'Flag as Reject', 'Library'], ['unflag', 'Remove flag', 'Library'], ['red', 'Red label', 'Library'], ['yellow', 'Yellow label', 'Library'], ['green', 'Green label', 'Library'], ['blue', 'Blue label', 'Library'],
   ['vc', 'Create virtual copy', 'Library'], ['selAll', 'Select all', 'Library'], ['copyE', 'Copy settings (edits)', 'Library'], ['pasteE', 'Paste settings (edits)', 'Library'], ['sync', 'Sync settings to selected', 'Library'], ['resetE', 'Reset edits', 'Library'], ['del', 'Remove photo', 'Library'], ['filterBar', 'Show filter bar', 'Library'],
-  ['stack', 'Stack selected', 'Library'], ['unstack', 'Unstack', 'Library'],
+  ['stack', 'Stack selected', 'Library'], ['unstack', 'Unstack', 'Library'], ['editIn', 'Edit in other app (default editor)', 'Library'],
   ['zoom', 'Zoom to 100% / fit', 'View'], ['next', 'Next photo', 'View'], ['prev', 'Previous photo', 'View'], ['info', 'Cycle photo info overlay', 'View'],
   ['crop', 'Crop & Straighten', 'Pro Edit'], ['heal', 'Healing (spot removal)', 'Pro Edit'], ['mask', 'Masking panel', 'Pro Edit'], ['linear', 'Linear gradient mask', 'Pro Edit'], ['radial', 'Radial gradient mask', 'Pro Edit'], ['brush', 'Brush mask', 'Pro Edit'],
   ['wbPick', 'White balance picker', 'Pro Edit'], ['autoTone', 'Auto tone', 'Pro Edit'], ['autoWb', 'Auto white balance', 'Pro Edit'], ['bw', 'Black & white', 'Pro Edit'], ['ba', 'Before / After', 'Pro Edit'], ['baSide', 'Before / After side by side', 'Pro Edit'],
@@ -20,7 +20,7 @@ function keyDefaults(preset) {
   const d = { import: ['Ctrl+Shift+I'], exportDlg: ['Ctrl+Shift+E'], undo: ['Ctrl+Z'], redo: ['Ctrl+Y', 'Ctrl+Shift+Z'], settings: ['Ctrl+,'], cheat: ['Ctrl+/'], full: ['F'], panels: ['Tab'], lights: ['L'],
     goImport: ['G', 'Ctrl+Alt+1'], goPro: ['D', 'Ctrl+Alt+2'], goQ: ['Ctrl+Alt+3'], view: ['E'], compare: ['C'], survey: ['N'],
     r1: ['1'], r2: ['2'], r3: ['3'], r4: ['4'], r5: ['5'], r0: ['0'], pick: ['P'], reject: ['X'], unflag: ['U'], red: ['6'], yellow: ['7'], green: ['8'], blue: ['9'], vc: ["Ctrl+'"], selAll: ['Ctrl+A'],
-    copyE: ['Ctrl+Shift+C'], pasteE: ['Ctrl+Shift+V'], sync: ['Ctrl+Shift+S'], resetE: ['Ctrl+Shift+R'], del: ['Delete', 'Backspace'], filterBar: ['\\'], stack: ['Ctrl+G'], unstack: ['Ctrl+Shift+G'],
+    copyE: ['Ctrl+Shift+C'], pasteE: ['Ctrl+Shift+V'], sync: ['Ctrl+Shift+S'], resetE: ['Ctrl+Shift+R'], del: ['Delete', 'Backspace'], filterBar: ['\\'], stack: ['Ctrl+G'], unstack: ['Ctrl+Shift+G'], editIn: ['Ctrl+E'],
     zoom: ['Z', 'Space'], next: ['→'], prev: ['←'], info: ['I'],
     crop: ['R'], heal: ['Q'], mask: ['Shift+W'], linear: ['M'], radial: ['Shift+M'], brush: ['K'], wbPick: ['W'], autoTone: ['Ctrl+U'], autoWb: ['Ctrl+Shift+U'], bw: ['V'], ba: ['\\'], baSide: ['Y'],
     clip: ['J'], overlay: ['O'], brushUp: [']'], brushDn: ['['], done: ['Enter'], cancel: ['Esc'], snap: ['Ctrl+N'], saveRecipe: ['Ctrl+Shift+N'], wb: ['W'], qRecipe: ['Ctrl+Shift+N'] };
@@ -30,6 +30,8 @@ function keyDefaults(preset) {
 const KEY_SCOPE = { App: 'all', Modules: 'all', Library: 'lib', View: 'lib', 'Pro Edit': 'pro', 'Q Menu': 'q' };
 D.keys = Object.assign({ preset: 'lightroom', map: null }, LS.get('desk.keys', {}));
 if (!D.keys.map) D.keys.map = keyDefaults(D.keys.preset);
+// Actions added after a map was saved get their default keys (unless a key is taken in the same area).
+for (const [id, k] of Object.entries(keyDefaults(D.keys.preset))) if (!(id in D.keys.map)) D.keys.map[id] = k.filter(key => !KEY_ACTIONS.some(a => a[0] !== id && (D.keys.map[a[0]] || []).includes(key)));
 const saveKeys = () => LS.set('desk.keys', D.keys);
 const catOf = id => (KEY_ACTIONS.find(a => a[0] === id) || [])[2];
 
@@ -77,7 +79,7 @@ const ACTION_RUN = {
   pasteE: () => { if (keyArea() === 'lib') libPaste(); else if (S.clipboard && hasImage()) pasteCurrent(new Set(D.pasteParts)); },
   sync: () => { if (keyArea() === 'lib') { if (!S.clipboard && S.selection.size > 1) { const f = S.studio.find(it => S.selection.has(it.id) && it.params); if (f) copyEdits(f.id); } libPaste(); } },
   resetE: () => deskMenu('reset', 'key'), del: () => { if (keyArea() === 'lib' && S.selection.size) libRemove(); else if (healOpen() && D.healSel >= 0) deleteSpot(D.healSel); },
-  filterBar: () => { D.hideFilter = !D.hideFilter; render(); }, stack: () => stackSelected(), unstack: () => unstackSelected(),
+  filterBar: () => { D.hideFilter = !D.hideFilter; render(); }, stack: () => stackSelected(), unstack: () => unstackSelected(), editIn: () => editInDefault(),
   zoom: () => (SCREEN_OF[D.module] === 'editor' ? zoomToggle() : null),
   next: () => stepPhoto(1), prev: () => stepPhoto(-1), info: () => { D.infoOpen = !D.infoOpen; LS.set('desk.infoOpen', D.infoOpen); render(); },
   crop: () => { gotoPro(); openSec('pro:crop'); }, heal: () => { gotoPro(); openSec('pro:heal'); }, mask: () => { gotoPro(); openSec('pro:mask'); },

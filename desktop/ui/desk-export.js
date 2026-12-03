@@ -139,8 +139,8 @@ async function applyWatermark(cv, s) {
   if (D.exp.wmType === 'logo') { if (D.exp.wmLogo) await drawLogoWatermark(cv, s, D.exp.wmLogo); }
   else drawWatermark(cv, s);
 }
-/** Like the web's exportOne, with the desktop's film border. */
-async function deskExportOne(item, p, knownStats, s, name, border) {
+/** Renders [item] with edits [p] at the export size of settings [s] → canvas (no watermark / border). */
+async function deskRenderCanvas(item, p, knownStats, s) {
   let bmp, rawDims = null;
   if (await isRawBlob(item.blob)) {
     let size = itemRawSize.get(item.id);
@@ -162,7 +162,11 @@ async function deskExportOne(item, p, knownStats, s, name, border) {
     src = dev.img.w === sw && dev.img.h === sh ? dev.img : pixelsOf(imgToCanvas(packImg(dev.img)), sw, sh);
   } else { src = pixelsOf(bmp, sw, sh); if (bmp.close) bmp.close(); }
   const res = await W.run('export', { type: 'export', img: packImg(src), params: p, stats: knownStats, tw, th, sharpen: s.sharpen, sharpenLevel: s.sharpenLevel }, [src.data.buffer]);
-  let cv = imgToCanvas(res.img);
+  return imgToCanvas(res.img);
+}
+/** Like the web's exportOne, with the desktop's film border. */
+async function deskExportOne(item, p, knownStats, s, name, border) {
+  let cv = await deskRenderCanvas(item, p, knownStats, s);
   await applyWatermark(cv, s);
   if (border) cv = await addLumoraBorder(cv, item);
   const enc = await encodeFitting(cv, s);

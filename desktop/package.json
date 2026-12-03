@@ -43,6 +43,7 @@
       "!web/README.md",
       "!web/sw.js",
       "ai-native.js",
+      "ext-edit.js",
       "!node_modules/onnxruntime-node/bin/napi-v3/linux/**"
     ],
     "publish": [

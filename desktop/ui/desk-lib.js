@@ -576,7 +576,7 @@ function missingBox(it) {
 function menuAt(x, y, items) {
   closeOverlays();
   const scrim = h('div', { class: 'scrim clear', onclick: e => { if (e.target === scrim) scrim.remove(); }, oncontextmenu: e => { e.preventDefault(); scrim.remove(); } });
-  const menu = h('div', { class: 'd-menu', role: 'menu' }, items.map(it => it === '-' ? h('hr') :
+  const menu = h('div', { class: 'd-menu', role: 'menu' }, items.map(it => it === '-' ? h('hr') : it.cap ? h('div', { class: 'd-cap', style: { padding: '4px 10px' } }, it.cap) :
     h('button', { role: 'menuitem', disabled: !!it.disabled, class: it.danger ? 'danger' : '', onclick: () => { scrim.remove(); it.onclick(); } },
       h('span', { class: 'd-grow' }, it.label), it.key ? h('span', { class: 'd-mono d-muted', style: { fontSize: '11px' } }, it.key) : null)));
   scrim.append(menu); document.body.append(scrim);
