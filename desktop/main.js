@@ -325,6 +325,26 @@ ipcMain.handle('cache:move', async () => {
 app.on('will-quit', () => { if (deskSettings.quitClear) emptyDir(tempDir()); cleanThumbs(); });
 setInterval(() => { try { cleanThumbs(); } catch (_) { } }, 3600 * 1000).unref();
 
+// ---------------------------------------------------------------- second screen (Settings › Display & Screens)
+let sec2 = null;
+function displaysOther() { const { screen } = require('electron'); const main = win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay(); return screen.getAllDisplays().filter(d => d.id !== main.id); }
+ipcMain.handle('sec2:displays', () => displaysOther().map((d, i) => ({ i, label: d.label || ('Screen ' + (i + 2)), w: d.size.width, h: d.size.height, scale: d.scaleFactor })));
+ipcMain.handle('sec2:set', (_e, o) => {
+  o = o || {};
+  if (!o.on) { if (sec2 && !sec2.isDestroyed()) sec2.close(); sec2 = null; return { on: false }; }
+  const list = displaysOther(), d = list[Math.min(list.length - 1, o.screen || 0)];
+  if (!d) return { on: false, error: 'No second screen found' };
+  if (!sec2 || sec2.isDestroyed()) {
+    sec2 = new BrowserWindow({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height, backgroundColor: '#000000', title: 'Lumora Film — second screen', autoHideMenuBar: true,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    sec2.setMenuBarVisibility(false);
+    sec2.loadURL(ORIGIN + '/second.html');
+    sec2.once('ready-to-show', () => sec2.setFullScreen(true));
+    sec2.on('closed', () => { sec2 = null; if (win && !win.isDestroyed()) win.webContents.send('sec2:closed'); });
+  } else { sec2.setBounds(d.bounds); sec2.setFullScreen(true); }
+  return { on: true, label: d.label };
+});
+
 // Grid thumbnails: small JPEGs made once (from a RAW's own preview, or the system thumbnail) and cached.
 let thumbs = null;
 function thumbMaker() {

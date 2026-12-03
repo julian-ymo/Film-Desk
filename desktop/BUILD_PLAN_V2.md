@@ -80,7 +80,7 @@ grows to ~1.1 GB — fine (owner approved). GitHub release assets must stay < 2 
 - [x] Export: watermark (text/logo, size, opacity, position, preview).
 - [ ] Settings window/page with sidebar: General (theme, start screen, ask before quit), Display & Screens, Performance, Storage & Cache, Backup, Keyboard Shortcuts, Updates, External editors, About & AI models.
 - [x] Keyboard shortcuts: all actions from the mockup, Lightroom Classic defaults, Lumora classic set, My map, record keys, clash warning within the same area, Windows/Mac names, import/export `.lumorakeys`. Wire every action.
-- [ ] Second screen (BrowserWindow on another display): photo / Before-After / Library grid, follow selection.
+- [x] Second screen (BrowserWindow on another display): photo / Before-After / Library grid, follow selection.
 - [x] Storage & Cache: sizes per cache, Clear / Clear all, size limit, auto clean-up by age, clear temp on quit, open/move cache folder, AI models shown as built in.
 - [x] Backup: automatic (daily/weekly/on quit), keep N, folder, Back up now, Restore (backs up current first).
 - [ ] External editors ("Edit in"): detect Photoshop/Affinity/GIMP/Pixelmator, choose app, send TIFF 16/8-bit or JPEG with edits (or RAW original), watch for save, re-import stacked "-Edit" file.

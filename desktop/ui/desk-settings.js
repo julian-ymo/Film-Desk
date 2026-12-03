@@ -8,7 +8,7 @@ const SETTINGS_DEFAULTS = { theme: 'dark', start: 'library', quitAsk: true, gpu:
   backup: true, backupFreq: 'day', backupKeep: 10, backupDir: '',
   extDefault: '', extFmt: 'tiff16', extCs: 'srgb', extStack: true, extRaw: false, extApps: [] };
 D.set = Object.assign({}, SETTINGS_DEFAULTS, LS.get('desk.settings', {}));
-function setSetting(o) { Object.assign(D.set, o); LS.set('desk.settings', D.set); applyTheme(); if (DESK && DESK.settingsChanged) DESK.settingsChanged(JSON.parse(JSON.stringify(D.set))); render(); }
+function setSetting(o) { Object.assign(D.set, o); LS.set('desk.settings', D.set); applyTheme(); if (DESK && DESK.settingsChanged) DESK.settingsChanged(JSON.parse(JSON.stringify(D.set))); if (D.sec2On && ('sec2Show' in o || 'follow' in o)) sec2Push(true); if (D.sec2On && 'sec2Screen' in o) setSecondScreen(true); render(); }
 D.settingsPage = null;   // null = closed, else a page id
 D.settingsMsg = '';
 const SETTINGS_PAGES = [['general', 'General'], ['display', 'Display & Screens'], ['perf', 'Performance'], ['storage', 'Storage & Cache'], ['backup', 'Backup'],
