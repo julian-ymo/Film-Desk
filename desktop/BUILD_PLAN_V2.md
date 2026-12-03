@@ -27,7 +27,7 @@ they still apply. The mockups are the visual and behavioural spec: match their l
 |---|---|---|---|
 | Subject / Background / Subject Perspective (final mask) | BiRefNet general (ONNX, fp16 if it runs; else fp32) — GitHub release v1 of ZhengPeng7/BiRefNet or an MIT re-export on Hugging Face | MIT | 1024×1024 input. Keep U²-Net small for live preview. NOT RMBG-2.0 (non-commercial). |
 | AI Erase | big-LaMa ONNX (Carve/LaMa-ONNX `lama_fp32.onnx`, 512×512) | Apache 2.0 | Crop around the mask, run at 512, paste back with feathering. |
-| AI Denoise | NAFNet SIDD width64 (convert from megvii-research/NAFNet weights to ONNX in CI, or use an MIT ONNX/MLX export) | MIT | Tile 256–512 px with overlap. Runs on the developed (sRGB) image. |
+| AI Denoise | NAFNet SIDD width64 (owner: must be width64, the best) (convert from megvii-research/NAFNet weights to ONNX in CI, or use an MIT ONNX/MLX export) | MIT | Tile 256–512 px with overlap. Runs on the developed (sRGB) image. |
 | Keyword suggestions | CLIP ViT-B/32 image + text encoders (ONNX) | MIT | Precompute text embeddings for a built-in keyword list (~300 words). |
 | Faces | YuNet (opencv_zoo `face_detection_yunet_2023mar.onnx`) | MIT | Replaces RFB-320. |
 | Eyes open / closed | MediaPipe Face Landmarker (or eye-aspect-ratio from a free landmark model) | Apache 2.0 | For AI Cull. If ONNX conversion is impractical, use YuNet eye landmarks + an eye-crop classifier; note the choice. |
@@ -96,6 +96,9 @@ grows to ~1.1 GB — fine (owner approved). GitHub release assets must stay < 2 
 - [x] Export colour space sRGB / Display P3 / Adobe RGB with ICC profile embedded.
 - [x] 16-bit TIFF writer (export + Edit in).
 - [x] GPU speed-up (WebGL2 or WebGPU) for the heavy passes and AI (onnxruntime WebGPU EP), CPU fallback; Settings switch.
+
+### Owner request (3 Dec 2026, 22:27 Dubai) — best AI for Denoise
+- [ ] AI Denoise uses **NAFNet SIDD width64** (the strongest free real-noise denoiser, MIT; 40.30 dB on SIDD) instead of width32. No public ONNX exists: in CI, download the official `NAFNet-SIDD-width64.pth` (megvii-research/NAFNet Google Drive link via `gdown`; fallback: an MIT mirror such as Hugging Face `fastforks/nafnet`, pin its SHA-256), rebuild the NAFNet model from the official repo code, export to ONNX (opset 17, dynamic H/W, fp16 if onnxruntime-node runs it correctly, else fp32), check it against PyTorch on a test tile (PSNR > 45 dB between the two), pin the SHA-256. Keep width32 as a **"Fast"** option: Detail › AI Denoise gets "Quality: Best / Fast" (Best default; Fast suggested automatically when no GPU is available, with an estimated time). Update Settings › About & AI models and the smoke test. This item must be done before the owner is notified.
 
 ### Finish
 - [x] Remove View › Classic Editor menu item.
