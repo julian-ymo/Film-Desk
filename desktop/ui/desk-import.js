@@ -346,6 +346,7 @@ function libraryCenter() {
     h('button', { class: 'd-btn', disabled: n !== 1, onclick: libCopy, title: 'Copy edits (' + keyHint('copyE') + ')' }, 'Copy edits'),
     h('button', { class: 'd-btn', disabled: !(S.clipboard && n), onclick: libPaste, title: 'Paste edits (' + keyHint('pasteE') + ')' }, 'Paste edits'),
     h('button', { class: 'd-btn', disabled: !n, onclick: libReset, title: 'Reset (' + keyHint('resetE') + ')' }, 'Reset'),
+    h('button', { class: 'd-btn' + (D.cull ? ' cull' : ''), disabled: !list.length || (D.cull && D.cull.running), title: 'Find blurry shots, closed eyes and the best of similar shots', onclick: runCull }, D.cull && !D.cull.running ? '✓ AI Cull' : 'AI Cull'),
     h('button', { class: 'd-btn', disabled: !list.length, title: 'Full view (E)', onclick: () => openLoupe('view') }, 'View'),
     h('button', { class: 'd-btn', disabled: list.length < 2, title: 'Compare (C)', onclick: () => openLoupe('compare') }, 'Compare'),
     h('button', { class: 'd-btn', disabled: n !== 1, onclick: () => openInEditor(firstSelectedOrFirst(), 'qmenu') }, 'Edit', h('span', { class: 'd-kbd' }, '↵')));
@@ -356,7 +357,7 @@ function libraryCenter() {
       all.length ? h('div', { class: 'd-empty' }, 'No photos match.', ' ', h('button', { class: 'd-amber', onclick: () => { D.lf = { min: 0, flag: 0, label: null, q: '', day: '' }; if (typeof libClearCollection === 'function') libClearCollection(); render(); } }, 'Show all photos'))
         : h('div', { class: 'd-empty' }, h('div', { style: { fontSize: '15px', color: 'var(--d-text)' } }, 'Your Library is empty'),
           'Choose a memory card or folder on the left, drop photos here, or ', h('button', { class: 'd-amber', onclick: pickFiles }, 'browse files'), '.'));
-  return h('div', { class: 'd-center', style: { background: 'var(--d-bg)' } }, bar, all.length && !D.hideFilter ? filterBar() : null,
+  return h('div', { class: 'd-center', style: { background: 'var(--d-bg)' } }, bar, all.length && !D.hideFilter ? filterBar() : null, cullBanner(),
     colBar ? h('div', { class: 'd-colbar' }, h('span', { style: { fontWeight: 600 } }, colBar.title), h('span', { class: 'd-muted', style: { fontSize: '12px' } }, colBar.sub), h('div', { class: 'd-grow' }),
       h('button', { class: 'd-amber', style: { fontSize: '12px' }, onclick: colBar.clear }, 'Show all photos')) : null,
     grid);
@@ -383,6 +384,7 @@ function libraryCell(it, index, list) {
     ext ? h('div', { class: 'd-tag br' }, ext) : null,
     L.r ? h('div', { class: 'd-stars', 'aria-label': L.r + ' stars' }, '★'.repeat(L.r)) : null,
     L.l ? h('div', { class: 'd-label', style: { background: LABEL_COLOR[L.l] } }) : null,
+    cullTag(it),
     missing ? h('div', { class: 'd-missing' }, h('span', null, '!'), 'Photo missing') : null,
     h('div', { class: 'd-name' }, it.name));
   return cell;
