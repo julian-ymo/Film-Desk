@@ -125,6 +125,7 @@
     if (parts.has('Crop')) q = M.withDesk(q, 'persp', ds.persp);
     if (parts.has('Color')) { q = M.withDesk(q, 'grade', ds.grade); q = M.withDesk(q, 'point', ds.point.list.length ? ds.point : null); }
     if (parts.has('Detail')) q = M.withDesk(q, 'tex', ds.tex);
+    if (parts.has('Light')) q = M.withDesk(q, 'fx', (src.desk && src.desk.fx) ? ds.fx : null);
     if (parts.has('Masks')) q = M.withDesk(q, 'masks', ds.masks.list.length ? ds.masks : null);
     return q;
   };
@@ -492,15 +493,100 @@
     }
   };
 
+  // ------------------------------------------------------------------ Effects: halation, grain size/roughness, light leak, dust & scratches
+  M.LEAK_STYLES = [['off', 'Off'], ['warm', 'Warm'], ['edge', 'Edge'], ['rainbow', 'Prism']];
+  M.addDeskPart('fx', { hal: 0, grain: 0, gsize: 25, grough: 50, leak: 'off', leakAmt: 50, dust: 0 }, o => ({
+    hal: num01(o.hal, 0, 100, 0), grain: num01(o.grain, 0, 100, 0), gsize: num01(o.gsize, 0, 100, 25), grough: num01(o.grough, 0, 100, 50),
+    leak: M.LEAK_STYLES.some(x => x[0] === o.leak) ? o.leak : 'off', leakAmt: num01(o.leakAmt, 0, 100, 50), dust: num01(o.dust, 0, 100, 0) }));
+  /** Phone-compatible grain setting that comes closest to the desktop grain (for the Android/web apps). */
+  M.classicGrainOf = fx => !fx.grain ? 0 : (fx.grain < 50 ? 1 : 3) + (fx.gsize >= 50 ? 1 : 0);
+  const hash2 = (x, y) => { let n = (x * 374761393 + y * 668265263) | 0; n = (n ^ (n >>> 13)) * 1274126177 | 0; return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  E.halation = function (img, amount) {
+    const { w, h, data } = img, n = w * h, m = new Float32Array(n);
+    for (let i = 0, o = 0; i < n; i++, o += 4) m[i] = smooth(185, 250, lumOf(data, o));
+    const r = Math.max(2, Math.round(Math.max(w, h) / 110));
+    const b = blurL(blurL(m, w, h, r), w, h, r), k = amount / 100 * 1.6;
+    for (let i = 0, o = 0; i < n; i++, o += 4) {
+      const v = Math.max(0, b[i] - m[i] * 0.6) * k;
+      if (v <= 0.002) continue;
+      data[o] += v * 255; data[o + 1] += v * 80; data[o + 2] += v * 30;
+    }
+  };
+  E.deskGrain = function (img, fx) {
+    const { w, h, data } = img, long = Math.max(w, h);
+    const cs = Math.max(1, long / 2600 * (0.6 + fx.gsize / 30)), rough = fx.grough / 100, amp = fx.grain / 100 * 34;
+    const gw = Math.ceil(w / cs) + 2, gh = Math.ceil(h / cs) + 2, grid = new Float32Array(gw * gh);
+    // Grain cells are numbered in "6000 px" units so previews and full-size exports get the same pattern.
+    const unit = 6000 / long;
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) grid[y * gw + x] = hash2(Math.floor(x * cs * unit / 2), Math.floor(y * cs * unit / 2)) - 0.5;
+    for (let y = 0, o = 0; y < h; y++) {
+      const gy = y / cs, y0 = gy | 0, fy = gy - y0;
+      for (let x = 0; x < w; x++, o += 4) {
+        const gx = x / cs, x0 = gx | 0, fx2 = gx - x0, i0 = y0 * gw + x0;
+        const smoothN = (grid[i0] * (1 - fx2) + grid[i0 + 1] * fx2) * (1 - fy) + (grid[i0 + gw] * (1 - fx2) + grid[i0 + gw + 1] * fx2) * fy;
+        const fine = hash2(Math.floor(x * unit), Math.floor(y * unit)) - 0.5;
+        const L = lumOf(data, o) / 255, wgt = 1 - Math.min(1, Math.abs(L - 0.5) * 1.5);
+        const v = ((1 - rough) * smoothN * 1.6 + rough * fine) * amp * (0.35 + 0.65 * wgt);
+        data[o] += v; data[o + 1] += v; data[o + 2] += v;
+      }
+    }
+  };
+  E.lightLeak = function (img, style, amount) {
+    const { w, h, data } = img, k = amount / 100;
+    for (let y = 0, o = 0; y < h; y++) {
+      const v = y / h;
+      for (let x = 0; x < w; x++, o += 4) {
+        const u = x / w;
+        let r = 0, g = 0, b = 0, a = 0;
+        if (style === 'warm') { a = Math.pow(Math.max(0, 1 - u * 1.6 - Math.abs(v - 0.45) * 0.5), 1.6); r = 1; g = 0.42; b = 0.12; }
+        else if (style === 'edge') { const d = Math.hypot(1 - u, v); a = Math.pow(Math.max(0, 1 - d * 1.35), 1.4); r = 1; g = 0.72; b = 0.3; }
+        else { const t = u * 0.8 + v * 0.6 - 0.75; a = Math.exp(-t * t * 40) * 0.9; const hh = (t + 0.2) * 900; r = 0.5 + 0.5 * Math.cos(hh * Math.PI / 180); g = 0.5 + 0.5 * Math.cos((hh - 120) * Math.PI / 180); b = 0.5 + 0.5 * Math.cos((hh - 240) * Math.PI / 180); }
+        a *= k;
+        if (a < 0.003) continue;
+        data[o] = 255 - (255 - data[o]) * (1 - a * r); data[o + 1] = 255 - (255 - data[o + 1]) * (1 - a * g); data[o + 2] = 255 - (255 - data[o + 2]) * (1 - a * b);
+      }
+    }
+  };
+  E.dust = function (img, amount) {
+    const { w, h, data } = img, long = Math.max(w, h);
+    let s = 1234567;
+    const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    const specks = Math.round(amount * 0.9), scratches = Math.round(amount / 25);
+    for (let i = 0; i < specks; i++) {
+      const cx = rnd() * w, cy = rnd() * h, rr = Math.max(0.6, (0.4 + rnd() * 1.6) * long / 2000), light = rnd() < 0.6, op = 0.35 + rnd() * 0.5;
+      for (let y = Math.max(0, Math.floor(cy - rr)); y <= Math.min(h - 1, Math.ceil(cy + rr)); y++)
+        for (let x = Math.max(0, Math.floor(cx - rr)); x <= Math.min(w - 1, Math.ceil(cx + rr)); x++) {
+          const d = Math.hypot(x - cx, y - cy) / rr; if (d > 1) continue;
+          const a = op * (1 - d * d), o = (y * w + x) * 4;
+          for (let c = 0; c < 3; c++) data[o + c] = light ? data[o + c] + (245 - data[o + c]) * a : data[o + c] * (1 - a * 0.85);
+        }
+    }
+    for (let i = 0; i < scratches; i++) {
+      let x = rnd() * w; const y0 = rnd() * h * 0.5, len = h * (0.2 + rnd() * 0.6), drift = (rnd() - 0.5) * 0.002 * w, op = 0.25 + rnd() * 0.3;
+      for (let y = Math.floor(y0); y < Math.min(h, y0 + len); y++) {
+        x += drift / h * 4; const xi = Math.round(x); if (xi < 0 || xi >= w) continue;
+        const o = (y * w + xi) * 4; for (let c = 0; c < 3; c++) data[o + c] += (235 - data[o + c]) * op;
+      }
+    }
+  };
+
   const render = E.render;
   E.render = function (src, p, stats, detail = true) {
-    const img = render(src, p, stats, detail);
+    const fx0 = p.desk && p.desk.fx ? M.desk(p).fx : null;
+    // The desktop grain replaces the phone grain when it is used.
+    const img = render(src, fx0 && fx0.grain ? Object.assign({}, p, { grain: 0 }) : p, stats, detail);
     if (p.desk) {
       const d = M.desk(p);
       if (p.desk.point && d.point.list.length) E.pointColor(img, d.point.list);
       if (p.desk.grade && M.gradeActive(p)) E.colorGrade(img, d.grade);
       if (d.masks.list.length) E.applyMasks(img, d.masks.list);
       if (p.desk.tex && d.tex.amount && detail) E.texture(img, d.tex.amount);
+      if (fx0) {
+        if (fx0.hal) E.halation(img, fx0.hal);
+        if (fx0.leak !== 'off' && fx0.leakAmt) E.lightLeak(img, fx0.leak, fx0.leakAmt);
+        if (fx0.dust) E.dust(img, fx0.dust);
+        if (fx0.grain && detail) E.deskGrain(img, fx0);
+      }
     }
     return img;
   };

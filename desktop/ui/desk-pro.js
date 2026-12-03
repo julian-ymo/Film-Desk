@@ -132,6 +132,7 @@ function proRight() {
   const HSL = ['hslHue', 'hslSat', 'hslLum'];
   const EF = ['glow', 'glowStyle', 'glowThreshold', 'glowSize', 'glowWarmth', 'vignette', 'grain', 'fade'];
   const DT = ['sharpness', 'noiseReduction', 'clarity'];
+  const fx = M.desk(p).fx;
   const sections = [
     cropSection(),
     perspSection(),
@@ -153,18 +154,26 @@ function proRight() {
     hslSection(HSL),
     curveSection(),
     gradeSection(),
-    dSection({ id: 'pro:effects', title: 'Effects', summary: proSummary(p, ['glow', 'vignette', 'fade']) + (p.grain ? ' · Grain ' + M.GRAIN_SHORT[p.grain] : ''), changed: anyChanged(p, EF), onReset: () => resetKeys(EF),
+    dSection({ id: 'pro:effects', title: 'Effects', summary: proSummary(p, ['glow', 'vignette', 'fade']) + (fx.grain ? ' · Grain ' + fx.grain : p.grain ? ' · Grain ' + M.GRAIN_SHORT[p.grain] : '') + (fx.hal ? ' · Halation ' + fx.hal : '') + (fx.leak !== 'off' ? ' · Leak' : '') + (fx.dust ? ' · Dust' : ''),
+      changed: anyChanged(p, EF) || !!(p.desk && p.desk.fx), onReset: () => { const o = {}; EF.forEach(k => { o[k] = JSON.parse(JSON.stringify(M.DEF[k])); }); change(M.withDesk(M.copy(S.params, o), 'fx', null)); },
       body: () => [
         h('div', { class: 'd-sub d-muted' }, 'Glow'),
         seg(M.GLOW_STYLES.map((l, i) => [i, l]), p.glowStyle, v => proUp({ glowStyle: v })),
         h('div', { class: 'd-note' }, ['Soft bloom around bright areas.', 'Red-orange glow around highlights, like CineStill film.', 'Soft haze over the whole photo, like a mist filter.'][p.glowStyle]),
         proSlider('Amount', 'glow', { min: 0, max: 100 }),
         M.GLOW_SLIDERS.map(s => proSlider(s.label, s.key, { min: s.min, max: s.max, def: M.DEF[s.key], origin: M.DEF[s.key], fmt: v => String(Math.round(v)) })),
+        fxSlider('Halation', 'hal', 0),
         h('div', { class: 'd-hr' }),
         proSlider('Vignette', 'vignette'),
         proSlider('Fade', 'fade', { min: 0, max: 100 }),
-        h('div', { class: 'd-sub d-muted' }, 'Grain'),
-        seg(['Off', 'Weak·S', 'Weak·L', 'Strong·S', 'Strong·L'].map((l, i) => [i, l]), p.grain, v => proUp({ grain: v }))] }),
+        h('div', { class: 'd-hr' }),
+        fxSlider('Grain', 'grain', 0), fxSlider('Grain size', 'gsize', 25), fxSlider('Roughness', 'grough', 50),
+        !fx.grain && p.grain ? h('div', { class: 'd-note' }, 'Phone grain: ' + M.GRAIN_OPTIONS[p.grain] + ' — moving Grain replaces it.') : null,
+        h('div', { class: 'd-hr' }),
+        h('div', { class: 'd-sub d-muted' }, 'Light leak'),
+        seg(M.LEAK_STYLES, fx.leak, v => setFx({ leak: v }, true), { label: 'Light leak style' }),
+        fx.leak !== 'off' ? fxSlider('Amount', 'leakAmt', 50) : null,
+        fxSlider('Dust & scratches', 'dust', 0)] }),
     dSection({ id: 'pro:detail', title: 'Detail', summary: 'Sharp ' + M.signed(p.sharpness) + ' · NR ' + M.signed(p.noiseReduction) + ' · Clarity ' + M.signed(p.clarity) + (M.desk(p).tex.amount ? ' · Texture ' + signedInt(M.desk(p).tex.amount) : ''),
       changed: anyChanged(p, DT) || !!M.desk(p).tex.amount, onReset: () => { const o = {}; DT.forEach(k => { o[k] = M.DEF[k]; }); change(M.withDesk(M.copy(S.params, o), 'tex', null)); },
       body: () => [paramSlider('Sharpening', 'sharpness', -4, 4), paramSlider('Noise reduction', 'noiseReduction', -4, 4), paramSlider('Clarity', 'clarity', -5, 5),
@@ -175,6 +184,17 @@ function proRight() {
   return h('div', { class: 'd-right' }, histBox, chanRow, exif, tabs,
     D.proTab === 'history' ? h('div', { class: 'd-scroll d-col', style: { flex: '1' }, 'data-keep': 'prohist' }, historyTab())
       : h('div', { class: 'd-scroll d-col', style: { flex: '1' }, 'data-keep': 'proright' }, sections, h('div', { class: 'd-sec' })));
+}
+/** Desktop effects (params.desk.fx). Grain also sets the nearest phone grain so the Android app shows grain too. */
+function setFx(o, final) {
+  const fx = Object.assign({}, M.desk(S.params).fx, o);
+  let p = M.withDesk(S.params, 'fx', fx);
+  if ('grain' in o || 'gsize' in o) p = M.copy(p, { grain: M.classicGrainOf(fx) || (fx.grain ? 1 : 0) });
+  updateParams(p);
+  if (final) { commit(); refreshEditor(); }
+}
+function fxSlider(name, key, def) {
+  return dSlider({ name, min: 0, max: 100, step: 1, def, fmt: v => String(Math.round(v)), get: () => M.desk(S.params).fx[key], onInput: v => setFx({ [key]: v }), onSet: v => setFx({ [key]: v }, true) });
 }
 /** −100…+100 slider for a Pro field (shows the plain number). */
 function proSlider(name, key, o = {}) {
