@@ -2,7 +2,7 @@
   "name": "lumora-film",
   "productName": "Lumora Film",
   "version": "1.3.0",
-  "description": "Lumora Film \u2014 film-style photo editor for Windows and Mac",
+  "description": "Lumora Film — film-style photo editor for Windows and Mac",
   "author": "julian-ymo",
   "homepage": "https://julian-ymo.github.io/lumora-film",
   "private": true,
@@ -18,12 +18,13 @@
   "devDependencies": {
     "electron": "^37.2.0",
     "electron-builder": "^26.0.12",
-    "onnxruntime-web": "1.20.1"
+    "onnxruntime-web": "1.20.1",
+    "@huggingface/transformers": "^3.0.2"
   },
   "build": {
     "appId": "com.lumorafilm.desktop",
     "productName": "Lumora Film",
-    "copyright": "\u00a9 julian-ymo",
+    "copyright": "© julian-ymo",
     "directories": {
       "output": "dist",
       "buildResources": "resources"

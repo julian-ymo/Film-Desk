@@ -7,13 +7,47 @@ const path = require('path');
 const AI = path.join(__dirname, '..', 'ai');
 const ORT = path.join(__dirname, '..', 'node_modules', 'onnxruntime-web', 'dist');
 const MODELS = [
-  // U²-Net (small): finds the main subject. Used for Select Subject / Background and Subject Perspective.
+  // U²-Net (small): fast subject preview while you work (Select Subject / Background, Subject Perspective).
   { id: 'subject', file: 'u2netp.onnx', min: 3e6, urls: ['https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx'] },
-  // Ultra-light face detector (RFB-320): finds faces for "Face (AI)".
+  // Ultra-light face detector (RFB-320): kept as a fallback until YuNet is checked on every build.
   { id: 'face', file: 'face-rfb320.onnx', min: 5e5, urls: [
     'https://raw.githubusercontent.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB/master/models/onnx/version-RFB-320.onnx',
     'https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB/raw/master/models/onnx/version-RFB-320.onnx'] },
+  // BiRefNet general (MIT): the final, precise subject mask (1024×1024).
+  { id: 'birefnet', file: 'birefnet-general.onnx', min: 1e8, urls: [
+    'https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-general-epoch_244.onnx',
+    'https://huggingface.co/onnx-community/BiRefNet-ONNX/resolve/main/onnx/model.onnx'] },
+  // big-LaMa (Apache 2.0): AI Erase, 512×512 image + mask.
+  { id: 'lama', file: 'lama_fp32.onnx', min: 5e7, urls: ['https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx'] },
+  // NAFNet SIDD width64 (MIT): AI Denoise.
+  { id: 'nafnet', file: 'nafnet-sidd-width64.onnx', min: 1e7, search: 'nafnet', urls: [
+    'https://huggingface.co/onnx-community/NAFNet-SIDD-width64/resolve/main/onnx/model.onnx',
+    'https://huggingface.co/Xenova/NAFNet-SIDD-width64/resolve/main/onnx/model.onnx'] },
+  // CLIP ViT-B/32 image encoder (MIT, 8-bit): keyword suggestions. Text embeddings are made at build time.
+  { id: 'clip', file: 'clip-vit-b32-vision.onnx', min: 2e7, urls: [
+    'https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/main/onnx/vision_model_quantized.onnx',
+    'https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/main/onnx/vision_model.onnx'] },
+  // YuNet (MIT, OpenCV Zoo): faces with eye / nose / mouth points (replaces RFB-320; eyes for AI Cull).
+  { id: 'yunet', file: 'face_detection_yunet_2023mar.onnx', min: 1e5, urls: [
+    'https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx',
+    'https://huggingface.co/opencv/face_detection_yunet/resolve/main/face_detection_yunet_2023mar.onnx',
+    'https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx'] },
 ];
+// SHA-256 of each model file once it is known (printed by the build). A different file is refused.
+const SHA256 = {};
+const crypto = require('crypto');
+const sha256 = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+/** When no address works, list what Hugging Face has so the next build can use it. */
+async function discover(term) {
+  try {
+    const r = await fetch('https://huggingface.co/api/models?search=' + encodeURIComponent(term) + '&limit=40&full=true');
+    const list = await r.json();
+    for (const m of list) {
+      const onnx = (m.siblings || []).map(s => s.rfilename).filter(f => /\.onnx$/.test(f));
+      if (onnx.length) console.log('  [discover ' + term + '] ' + m.id + ' (' + ((m.cardData && m.cardData.license) || (m.tags || []).find(t => t.startsWith('license:')) || '?') + '): ' + onnx.join(', '));
+    }
+  } catch (e) { console.log('  discover failed:', e.message); }
+}
 
 async function download(url, dest, min) {
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -46,11 +80,15 @@ async function download(url, dest, min) {
   } else console.log('onnxruntime-web is not installed');
   for (const m of MODELS) {
     const dest = path.join(AI, m.file);
-    let size = 0;
-    for (const u of m.urls) { size = await download(u, dest, m.min); if (size) break; }
-    manifest.models[m.id] = size ? { file: m.file, size } : null;
-    console.log(m.id + ':', size ? m.file + ' ' + (size / 1e6).toFixed(1) + ' MB' : 'NOT AVAILABLE');
+    let size = 0, from = '';
+    for (const u of m.urls) { size = await download(u, dest, m.min); if (size) { from = u; break; } }
+    let hash = size ? sha256(dest) : '';
+    if (size && SHA256[m.id] && SHA256[m.id] !== hash) { console.log(m.id + ': SHA-256 MISMATCH ' + hash + ' (expected ' + SHA256[m.id] + ') — not used'); fs.unlinkSync(dest); size = 0; }
+    manifest.models[m.id] = size ? { file: m.file, size, sha256: hash, from } : null;
+    console.log(m.id + ':', size ? m.file + ' ' + (size / 1e6).toFixed(1) + ' MB sha256=' + hash + ' from ' + from : 'NOT AVAILABLE');
+    if (!size && m.search) await discover(m.search);
   }
+  try { manifest.clipText = await require('./clip-keywords.js')(AI); } catch (e) { console.log('clip keywords failed:', e.message); manifest.clipText = null; }
   try { manifest.lensfun = await require('./fetch-lensfun.js')(); } catch (e) { console.log('lensfun failed:', e.message); manifest.lensfun = null; }
   fs.writeFileSync(path.join(AI, 'manifest.json'), JSON.stringify(manifest, null, 2));
 })();

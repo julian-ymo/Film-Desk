@@ -64,6 +64,7 @@ jobs:
         working-directory: desktop
         shell: bash
         continue-on-error: true
+        timeout-minutes: 30
         run: node scripts/ai-smoke.js
 
       # Opens the real app hidden and runs the offline AI inside it (never blocks the installer).
@@ -87,6 +88,7 @@ jobs:
           name: LumoraFilm-${{ runner.os }}
           path: ${{ matrix.files }}
           if-no-files-found: error
+          retention-days: 1
 
       - name: Attach to release
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' }}
