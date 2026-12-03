@@ -36,6 +36,8 @@ function deskMenu(name, from = 'menu') {
 function onKey(e) {
   if (typingIn(e.target) || document.querySelector('.scrim')) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (mod && k === ',') { e.preventDefault(); return D.settingsPage != null ? closeSettings() : openSettings(); }
+  if (D.settingsPage != null) { if (k === 'escape' && !(typeof keysRecording === 'function' && keysRecording())) { e.preventDefault(); closeSettings(); } return; }
   if (D.loupe && D.module === 'import' && !mod && !e.altKey && loupeOnKey(e)) return;
   const lib = D.module === 'import' && D.view === 'library';
   const editor = SCREEN_OF[D.module] === 'editor';
@@ -100,6 +102,8 @@ async function deskBoot() {
   await loadStudio();
   S.screen = 'studio';
   render();
+  // Settings › Open on start: the last photo edited.
+  if (D.set && D.set.start === 'last') { const id = LS.get('desk.lastPhoto', null); if (id != null && itemById(id)) openInEditor(id, 'pro'); }
   const file = document.getElementById('file');
   file.accept = 'image/*,' + RAW_ACCEPT; // main.js waits for this before handing over "Open with" files
   file.addEventListener('change', () => { if (file.files && file.files.length) importDropped(file.files); });

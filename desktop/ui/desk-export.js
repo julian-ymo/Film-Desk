@@ -181,6 +181,7 @@ async function deskExportOne(item, p, knownStats, s, name, border) {
 async function deskExportItems(items, s, opts = {}) {
   if (S.exporting || !items.length) return null;
   S.exporting = true;
+  if (DESK && DESK.setQuitGuard && (!D.set || D.set.quitAsk)) DESK.setQuitGuard('Lumora is exporting ' + items.length + (items.length === 1 ? ' photo.' : ' photos.'));
   const total = items.length, saved = [];
   let failed = 0, lastError = null, skipped = 0, bytes = 0, stopped = false, overLimit = 0;
   try {
@@ -206,7 +207,7 @@ async function deskExportItems(items, s, opts = {}) {
       }
     }
     if (opts.onProgress && !stopped) opts.onProgress(total, total);
-  } finally { S.exporting = false; S.batchProgress = null; }
+  } finally { S.exporting = false; S.batchProgress = null; if (DESK && DESK.setQuitGuard) DESK.setQuitGuard(''); }
   D.lastExport = saved.length ? saved[saved.length - 1] : null;
   render();
   let msg = (stopped ? 'Stopped · ' : '') + (saved.length === 1 ? 'Exported 1 photo' : 'Exported ' + saved.length + ' photos');

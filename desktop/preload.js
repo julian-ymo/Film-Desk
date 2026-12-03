@@ -5,6 +5,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('lumoraDesktop', {
   platform: process.platform,
   version: () => ipcRenderer.invoke('app-version'),
+  setQuitGuard: text => ipcRenderer.send('quit-guard', text || ''),
   checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
   // Import
   listSources: () => ipcRenderer.invoke('src:list'),

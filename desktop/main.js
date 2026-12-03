@@ -31,6 +31,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: 
 let win = null;
 let classicUi = false;     // View › Classic Editor
 let pendingOpen = [];      // photo paths waiting for the window to be ready
+let quitGuard = '', forceClose = false; // "An export is running" while the page says so
 const opened = new Map();  // id -> path, served to the page at app://lumora/__open/<id>
 let openId = 0;
 
@@ -458,6 +459,12 @@ function createWindow() {
     win.webContents.once('did-finish-load', () => setTimeout(smokeTest, 3000));
   } else win.once('ready-to-show', () => win.show());
   win.webContents.on('did-finish-load', flushOpen);
+  // Settings › Ask before quitting during an export: the page tells us while something must not be cut off.
+  win.on('close', e => {
+    if (!quitGuard || forceClose) return;
+    const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Keep working', 'Quit anyway'], defaultId: 0, cancelId: 0, message: quitGuard, detail: 'Quitting now stops it.' });
+    if (r === 0) e.preventDefault(); else forceClose = true;
+  });
 
   // Links to other sites open in the normal browser, never inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
@@ -509,6 +516,7 @@ async function smokeTest() {
 }
 
 ipcMain.handle('app-version', () => app.getVersion());
+ipcMain.on('quit-guard', (_e, text) => { quitGuard = text ? String(text).slice(0, 200) : ''; });
 ipcMain.handle('open-exports-folder', () => shell.openPath(exportsDir()));
 ipcMain.handle('check-for-updates', () => checkForUpdates(true));
 

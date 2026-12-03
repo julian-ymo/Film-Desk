@@ -70,7 +70,7 @@ function render() {
   root.querySelectorAll('[data-keep]').forEach(el => { keep[el.dataset.keep] = [el.scrollLeft, el.scrollTop]; });
   liveHooks = [];
   const toastEl = root.querySelector('.toast');
-  const view = D.views[D.module] || placeholderView;
+  const view = D.settingsPage != null && typeof settingsView === 'function' ? settingsView : (D.views[D.module] || placeholderView);
   let body;
   try { body = view(); }
   catch (e) { console.error(e); body = h('div', { class: 'd-body' }, h('div', { class: 'd-placeholder', style: { margin: 'auto' } }, 'Something went wrong showing this view.', h('br'), String(e.message || e))); }
@@ -111,7 +111,9 @@ function header() {
     h('nav', { class: 'd-nav', role: 'tablist' }, nav.map(([id, label]) =>
       h('button', { class: D.module === id ? 'on' : '', role: 'tab', 'aria-selected': String(D.module === id),
         disabled: id !== 'import' && !hasPhotos, onclick: () => go(id) }, label))),
-    h('div', { class: 'd-headinfo' }, headInfo()));
+    h('div', { class: 'd-row', style: { gap: '14px', width: '260px', justifyContent: 'flex-end' } }, h('div', { class: 'd-headinfo' }, headInfo()),
+      h('button', { class: 'd-gear' + (D.settingsPage != null ? ' on' : ''), 'aria-label': 'Settings and keyboard shortcuts', title: 'Settings · Keyboard shortcuts (' + MOD_KEY + ',)', onclick: () => (D.settingsPage != null ? closeSettings() : openSettings()),
+        html: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2"/></svg>' })));
 }
 function headInfo() {
   if (D.importing) return D.importing.text;
@@ -126,6 +128,7 @@ function firstSelectedOrFirst() {
 }
 /** Opens a Library photo in Q Menu (or Pro Edit). */
 function openInEditor(id, module = 'qmenu') {
+  if (id != null) LS.set('desk.lastPhoto', id);
   if (id == null || !itemById(id)) return;
   if (SCREEN_OF[D.module] === 'editor' && S.currentId === id) return setModule(module);
   if (SCREEN_OF[D.module] === 'editor') { if (S.sheet) doneSheet(true); commit(); flushSave(); if (S.currentId != null) refreshThumb(S.currentId); }
