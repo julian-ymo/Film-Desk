@@ -47,8 +47,8 @@ async function extCopyBytes(it) {
   const s = Object.assign(M.exportDefaults(), { sizeMode: 'Full', sharpen: 'Off', format: 'JPEG', quality: 95 });
   const fmt = D.set.extFmt, cs = D.set.extCs || 'srgb';
   // 16-bit render (RAWs keep their 16-bit develop), converted to the chosen colour space, profile embedded.
-  const img = await deskRender16(it, p, current ? S.stats : null, s);
-  if (cs !== 'srgb') deskColor.convert16(img, cs);
+  const img = await deskRender16(it, p, current ? S.stats : null, s, cs);
+  if (cs !== 'srgb' && !img.converted) deskColor.convert16(img, cs);
   if (fmt === 'jpeg') {
     const cv = rgb16ToCanvas(img);
     try {

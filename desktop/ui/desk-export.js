@@ -178,7 +178,7 @@ encodeCanvas = async function (cv, s, q) {
     (see export16 in worker.js). Other photos — and RAWs with AI Denoise on — go through the 8-bit render.
     → { w, h, data: Uint16Array RGB, bits16: true when the source really had more than 8 bits } */
 let raw16Missing = false;
-async function deskRender16(item, p, knownStats, s) {
+async function deskRender16(item, p, knownStats, s, cs = 'srgb') {
   const raw = await isRawBlob(item.blob);
   const denoised = typeof dnFor === 'function' && dnFor(item.blob);
   if (raw && !denoised && !raw16Missing) {
@@ -193,9 +193,11 @@ async function deskRender16(item, p, knownStats, s) {
       const [tw, th] = M.targetSize(cw, ch, s, exportLimit(fullW, fullH, cw, ch));
       const k = Math.min(1, tw / cw), need = Math.max(Math.round(fullW * k), Math.round(fullH * k));
       const buf = await item.blob.arrayBuffer();
-      const dev = await W.run('raw', { type: 'raw16', buf, maxEdge: need }, [buf]);
-      const res = await W.run('export', { type: 'export16', img16: dev.img16, params: p, stats: knownStats, tw, th, sharpen: s.sharpen, sharpenLevel: s.sharpenLevel }, [dev.img16.buf]);
-      return { w: res.img16.w, h: res.img16.h, data: new Uint16Array(res.img16.buf), bits16: true };
+      // Wide output spaces: develop in Rec.2020 and keep what lies beyond sRGB (see export16 in worker.js).
+      const wide = cs !== 'srgb' && D.set.wideRaw !== false;
+      const dev = await W.run('raw', { type: 'raw16', buf, maxEdge: need, space: wide ? 8 : 1 }, [buf]);
+      const res = await W.run('export', { type: 'export16', img16: dev.img16, params: p, stats: knownStats, tw, th, sharpen: s.sharpen, sharpenLevel: s.sharpenLevel, wide, to: cs }, [dev.img16.buf]);
+      return { w: res.img16.w, h: res.img16.h, data: new Uint16Array(res.img16.buf), bits16: true, converted: !!res.converted };
     } catch (e) {
       if (/not in this build/.test(e.message || '')) raw16Missing = true;
       else if (/memory|allocation|Array buffer/i.test(String(e))) throw e;
@@ -223,8 +225,8 @@ async function deskExportOne(item, p, knownStats, s, name, border) {
   let cv, img16 = null;
   if (tiff || cs !== 'srgb') {
     // 16-bit path: RAWs keep their 16-bit develop, the colour space is converted before rounding to 8 bits.
-    img16 = await deskRender16(item, p, knownStats, s);
-    if (cs !== 'srgb') deskColor.convert16(img16, cs);
+    img16 = await deskRender16(item, p, knownStats, s, cs);
+    if (cs !== 'srgb' && !img16.converted) deskColor.convert16(img16, cs);
     cv = rgb16ToCanvas(img16);
     if (s.watermark || border) {
       const before = tiff && !border ? cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data : null;

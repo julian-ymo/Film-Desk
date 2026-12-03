@@ -7,6 +7,8 @@ on:
   push:
     paths:
       - 'desktop/**'
+      - '!desktop/.build-lock'
+      - '!desktop/BUILD_PLAN*.md'
       - '.github/workflows/build-desktop.yml'
   workflow_dispatch:
     inputs:
@@ -17,6 +19,11 @@ on:
 
 permissions:
   contents: write
+
+# A newer push replaces a build that is still waiting or running.
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # 16-bit RAW develop: LibRaw compiled to WebAssembly (platform independent), checked in Node on a synthetic DNG.
