@@ -340,3 +340,6 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-loupestrip .fl.pick { background: #EDEDEA; color: #141415; } .d-loupestrip .fl.rej { background: #D9534F; color: #fff; }
 .d-loupehint { font-size: 10px; margin-left: auto; padding-left: 12px; flex: none; line-height: 1.5; }
 .d-recipe.picked { box-shadow: inset 3px 0 0 var(--d-amber); }
+.d-tok { padding: 4px 9px; border-radius: 7px; font-size: 12px; border: 1px solid #3A3A3E; color: var(--d-soft); }
+.d-tok.on { background: var(--d-amber-bg); color: var(--d-amber-2); border-color: #6B5326; }
+.d-exprev { width: 196px; flex: none; border-radius: 4px; background: var(--d-field); box-shadow: 0 2px 10px rgba(0,0,0,.5); }

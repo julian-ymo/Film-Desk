@@ -3,7 +3,7 @@
    into the folder (no ZIP). The same pipeline serves the Library's quick export. */
 'use strict';
 
-const EXP_DESK_DEFAULTS = { dir: '', dated: false, ifExists: 'new', naming: 'original', custom: 'Lumora', start: 1, border: false, borderColor: 0, after: 'show' };
+const EXP_DESK_DEFAULTS = { dir: '', dated: false, ifExists: 'new', naming: 'original', custom: 'Lumora', start: 1, border: false, borderColor: 0, after: 'show', tok: null, sep: '_', wmType: 'text', wmLogo: '' };
 D.exp = Object.assign({}, EXP_DESK_DEFAULTS, LS.get('desk.export', {}));
 D.exportDir = D.exp.dir;
 const setExpD = o => { Object.assign(D.exp, o); D.exportDir = D.exp.dir; LS.set('desk.export', D.exp); };
@@ -12,45 +12,135 @@ const POSITIONS9 = ['Top left', 'Top centre', 'Top right', 'Middle left', 'Centr
 const pad3 = n => String(n).padStart(3, '0');
 const dateOf = it => { const t = (it.blob && it.blob.lastModified) || it.added || Date.now(), d = new Date(t), z = x => String(x).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
 const baseName = n => String(n || 'photo').replace(/\.[^.]+$/, '');
+/** Batch rename: the parts used, in this order, joined by the separator. */
+const NAME_TOKENS = [['text', 'Custom text'], ['date', 'Date'], ['orig', 'Original name'], ['camera', 'Camera'], ['film', 'Film sim'], ['seq', 'Sequence']];
+function nameTokens(e = D.exp) {
+  if (e.tok) return e.tok;
+  // Older settings: naming = original / custom / date.
+  return e.naming === 'custom' ? { text: true, seq: true } : e.naming === 'date' ? { date: true, seq: true } : { orig: true };
+}
+const cleanPart = t => String(t || '').trim().replace(/[\\/:*?"<>|]+/g, '_');
 /** File name (without extension) for the i-th exported photo. */
 function exportNameOf(it, i, e = D.exp) {
-  const seq = pad3((Number(e.start) || 1) + i);
-  if (e.naming === 'custom') return (String(e.custom || '').trim().replace(/[\\/:*?"<>|]+/g, '_') || 'Lumora') + '-' + seq;
-  if (e.naming === 'date') return dateOf(it) + '-' + seq;
-  return baseName(it.name);
+  const t = nameTokens(e), sep = e.sep == null ? '_' : e.sep, parts = [];
+  const ex = it.lib ? libOf(it).exif : null, p = it.params;
+  if (t.text) parts.push(cleanPart(e.custom) || 'Photo');
+  if (t.date) parts.push(ex && ex.time ? dateText(ex.time) : dateOf(it));
+  if (t.orig) parts.push(baseName(it.name));
+  if (t.camera) parts.push(cleanPart(ex && ex.model || ex && ex.make || 'Camera').replace(/\s+/g, ''));
+  if (t.film) parts.push(M.FILM_SIMS[p ? p.sim : 0].short.replace(/[^A-Za-z0-9]+/g, ''));
+  if (t.seq) parts.push(pad3((Number(e.start) || 1) + i));
+  return parts.join(sep) || baseName(it.name);
 }
 
 // ------------------------------------------------------------------ the pipeline
-/** The caption printed on the film border: film, DR, WB, grain… */
-function borderCaption(p) {
-  const t = M.effectiveTone(p), wb = M.WB_PRESETS[p.wb];
-  const parts = [M.FILM_SIMS[p.sim].name.toUpperCase(), M.DR_OPTIONS[t.dr], 'WB ' + (wb.type === 'CUSTOM' ? p.kelvin + 'K' : wb.label.toUpperCase()) + (p.wbShiftR || p.wbShiftB ? ' R' + M.signed(p.wbShiftR) + ' B' + M.signed(p.wbShiftB) : '')];
-  if (p.grain) parts.push('GRAIN ' + M.GRAIN_SHORT[p.grain]);
-  if (p.colorChrome) parts.push('CC ' + M.CHROME_OPTIONS[p.colorChrome].toUpperCase());
-  return parts.join('  ·  ');
+// ------------------------------------------------------------------ Lumora border + camera logos
+/** Camera logos the person added (brand → data URL), matched to each photo's EXIF make. */
+D.logos = LS.get('desk.logos', {});
+const brandKey = s => String(s || '').toLowerCase().replace(/corporation|corp\.?|imaging|company|co\.,?\s*ltd\.?|ltd\.?|inc\.?|optical|camera|electronics|photo/g, '').replace(/[^a-z0-9]+/g, '');
+function logoFor(make) {
+  const k = brandKey(make);
+  if (!k) return null;
+  for (const b of Object.keys(D.logos)) if (k.includes(b) || b.includes(k)) return D.logos[b];
+  return null;
 }
-function addFilmBorder(cv, p, colorIdx) {
-  const short = Math.min(cv.width, cv.height), side = Math.round(short * 0.035), bottom = Math.round(short * 0.11);
+function addLogoFiles() {
+  const inp = h('input', { type: 'file', accept: 'image/png,image/svg+xml,image/webp,image/jpeg', multiple: true, style: { display: 'none' } });
+  inp.addEventListener('change', async () => {
+    const added = [];
+    for (const f of Array.from(inp.files || [])) {
+      if (f.size > 600 * 1024) { toast(f.name + ' is too big for a logo (600 KB at most)'); continue; }
+      const url = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+      const key = brandKey(f.name.replace(/\.[^.]+$/, '').replace(/[-_ ]?(logo|white|black|dark|light)$/i, ''));
+      if (key) { D.logos[key] = url; added.push(key); }
+    }
+    inp.remove();
+    try { LS.set('desk.logos', D.logos); } catch (_) { toast('Could not keep the logos — they are too big'); }
+    if (added.length) toast('Added ' + added.length + (added.length === 1 ? ' logo' : ' logos') + ' · name each file after the brand, e.g. fujifilm.png');
+    render();
+  });
+  document.body.append(inp); inp.click();
+}
+const imgCache = new Map();
+function loadImg(src) {
+  if (!src) return Promise.resolve(null);
+  if (!imgCache.has(src)) imgCache.set(src, new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }));
+  return imgCache.get(src);
+}
+/** The Lumora border: thin white edge, and a bar with the camera logo + model, the Lumora mark with
+ *  "EDITED IN LUMORA", and Focal | Aperture | Shutter | ISO on the right — read from each photo. */
+async function addLumoraBorder(cv, it) {
+  let ex = it && it.lib ? libOf(it).exif : null;
+  if (it && !ex && it.blob) { ex = await readItemExif(it); libOf(it).exif = ex; storeItem(it); }
+  ex = ex || {};
+  const short = Math.min(cv.width, cv.height), edge = Math.round(short * 0.022), bar = Math.round(short * 0.12);
   const out = document.createElement('canvas');
-  out.width = cv.width + side * 2; out.height = cv.height + side + bottom;
+  out.width = cv.width + edge * 2; out.height = cv.height + edge + bar;
   const g = out.getContext('2d');
-  const dark = colorIdx === 1;
-  g.fillStyle = dark ? '#111111' : '#F6F4EF'; g.fillRect(0, 0, out.width, out.height);
-  g.drawImage(cv, side, side);
-  const fs = Math.max(10, Math.round(short * 0.024)), font = getComputedStyle(document.body).fontFamily;
-  g.textBaseline = 'middle';
-  const y = cv.height + side + bottom / 2;
-  g.font = '700 ' + fs + 'px ' + font; g.fillStyle = dark ? '#EDEDEA' : '#1A1A1A';
-  g.fillText('LUMORA FILM', side, y);
-  g.font = '400 ' + Math.round(fs * 0.85) + 'px ' + font; g.fillStyle = dark ? '#B5B5B0' : '#555350';
-  if ('letterSpacing' in g) g.letterSpacing = (fs * 0.06) + 'px';
-  const cap = borderCaption(p), w = g.measureText(cap).width;
-  g.fillText(cap, Math.max(side + fs * 9, out.width - side - w), y);
+  g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, out.width, out.height);
+  g.drawImage(cv, edge, edge);
+  const font = getComputedStyle(document.body).fontFamily, mono = getComputedStyle(document.body).getPropertyValue('--d-mono') || 'monospace';
+  const ink = '#141414', soft = '#8A8A86', line = '#D6D6D2';
+  const top = cv.height + edge, mid = top + bar / 2, x0 = edge + bar * 0.08;
+  const big = bar * 0.26, small = bar * 0.12;
+  // Left: logo (or brand name) + model, then the Lumora mark and EDITED IN LUMORA.
+  const logo = await loadImg(logoFor(ex.make));
+  let x = x0;
+  const y1 = mid - bar * 0.1;
+  if (logo) {
+    const lh = big * 0.95, lw = lh * (logo.naturalWidth || logo.width) / (logo.naturalHeight || logo.height || 1);
+    g.drawImage(logo, x, y1 - lh * 0.8, lw, lh); x += lw + big * 0.35;
+  } else if (ex.make) {
+    g.font = '800 ' + big * 0.8 + 'px ' + font; g.fillStyle = ink; g.textBaseline = 'alphabetic';
+    const brand = String(ex.make).split(/\s+/)[0].toUpperCase();
+    g.fillText(brand, x, y1); x += g.measureText(brand).width + big * 0.35;
+  }
+  g.font = '700 ' + big + 'px ' + font; g.fillStyle = ink; g.textBaseline = 'alphabetic';
+  g.fillText(ex.model || (ex.make ? '' : 'LUMORA FILM'), x, y1);
+  const mark = await loadImg(LOGO);
+  const y2 = mid + bar * 0.24, mh = small * 1.5;
+  if (mark) g.drawImage(mark, x0, y2 - mh * 0.85, mh, mh);
+  g.font = '500 ' + small + 'px ' + font; g.fillStyle = soft;
+  if ('letterSpacing' in g) g.letterSpacing = (small * 0.18) + 'px';
+  g.fillText('EDITED IN LUMORA', x0 + mh * 1.35, y2);
+  if ('letterSpacing' in g) g.letterSpacing = '0px';
+  // Right: Focal | Aperture | Shutter | ISO.
+  const specs = [['FOCAL', ex.focal ? Math.round(ex.focal) + 'mm' : ''], ['APERTURE', ex.fn ? 'f/' + ex.fn : ''], ['SHUTTER', ex.exp ? exposureText(ex.exp).replace(' s', '') : ''], ['ISO', ex.iso ? String(ex.iso) : '']].filter(s => s[1]);
+  let rx = out.width - edge - bar * 0.08;
+  const colW = [];
+  g.font = '700 ' + big * 0.72 + 'px ' + mono;
+  specs.forEach(s => colW.push(Math.max(g.measureText(s[1]).width, small * 6)));
+  for (let i = specs.length - 1; i >= 0; i--) {
+    const w = colW[i], lx = rx - w;
+    g.fillStyle = line; g.fillRect(lx - bar * 0.12, mid - bar * 0.22, Math.max(1, short * 0.0012), bar * 0.44);
+    g.font = '500 ' + small + 'px ' + font; g.fillStyle = soft;
+    if ('letterSpacing' in g) g.letterSpacing = (small * 0.16) + 'px';
+    g.fillText(specs[i][0], lx, mid - bar * 0.04);
+    if ('letterSpacing' in g) g.letterSpacing = '0px';
+    g.font = '700 ' + big * 0.72 + 'px ' + mono; g.fillStyle = ink;
+    g.fillText(specs[i][1], lx, mid + bar * 0.2);
+    rx = lx - bar * 0.3;
+  }
   return out;
+}
+/** Logo watermark (PNG/SVG with transparency) at the chosen place, size and opacity. */
+async function drawLogoWatermark(cv, s, logoUrl) {
+  const img = await loadImg(logoUrl);
+  if (!img) return;
+  const g = cv.getContext('2d'), short = Math.min(cv.width, cv.height), hh = short * clamp(s.wmSize, 1, 15) / 100 * 1.4;
+  const w = hh * (img.naturalWidth || img.width) / (img.naturalHeight || img.height || 1), margin = short * 0.035;
+  const col = s.wmPos % 3, row = Math.floor(s.wmPos / 3);
+  const x = col === 0 ? margin : col === 1 ? (cv.width - w) / 2 : cv.width - w - margin;
+  const y = row === 0 ? margin : row === 1 ? (cv.height - hh) / 2 : cv.height - hh - margin;
+  g.save(); g.globalAlpha = clamp(s.wmOpacity, 5, 100) / 100; g.drawImage(img, x, y, w, hh); g.restore();
+}
+async function applyWatermark(cv, s) {
+  if (!s.watermark) return;
+  if (D.exp.wmType === 'logo') { if (D.exp.wmLogo) await drawLogoWatermark(cv, s, D.exp.wmLogo); }
+  else drawWatermark(cv, s);
 }
 /** Like the web's exportOne, with the desktop's film border. */
 async function deskExportOne(item, p, knownStats, s, name, border) {
-  if (!border) return exportOne(item, p, knownStats, s, name);
   let bmp, rawDims = null;
   if (await isRawBlob(item.blob)) {
     let size = itemRawSize.get(item.id);
@@ -73,8 +163,8 @@ async function deskExportOne(item, p, knownStats, s, name, border) {
   } else { src = pixelsOf(bmp, sw, sh); if (bmp.close) bmp.close(); }
   const res = await W.run('export', { type: 'export', img: packImg(src), params: p, stats: knownStats, tw, th, sharpen: s.sharpen, sharpenLevel: s.sharpenLevel }, [src.data.buffer]);
   let cv = imgToCanvas(res.img);
-  drawWatermark(cv, s);
-  cv = addFilmBorder(cv, p, border.color);
+  await applyWatermark(cv, s);
+  if (border) cv = await addLumoraBorder(cv, item);
   const enc = await encodeFitting(cv, s);
   let blob = enc.blob;
   const tags = await exifFor(item, s, p, cv.width, cv.height);
@@ -191,11 +281,19 @@ function exportCards(items) {
         e.dir ? h('button', { class: 'd-btn', title: 'Back to Pictures/Lumora Film', onclick: () => upD({ dir: '' }) }, 'Default') : null),
       switchRow('Put in subfolder ' + todayStamp(), null, e.dated, v => upD({ dated: v })),
       kv('If file exists', seg([['new', 'New name'], ['overwrite', 'Overwrite'], ['skip', 'Skip']], e.ifExists, v => upD({ ifExists: v })))]),
-    expCard('name', 'File Naming', example, () => [
-      seg([['custom', 'Custom – sequence'], ['original', 'Original name'], ['date', 'Date – sequence']], e.naming, v => upD({ naming: v })),
-      e.naming === 'custom' ? kv('Custom text', (() => { const t = h('input', { class: 'd-input d-grow', value: e.custom, maxlength: 60, 'aria-label': 'Custom text' }); t.addEventListener('input', () => { setExpD({ custom: t.value }); const ex = document.getElementById('nameex'); if (ex) ex.textContent = (items[0] ? exportNameOf(items[0], 0) : exportNameOf({ name: 'x', added: Date.now() }, 0)) + '.' + f.ext; }); return t; })()) : null,
-      e.naming !== 'original' ? kv('Start number', numInput(e.start, 1, 99999, v => upD({ start: v }))) : null,
-      kv('Example', h('span', { class: 'd-mono d-amber', id: 'nameex', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, example))]),
+    expCard('name', 'File Naming', example, () => {
+      const t = nameTokens(e), ex2 = () => [0, 1].map(i => (items[i] || items[0] ? exportNameOf(items[i] || items[0], i) : exportNameOf({ name: 'DSCF482' + (1 + i) + '.JPG', added: Date.now() }, i)) + '.' + f.ext).join(' · ') + ' · …';
+      const txt = h('input', { class: 'd-input d-grow', value: e.custom, maxlength: 60, 'aria-label': 'Custom text' });
+      txt.addEventListener('input', () => { setExpD({ custom: txt.value }); const el = document.getElementById('nameex'); if (el) el.textContent = 'Example: ' + ex2(); });
+      return [
+        h('div', { class: 'd-note' }, 'Batch rename — click parts to build the name'),
+        h('div', { class: 'd-row', style: { gap: '6px', flexWrap: 'wrap' } }, NAME_TOKENS.map(([k, l]) => h('button', { class: 'd-tok' + (t[k] ? ' on' : ''), 'aria-pressed': String(!!t[k]),
+          onclick: () => { const nt = Object.assign({}, t, { [k]: !t[k] }); if (!Object.values(nt).some(Boolean)) nt.orig = true; upD({ tok: nt }); } }, (t[k] ? '✓ ' : '+ ') + l))),
+        t.text ? kv('Custom text', txt) : null,
+        kv('Separator', seg([['_', '_ underscore'], ['-', '- dash'], [' ', 'space']], e.sep == null ? '_' : e.sep, v => upD({ sep: v }))),
+        t.seq ? kv('Start at', numInput(e.start, 1, 99999, v => upD({ start: v }))) : null,
+        h('div', { class: 'd-mono d-amber', id: 'nameex', style: { fontSize: '11px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, 'Example: ' + ex2())];
+    }),
     expCard('file', 'File Settings', fileTypeSummary(s) + (s.limitSize && M.canLimitSize(s) ? ' · ≤ ' + s.limitMb + ' MB' : ''), () => [
       seg(M.EXPORT_FORMATS.map(x => [x.id, x.label]), s.format, v => up({ format: v })),
       M.isLossy(s) ? settingSlider('Quality', 'quality', 10, 100, 92) : h('div', { class: 'd-note' }, 'PNG is lossless — bigger files, no quality setting.'),
@@ -218,19 +316,27 @@ function exportCards(items) {
         tick('Remove location', !s.keepLocation, v => up({ keepLocation: !v })),
         tick('Embed the Lumora recipe', s.embedRecipe, v => up({ embedRecipe: v }), 'So the look can be read back later')] : null,
       s.metadata !== 'None' ? kv('Copyright', (() => { const t = h('input', { class: 'd-input d-grow', value: s.copyright, maxlength: 120, placeholder: '© Your name', 'aria-label': 'Copyright' }); t.addEventListener('change', () => setExpS({ copyright: t.value.slice(0, 120) })); return t; })()) : null]),
-    expCard('wm', 'Watermark & Film Border', [s.watermark ? 'Watermark' : null, e.border ? 'Film border' : null].filter(Boolean).join(' · ') || 'None', () => [
-      switchRow('Watermark', null, s.watermark, v => up({ watermark: v })),
-      s.watermark ? [
-        kv('Text', (() => { const t = h('input', { class: 'd-input d-grow', value: s.wmText, maxlength: 80, placeholder: '© Your name', 'aria-label': 'Watermark text' }); t.addEventListener('change', () => setExpS({ wmText: t.value.slice(0, 80) })); return t; })()),
-        kv('Position', h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3, 26px)', gap: '4px' } }, POSITIONS9.map((l, i) =>
-          h('button', { title: l, 'aria-label': l, 'aria-pressed': String(s.wmPos === i), onclick: () => up({ wmPos: i }),
-            style: { width: '26px', height: '18px', borderRadius: '4px', background: s.wmPos === i ? 'var(--d-amber)' : 'var(--d-field)' } })))),
-        settingSlider('Size', 'wmSize', 1, 15, 4, v => Math.round(v) + '%'),
-        settingSlider('Opacity', 'wmOpacity', 5, 100, 80, v => Math.round(v) + '%'),
-        kv('Colour', seg(M.WATERMARK_COLORS.map((l, i) => [i, l]), s.wmColor, v => up({ wmColor: v })))] : null,
-      h('div', { class: 'd-hr' }),
-      switchRow('Film border', 'A frame with the film settings printed underneath', e.border, v => upD({ border: v })),
-      e.border ? kv('Border', seg([[0, 'White'], [1, 'Black']], e.borderColor, v => upD({ borderColor: v }))) : null]),
+    expCard('wm', 'Border & Watermark', [e.border ? 'Border' : null, s.watermark ? 'Watermark' : null].filter(Boolean).join(' + ') || 'None', () => [
+      h('div', { class: 'd-row', style: { gap: '14px' } }, tick('Border', e.border, v => upD({ border: v })), tick('Watermark', s.watermark, v => up({ watermark: v }))),
+      e.border ? h('div', { class: 'd-row', style: { gap: '12px', alignItems: 'flex-start' } },
+        h('div', { class: 'd-col d-grow', style: { gap: '8px', minWidth: 0 } },
+          h('div', { class: 'd-note' }, 'Lumora border: thin white edge with the camera logo, model and settings underneath. Read from each photo.'),
+          h('div', { class: 'd-pathrow' }, h('span', { style: { flex: '1', minWidth: 0, fontSize: '12px' } }, 'Camera logos ', h('span', { class: 'd-muted' }, '· ' + (Object.keys(D.logos).length ? Object.keys(D.logos).map(k => k[0].toUpperCase() + k.slice(1)).join(', ') + ' added · matched to each photo’s camera' : 'add each brand’s logo once · matched to each photo’s camera'))),
+            h('button', { class: 'd-amber', onclick: addLogoFiles }, 'Add logo files…'),
+            Object.keys(D.logos).length ? h('button', { class: 'd-muted', title: 'Remove all logos', onclick: () => { D.logos = {}; LS.set('desk.logos', {}); render(); } }, '×') : null)),
+        borderPreview(items[0])) : null,
+      s.watermark ? h('div', { class: 'd-row', style: { gap: '12px', alignItems: 'flex-start' } },
+        h('div', { class: 'd-col d-grow', style: { gap: '8px', minWidth: 0 } },
+          seg([['text', 'Text'], ['logo', 'Logo']], e.wmType || 'text', v => upD({ wmType: v })),
+          (e.wmType || 'text') === 'text' ? kv('Text', (() => { const t = h('input', { class: 'd-input d-grow', value: s.wmText, maxlength: 80, placeholder: '© Your name', 'aria-label': 'Watermark text' }); t.addEventListener('change', () => { setExpS({ wmText: t.value.slice(0, 80) }); render(); }); return t; })())
+            : kv('Logo', h('span', { class: 'd-mono d-muted d-grow' }, e.wmLogo ? 'logo added' : 'none'), h('button', { class: 'd-btn', onclick: chooseWmLogo }, 'Choose…')),
+          settingSlider('Size', 'wmSize', 1, 15, 4, v => Math.round(v) + '%'),
+          settingSlider('Opacity', 'wmOpacity', 5, 100, 80, v => Math.round(v) + '%'),
+          kv('Place', h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3, 26px)', gap: '4px' } }, POSITIONS9.map((l, i) =>
+            h('button', { title: l, 'aria-label': l, 'aria-pressed': String(s.wmPos === i), onclick: () => up({ wmPos: i }),
+              style: { width: '26px', height: '18px', borderRadius: '4px', background: s.wmPos === i ? 'var(--d-amber)' : 'var(--d-field)' } })))),
+          (e.wmType || 'text') === 'text' ? kv('Colour', seg(M.WATERMARK_COLORS.map((l, i) => [i, l]), s.wmColor, v => up({ wmColor: v }))) : null),
+        watermarkPreview(items[0])) : null]),
     expCard('after', 'After Export', e.after === 'show' ? 'Show in folder' : 'Do nothing', () => [
       seg([['show', 'Show in folder'], ['none', 'Do nothing']], e.after, v => upD({ after: v }))]),
   ];
@@ -277,3 +383,31 @@ async function runExport(items) {
   D.expRun = null;
   render();
 }
+
+function chooseWmLogo() {
+  const inp = h('input', { type: 'file', accept: 'image/png,image/svg+xml,image/webp', style: { display: 'none' } });
+  inp.addEventListener('change', () => {
+    const f = inp.files && inp.files[0]; inp.remove();
+    if (!f) return;
+    if (f.size > 600 * 1024) { toast('That logo is too big (600 KB at most)'); return; }
+    const r = new FileReader(); r.onload = () => { try { setExpD({ wmLogo: r.result }); } catch (_) { toast('Could not keep that logo'); } render(); }; r.readAsDataURL(f);
+  });
+  document.body.append(inp); inp.click();
+}
+/** Small live previews drawn from the photo's thumbnail. */
+function previewCanvas(it, draw) {
+  const cv = h('canvas', { class: 'd-exprev', 'aria-label': 'Preview' });
+  (async () => {
+    let base = null;
+    if (it) { ensureThumb(it.id); const url = S.thumbs.get(it.id); base = url ? await loadImg(url) : null; }
+    const w = 360, hh = base ? Math.round(w * (base.naturalHeight || base.height) / (base.naturalWidth || base.width)) : 240;
+    const c = document.createElement('canvas'); c.width = w; c.height = hh;
+    const g = c.getContext('2d');
+    if (base) g.drawImage(base, 0, 0, w, hh); else { const gr = g.createLinearGradient(0, 0, 0, hh); gr.addColorStop(0, '#3E5566'); gr.addColorStop(0.64, '#C99A6A'); gr.addColorStop(0.65, '#2B2A27'); g.fillStyle = gr; g.fillRect(0, 0, w, hh); }
+    const out = await draw(c);
+    cv.width = out.width; cv.height = out.height; cv.getContext('2d').drawImage(out, 0, 0);
+  })();
+  return cv;
+}
+const borderPreview = it => previewCanvas(it, c => addLumoraBorder(c, it || null));
+const watermarkPreview = it => previewCanvas(it, async c => { const s = S.exportSettings; await applyWatermark(c, Object.assign({}, s, { watermark: true, wmText: s.wmText || '© Your name' })); return c; });
