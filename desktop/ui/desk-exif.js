@@ -2,11 +2,14 @@
    The web engine's F.readExif reads JPEG, Fujifilm RAF and TIFF-based RAWs (DNG, NEF, CR2, ARW, ORF, PEF, RW2).
    Canon's CR3 is an ISO media file instead: its camera block (CMT1, with Make/Model) and exposure block (CMT2)
    are small TIFFs inside the moov › uuid box. This wraps F.readExif so CR3 gives the same result shape
-   ({ ifd0, exif, gps }) — the border, metadata panel and Library filters then work for Canon mirrorless too. */
+   ({ ifd0, exif, gps }) — the border, metadata panel and Library filters then work for Canon mirrorless too.
+   Panasonic RW2 keeps its ISO in its own tag (0x0017 in the first IFD) instead of the EXIF one: copied across.
+   Loaded right after files.js (before app-core.js names it F), so it works on the engine's FDF object. */
 'use strict';
 (function () {
-  if (typeof F === 'undefined' || !F.readExif) return;
-  const base = F.readExif;
+  const X = typeof FDF !== 'undefined' ? FDF : (typeof F !== 'undefined' ? F : null);
+  if (!X || !X.readExif) return;
+  const base = X.readExif;
   const CANON_UUID = '85c0b687820f11e08111f4ce462b6a48';
   const IFD0_TAGS = [0x010F, 0x0110, 0x0132];
   const EXIF_TAGS = [0x829A, 0x829D, 0x8827, 0x9003, 0x9004, 0x920A, 0xA405, 0xA433, 0xA434, 0x9201, 0x9202, 0x9204, 0x9207, 0x9209];
@@ -67,8 +70,20 @@
     }
     return null;
   }
-  F.readExif = function (buf) {
+  /** Panasonic RW2 ("IIU\0"): ISO from tag 0x0017 when the EXIF ISO is missing. */
+  function rw2Iso(buf, res) {
+    const v = new DataView(buf);
+    if (v.byteLength < 16 || v.getUint32(0) !== 0x49495500) return res;
+    if (res && res.exif && res.exif[0x8827]) return res;
+    try {
+      const t = ifd(v, 0, v.byteLength, [0x0017]);
+      if (t[0x0017]) { res = res || { ifd0: {}, exif: {}, gps: {} }; res.exif = res.exif || {}; res.exif[0x8827] = { type: 3, val: t[0x0017].val }; }
+    } catch (_) { }
+    return res;
+  }
+  X.readExif = function (buf) {
     try { const r = cr3(buf); if (r !== undefined) return r; } catch (_) { }
-    return base(buf);
+    const res = base(buf);
+    try { return rw2Iso(buf, res); } catch (_) { return res; }
   };
 })();

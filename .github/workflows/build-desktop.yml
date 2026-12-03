@@ -138,8 +138,34 @@ jobs:
           path: desktop/scripts/fixtures/real
           retention-days: 1
 
+  # The real camera files through the 16-bit develop and the camera-details reader in Node (quick, full error details).
+  real-check:
+    needs: [raw16, real-samples]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: gh-pages
+          path: desktop/web
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v5
+        with:
+          name: libraw16
+          path: desktop/ai
+      - uses: actions/download-artifact@v5
+        with:
+          name: real-samples
+          path: desktop/scripts/fixtures/real
+      - name: Develop the real camera files (16-bit) and read their camera details
+        working-directory: desktop
+        run: node scripts/real-check.js
+
   build:
-    needs: [raw16, nafnet64, heic-sample, real-samples]
+    needs: [raw16, nafnet64, heic-sample, real-samples, real-check]
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
