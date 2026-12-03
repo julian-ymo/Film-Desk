@@ -104,14 +104,15 @@ function healSection() {
   };
   const notes = { heal: 'Click a spot on the photo — Lumora picks clean skin or sky nearby to cover it.', clone: 'Click where to fix, then drag the second circle to choose what to copy from.',
     erase: 'Brush over an object (a person, a sign, a wire) and AI fills it in. Runs offline with the built-in LaMa model.' };
-  return dSection({ id: 'pro:heal', title: 'Healing (Spot Removal)', summary: list.length ? plural(list.length, 'spot', 'spots') : 'None', changed: list.length > 0,
-    onReset: () => { D.healSel = -1; change(M.withDesk(S.params, 'heal', null)); }, onToggle: () => requestAnimationFrame(placeHealOverlay),
+  const nErase = (M.desk(S.params).heal.erase || []).length;
+  return dSection({ id: 'pro:heal', title: 'Healing (Spot Removal)', summary: [list.length ? plural(list.length, 'spot', 'spots') : '', nErase ? nErase + ' AI Erase' : ''].filter(Boolean).join(' · ') || 'None', changed: list.length > 0 || nErase > 0,
+    onReset: () => { D.healSel = -1; change(M.withDesk(S.params, 'heal', null)); }, onToggle: () => requestAnimationFrame(() => { placeHealOverlay(); if (typeof placeEraseOverlay === 'function') placeEraseOverlay(); }),
     body: () => [
       h('div', { class: 'd-row', style: { gap: '8px' } }, h('span', { class: 'd-muted', style: { fontSize: '12px' } }, 'Tool'),
         seg([['heal', 'Heal'], ['clone', 'Clone'], ['erase', 'AI Erase']], D.healTool, v => { D.healTool = v; render(); }, { label: 'Healing tool' })),
       D.healTool === 'erase' && typeof aiEraseBody === 'function' ? aiEraseBody() : null,
-      optSlider('Size', 'size', 5), optSlider('Feather', 'feather', 0), optSlider('Opacity', 'opacity', 0),
-      list.length ? h('div', { class: 'd-col', style: { gap: '2px' } }, list.map((sp, i) => h('div', { class: 'd-hstep' + (i === D.healSel ? ' on' : ''), style: { cursor: 'pointer' }, onclick: () => { D.healSel = i; render(); } },
+      D.healTool === 'erase' ? null : [optSlider('Size', 'size', 5), optSlider('Feather', 'feather', 0), optSlider('Opacity', 'opacity', 0)],
+      list.length && D.healTool !== 'erase' ? h('div', { class: 'd-col', style: { gap: '2px' } }, list.map((sp, i) => h('div', { class: 'd-hstep' + (i === D.healSel ? ' on' : ''), style: { cursor: 'pointer' }, onclick: () => { D.healSel = i; render(); } },
         h('span', { class: 'd-mono i' }, String(i + 1)), h('span', { class: 'd-grow' }, sp.t === 'clone' ? 'Clone' : 'Heal'),
         h('button', { class: 'd-muted', 'aria-label': 'Delete spot ' + (i + 1), title: 'Delete', onclick: e => { e.stopPropagation(); deleteSpot(i); } }, '×')))) : null,
       h('div', { class: 'd-note' }, notes[D.healTool] + (list.length ? '  ·  ' + list.length + ' fixed — Delete removes the selected one.' : '')),

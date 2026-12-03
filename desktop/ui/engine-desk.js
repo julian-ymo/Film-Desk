@@ -264,6 +264,10 @@
       out = applyGeometry(warped, Object.assign({}, p, { rotation: 0, flipH: false }));
     }
     if (p.desk && p.desk.subj && M.subjActive(p)) out = E.subjectWarp(out, M.desk(p).subj);
+    if (p.desk && p.desk.heal && Array.isArray(p.desk.heal.erase) && p.desk.heal.erase.length && p.cropL != null) {
+      if (out === src) out = { w: src.w, h: src.h, data: new Uint8ClampedArray(src.data) };
+      E.applyErase(out, p.desk.heal.erase);
+    }
     return out;
   };
   /** The selection of Subject Perspective as 0…1 weights on a w×h picture. */
@@ -630,8 +634,34 @@
     const list = (Array.isArray(o.list) ? o.list : []).slice(0, 200).filter(x => x && typeof x === 'object').map(x => ({
       t: x.t === 'clone' ? 'clone' : 'heal', x: num01(x.x, 0, 1, 0.5), y: num01(x.y, 0, 1, 0.5), sx: num01(x.sx, 0, 1, 0.5), sy: num01(x.sy, 0, 1, 0.5),
       r: num01(x.r, 0.002, 0.2, 0.02), f: num01(x.f, 0, 100, 50), o: num01(x.o, 0, 100, 100) }));
-    return list.length ? { list } : null;
+    const erase = (Array.isArray(o.erase) ? o.erase : []).slice(0, 40).filter(x => x && typeof x.p === 'string' && typeof x.bits === 'string').map(x => ({
+      id: String(x.id || '').slice(0, 24), x0: num01(x.x0, 0, 1, 0), y0: num01(x.y0, 0, 1, 0), x1: num01(x.x1, 0, 1, 1), y1: num01(x.y1, 0, 1, 1),
+      p: x.p.slice(0, 600000), bits: x.bits.slice(0, 40000), bw: num01(x.bw, 1, 256, 1) | 0, bh: num01(x.bh, 1, 256, 1) | 0 }));
+    return list.length || erase.length ? (erase.length ? { list, erase } : { list }) : null;
   });
+  // AI Erase patches: JPEG data decoded by the render worker before it renders (E.patches: id → {w, h, data}).
+  E.patches = E.patches || new Map();
+  /** Pastes the AI Erase results into the photo (after the geometry, before the edits). */
+  E.applyErase = function (img, list) {
+    const { w, h, data } = img;
+    for (const e of list) {
+      const pt = E.patches.get(e.id); if (!pt) continue;
+      const X0 = Math.max(0, Math.floor(e.x0 * w)), Y0 = Math.max(0, Math.floor(e.y0 * h)), X1 = Math.min(w, Math.ceil(e.x1 * w)), Y1 = Math.min(h, Math.ceil(e.y1 * h));
+      const rw = X1 - X0, rh = Y1 - Y0; if (rw < 2 || rh < 2) continue;
+      const a = E.sampleBits(M.unpackBits(e.bits, e.bw * e.bh), e.bw, e.bh, rw, rh, new Float32Array(rw * rh));
+      for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+        const al = a[y * rw + x]; if (al <= 0.002) continue;
+        const sx = clamp((x + 0.5) * pt.w / rw - 0.5, 0, pt.w - 1), sy = clamp((y + 0.5) * pt.h / rh - 0.5, 0, pt.h - 1), ix = sx | 0, iy = sy | 0, ix1 = Math.min(pt.w - 1, ix + 1), iy1 = Math.min(pt.h - 1, iy + 1), tx = sx - ix, ty = sy - iy;
+        const o = ((Y0 + y) * w + X0 + x) * 4;
+        for (let c = 0; c < 3; c++) {
+          const p00 = pt.data[(iy * pt.w + ix) * 4 + c], p10 = pt.data[(iy * pt.w + ix1) * 4 + c], p01 = pt.data[(iy1 * pt.w + ix) * 4 + c], p11 = pt.data[(iy1 * pt.w + ix1) * 4 + c];
+          const v = (p00 + (p10 - p00) * tx) * (1 - ty) + (p01 + (p11 - p01) * tx) * ty;
+          data[o + c] = data[o + c] * (1 - al) + v * al;
+        }
+      }
+    }
+    return img;
+  };
   E.heal = function (img, list) {
     const { w, h, data } = img, long = Math.max(w, h);
     for (const sp of list) {

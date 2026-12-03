@@ -386,3 +386,4 @@ body.d-lights .d-head, body.d-lights .d-side, body.d-lights .d-right, body.d-lig
 .d-cullbar { display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: #26303F; border-bottom: 1px solid var(--d-line); flex: none; font-size: 12px; color: #DCE6F5; }
 .d-btn.cull { background: #33435C !important; color: #DCE6F5; }
 .d-culltag { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); font-family: var(--d-mono); font-size: 10px; font-weight: 700; padding: 3px 7px; border-radius: 4px; color: #fff; white-space: nowrap; pointer-events: none; }
+.d-eraseov { position: absolute; z-index: 3; cursor: crosshair; }

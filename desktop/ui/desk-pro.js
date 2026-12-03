@@ -4,7 +4,7 @@
 'use strict';
 
 D.views.pro = () => editorView(qmLeft(), proRight());
-D.onPreview = () => { drawHistogram(); placeGrid(); placeMaskOverlay(true); placeHealOverlay(); };
+D.onPreview = () => { drawHistogram(); placeGrid(); placeMaskOverlay(true); placeHealOverlay(); if (typeof placeEraseOverlay === 'function') placeEraseOverlay(); };
 
 const Z8 = () => [0, 0, 0, 0, 0, 0, 0, 0];
 const proUp = o => change(M.copy(S.params, o));

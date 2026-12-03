@@ -44,6 +44,7 @@ function layoutStage() {
   g.st.classList.toggle('zoomed', g.zoomed);
   if (typeof drawClipOverlay === 'function') drawClipOverlay();
   if (typeof placeHealOverlay === 'function') placeHealOverlay();
+  if (typeof placeEraseOverlay === 'function') placeEraseOverlay();
   drawNavigator(g);
   document.querySelectorAll('.d-zoomseg button').forEach(b => b.classList.toggle('on', b.dataset.z === String(D.zoom)));
 }
