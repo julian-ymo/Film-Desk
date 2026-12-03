@@ -295,18 +295,41 @@ function libraryCenter() {
 }
 function libraryCell(it, index) {
   ensureThumb(it.id);
-  const url = S.thumbs.get(it.id), sel = S.selection.has(it.id), p = it.params;
+  const url = S.thumbs.get(it.id), sel = S.selection.has(it.id), p = it.params, L = libOf(it);
   const copied = S.clipboard && S.clipboard.fromId === it.id, pasted = S.justPasted.has(it.id);
-  const cell = h('div', { class: 'd-cell' + (sel ? ' sel' : ''), 'data-cell': it.id, title: it.name, role: 'option', 'aria-selected': String(sel),
-    onclick: e => libClick(it.id, index, e), ondblclick: () => openInEditor(it.id, 'qmenu') },
+  const ext = (String(it.name).match(/\.([a-z0-9]+)$/i) || [, it.raw ? 'RAW' : ''])[1].toUpperCase();
+  const vcN = L.vc != null ? virtualCopyNumber(it) : 0;
+  const stackN = libStackBadge(it);
+  const missing = S.missing.has(it.id);
+  const cell = h('div', { class: 'd-cell' + (sel ? ' sel' : '') + (L.f === -1 ? ' rej' : ''), 'data-cell': it.id, title: it.name, role: 'option', 'aria-selected': String(sel),
+    onclick: e => libClick(it.id, index, e), ondblclick: () => openInEditor(it.id, 'qmenu'),
+    oncontextmenu: e => { if (typeof libContextMenu === 'function') libContextMenu(e, it, index); } },
     url ? h('img', { class: 'th', src: url, alt: '', draggable: false }) : null,
-    sel ? h('div', { class: 'd-check' }, ICONS.check()) : null,
-    p ? h('div', { class: 'd-tag tr edit' }, M.simCode(p.sim)) : null,
-    copied ? h('div', { class: 'd-tag tr copied', style: p ? { top: '28px' } : null }, 'COPIED') : null,
-    pasted ? h('div', { class: 'd-tag bl done' }, 'PASTED') : it.raw ? h('div', { class: 'd-tag bl' }, 'RAW') : null,
-    S.missing.has(it.id) ? h('div', { class: 'd-placeholder', style: { position: 'absolute', inset: '0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px' } }, 'Can’t show this photo') : null,
+    h('div', { class: 'd-check' }, sel ? ICONS.check() : null),
+    vcN ? h('div', { class: 'd-tag vc' }, 'COPY ' + vcN) : null,
+    stackN ? h('div', { class: 'd-tag stk', title: 'Stack of ' + stackN + ' photos' }, '▣ ' + stackN) : null,
+    copied ? h('div', { class: 'd-tag tr copied' }, 'COPIED') : pasted ? h('div', { class: 'd-tag tr done' }, 'PASTED') : null,
+    L.f ? h('div', { class: 'd-tag flag ' + (L.f === 1 ? 'pick' : 'rej'), style: copied || pasted ? { top: '28px' } : null }, L.f === 1 ? '⚑ PICK' : '✕ REJ') : null,
+    p ? h('div', { class: 'd-tag bl edit' }, M.simCode(p.sim)) : null,
+    ext ? h('div', { class: 'd-tag br' }, ext) : null,
+    L.r ? h('div', { class: 'd-stars', 'aria-label': L.r + ' stars' }, '★'.repeat(L.r)) : null,
+    L.l ? h('div', { class: 'd-label', style: { background: LABEL_COLOR[L.l] } }) : null,
+    missing ? h('div', { class: 'd-missing' }, h('span', null, '!'), 'Photo missing') : null,
     h('div', { class: 'd-name' }, it.name));
   return cell;
+}
+/** "COPY 1", "COPY 2"… in the order the virtual copies of one original were made. */
+function virtualCopyNumber(it) {
+  const orig = libOf(it).vc;
+  const copies = S.studio.filter(x => libOf(x).vc === orig).sort((a, b) => a.id - b.id);
+  return copies.indexOf(it) + 1;
+}
+/** Number shown on the top photo of a closed stack (0 = no badge). */
+function libStackBadge(it) {
+  const L = libOf(it);
+  if (L.stack == null || D.stacksOpen) return 0;
+  const n = S.studio.filter(x => libOf(x).stack === L.stack).length;
+  return n > 1 ? n : 0;
 }
 function libClick(id, index, e) {
   const mod = e.ctrlKey || e.metaKey;
@@ -380,6 +403,7 @@ function libraryPanel() {
       h('div', { class: 'd-note', style: { padding: '0 16px 12px' } },
         n === 1 ? (one.params ? M.copySummary(one.params) : 'Not edited yet') + (one.raw ? ' · RAW' : '')
           : n ? 'Click a photo to select it, Shift-click for a range.' : 'Click a photo to select it · double-click to edit.'),
+      rateLabelCard(sel),
       card('Edits',
         h('div', { class: 'd-row', style: { gap: '8px' } },
           h('button', { class: 'd-btn d-grow', disabled: !(one && one.params), onclick: libCopy }, 'Copy edits', h('span', { class: 'd-kbd' }, MOD_KEY + 'C')),
@@ -402,6 +426,25 @@ function libraryPanel() {
         h('button', { class: 'd-btn amber', id: 'qexbtn', disabled: !n || S.exporting, onclick: () => quickExport() },
           S.batchProgress || (n > 1 ? 'Export ' + n + ' photos' : 'Export photo')),
         h('button', { class: 'd-btn outline', disabled: !n, onclick: () => { S.exportTargets = sel.map(it => it.id); setModule('export'); } }, 'More export settings…'))));
+}
+/** RATE & LABEL: stars, Pick / Reject / Unflag and colour labels for the selected photos (keys 0–5, P, X, U, 6–9). */
+function rateLabelCard(sel) {
+  const n = sel.length, L = n ? libOf(sel[0]) : null;
+  const same = f => n && sel.every(it => f(libOf(it)) === f(L));
+  const r = same(x => x.r) ? L.r : 0, flag = same(x => x.f) ? L.f : null, label = same(x => x.l) ? L.l : null;
+  return h('div', { class: 'd-col', style: { gap: '10px', padding: '14px 16px', borderBottom: '1px solid var(--d-line)' } },
+    h('div', { class: 'd-cap' }, 'Rate & label ', h('span', { class: 'd-muted', style: { textTransform: 'none', letterSpacing: '0' } }, '· ' + (n ? n + ' selected' : 'select photos'))),
+    h('div', { class: 'd-row', style: { gap: '2px' } },
+      [1, 2, 3, 4, 5].map(k => h('button', { class: 'd-star' + (k <= r ? ' on' : ''), 'aria-label': 'Rate ' + k, title: 'Rate ' + k + ' (' + k + ')', disabled: !n, onclick: () => setRating(k, sel, true) }, '★')),
+      h('div', { class: 'd-grow' }), h('span', { class: 'd-mono d-muted', style: { fontSize: '10px' } }, 'keys 1–5 · 0 clears')),
+    h('div', { class: 'd-row', style: { gap: '6px' } },
+      h('button', { class: 'd-btn d-grow' + (flag === 1 ? ' on' : ''), disabled: !n, onclick: () => setFlag(1, sel) }, '⚑ Pick', h('span', { class: 'd-kbd' }, 'P')),
+      h('button', { class: 'd-btn d-grow' + (flag === -1 ? ' on rej' : ''), disabled: !n, onclick: () => setFlag(-1, sel) }, '✕ Reject', h('span', { class: 'd-kbd' }, 'X')),
+      h('button', { class: 'd-btn d-grow', disabled: !n, onclick: () => setFlag(0, sel) }, 'Unflag', h('span', { class: 'd-kbd' }, 'U'))),
+    h('div', { class: 'd-row', style: { gap: '8px' } },
+      LABELS.map(([id, col, name], i) => h('button', { class: 'd-lbl' + (label === id ? ' on' : ''), style: { background: col }, disabled: !n,
+        'aria-label': name + ' label', title: name + (i < 4 ? ' (' + (6 + i) + ')' : ''), onclick: () => setLabel(id, sel) })),
+      h('div', { class: 'd-grow' }), h('span', { class: 'd-mono d-muted', style: { fontSize: '10px' } }, 'keys 6–9')));
 }
 /** Exports the selection with a quick preset straight into the export folder. */
 async function quickExport() {

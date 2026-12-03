@@ -49,6 +49,13 @@ function onKey(e) {
     if (k === 'e' && S.studio.length) { e.preventDefault(); return document.querySelector('.d-nav button:nth-child(4)').click(); }
     return;
   }
+  // Rating, flags and colour labels (Library selection, or the photo open in the editor).
+  if ((lib || editor) && !e.altKey && !e.target.closest('.d-sl')) {
+    const lbl = { '6': 'red', '7': 'yellow', '8': 'green', '9': 'blue' }[k];
+    if (/^[0-5]$/.test(k)) { setRating(+k); e.preventDefault(); return; }
+    if (lbl) { setLabel(lbl); e.preventDefault(); return; }
+    if (k === 'p' || k === 'x' || k === 'u') { setFlag(k === 'p' ? 1 : k === 'x' ? -1 : 0); e.preventDefault(); return; }
+  }
   if (lib) {
     if (k === 'escape' && S.selection.size) { clearLibSelection(); e.preventDefault(); }
     else if ((k === 'delete' || k === 'backspace') && S.selection.size) { libRemove(); e.preventDefault(); }

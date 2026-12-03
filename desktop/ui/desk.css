@@ -59,6 +59,16 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-cell img, .d-cell canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
 .d-cell.sel { outline: 2px solid rgba(242,163,58,.75); }
 .d-cell.dim { opacity: .45; }
+.d-cell.rej > img, .d-cell.rej > canvas { opacity: .45; }
+.d-tag.flag { right: 7px; top: 7px; font-weight: 700; }
+.d-tag.flag.pick { background: #EDEDEA; color: #141415; }
+.d-tag.flag.rej { background: #D9534F; color: #fff; }
+.d-tag.vc { left: 30px; top: 7px; background: #4F7FD9; color: #fff; font-weight: 700; }
+.d-tag.stk { left: 7px; top: 30px; background: #3A3A3E; font-weight: 700; }
+.d-stars { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font-size: 10px; letter-spacing: -1px; color: #FFC06A; text-shadow: 0 1px 2px #000; pointer-events: none; }
+.d-label { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; }
+.d-missing { position: absolute; inset: 0; background: rgba(20,20,21,.75); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 11px; color: #EDEDEA; }
+.d-missing span { width: 22px; height: 22px; border-radius: 50%; background: #D9534F; display: flex; align-items: center; justify-content: center; font-weight: 700; }
 .d-cell.current { outline: 2px solid var(--d-amber); }
 .d-check { position: absolute; left: 7px; top: 7px; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid #EDEDEA; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
 .d-cell.sel .d-check { background: var(--d-amber); }
@@ -205,3 +215,13 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-maskrow.on { background: var(--d-amber-bg); color: var(--d-amber-2); }
 .d-maskrow .ic { width: 26px; height: 26px; border-radius: 6px; color: var(--d-muted); font-size: 13px; }
 .d-maskrow .ic:hover { background: rgba(255,255,255,.06); color: var(--d-text); }
+
+/* Rate & label */
+.d-star { font-size: 18px; color: #4A4A4E; padding: 0 2px; line-height: 1; }
+.d-star.on { color: #FFC06A; }
+.d-star:not(:disabled):hover { color: #FFD79A; }
+.d-btn.on { background: #EDEDEA !important; color: #141415 !important; }
+.d-btn.on.rej { background: #D9534F !important; color: #fff !important; }
+.d-lbl { width: 18px; height: 18px; border-radius: 50%; }
+.d-lbl.on { box-shadow: 0 0 0 2px var(--d-panel, #1B1B1D), 0 0 0 3.5px #EDEDEA; }
+.d-lbl:disabled, .d-star:disabled { opacity: .45; cursor: default; }
