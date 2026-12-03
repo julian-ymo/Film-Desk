@@ -59,6 +59,8 @@ vec3 lutLook(vec3 c) {
   vec3 c0 = c00 + (c10 - c00) * t.g, c1 = c01 + (c11 - c01) * t.g;
   return c0 + (c1 - c0) * t.b;
 }
+// tanh written out: some drivers compute tanh(x) as a ratio of exponentials that overflows to NaN for big x.
+float tanh1(float x) { x = clamp(x, -12.0, 12.0); float e = exp(2.0 * x); return (e - 1.0) / (e + 1.0); }
 float cbrt1(float x) { return x < 0.0 ? -pow(-x, 1.0 / 3.0) : pow(x, 1.0 / 3.0); }
 vec3 toOklab(vec3 c) {
   float l = cbrt1(0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b);
@@ -82,11 +84,11 @@ float softGamut(float L0, float ua, float ub, float c, float target) {
   float cMax = lo, knee = max(c, 0.72 * cMax);
   if (target <= knee || cMax - knee < 1e-5) return min(target, cMax);
   float span = cMax - knee;
-  return knee + span * tanh((target - knee) / span);
+  return knee + span * tanh1((target - knee) / span);
 }
 float softClip(float v, int ch) {
   float x = v, ls = uLsKnee[ch];
-  if (ls > 0.0 && x < ls) x = ls - ls * tanh((ls - x) / ls);
+  if (ls > 0.0 && x < ls) x = ls - ls * tanh1((ls - x) / ls);
   return uOutLow[ch] + (uOutHigh[ch] - uOutLow[ch]) * clamp(x, 0.0, 1.0);
 }
 vec3 rgbToHsv(vec3 c) {
@@ -262,18 +264,19 @@ void main() {
       const sets = [d0, Object.assign({}, d0, { saturation: 40, vibrance: 30, contrast: 30 }), Object.assign({}, d0, { sim: mono, monoWC: 3, monoMG: -2 }),
         Object.assign({}, d0, { hslHue: [20, 0, -15, 0, 10, 0, 0, 0], hslSat: [0, 30, 0, -20, 0, 0, 40, 0], hslLum: [0, 0, 20, 0, 0, -30, 0, 0], colorChrome: 2, colorChromeBlue: 1, fade: 30 }),
         Object.assign({}, d0, { curveY: [0, 0.1, 0.5, 0.6, 1, 0.9], curveR: [0, 0, 0.5, 0.55, 1, 1], highlights: 40, shadows: -30, whites: 20, blacks: -20, saturation: -40, simStrength: 0.6 }),
-        Object.assign({}, d0, { color: 3, vibrance: -40, temp: 30, tint: -20, exposureThirds: 2 })];
+        Object.assign({}, d0, { color: 3, vibrance: -40, temp: 30, tint: -20, exposureThirds: 2 }), Object.assign({}, d0, { softLow: 6, softHigh: 90, softLS: 35, saturation: 60 })];
       let worst = 0, mean = 0;
       for (const p of sets) {
         const a = { w, h, data: new Uint8ClampedArray(base.data) }, b = { w, h, data: new Uint8ClampedArray(base.data) };
         const q = X.prepare(p, st), si = Math.max(0, Math.min(p.sim, M.FILM_SIMS.length - 1));
         X.colorPass(a, q, si);
         if (!gpuColorPass(b, X.prepare(p, st), si)) throw new Error('GPU pass failed');
-        let sum = 0;
-        for (let i = 0; i < a.data.length; i++) { const df = Math.abs(a.data[i] - b.data[i]); sum += df; if (df > worst) worst = df; }
-        mean = Math.max(mean, sum / a.data.length);
+        let sum = 0, at = -1, sw = 0;
+        for (let i = 0; i < a.data.length; i++) { const df = Math.abs(a.data[i] - b.data[i]); sum += df; if (df > sw) { sw = df; at = i; } }
+        worst = Math.max(worst, sw); mean = Math.max(mean, sum / a.data.length);
+        sets.res = (sets.res || []).concat([[Math.round(sum / a.data.length * 100) / 100, sw, at >= 0 ? [at >> 2, Array.from(base.data.slice(at & ~3, (at & ~3) + 3)), Array.from(a.data.slice(at & ~3, (at & ~3) + 3)), Array.from(b.data.slice(at & ~3, (at & ~3) + 3))] : null]]);
       }
-      GPU.check = { worst, mean: Math.round(mean * 1000) / 1000 };
+      GPU.check = { worst, mean: Math.round(mean * 1000) / 1000, sets: sets.res };
       GPU.ok = worst <= 3 && mean < 0.1;
       if (!GPU.ok) GPU.why = 'GPU result differs from the CPU (max ' + worst + ')';
     } catch (e) { GPU.ok = false; GPU.why = e.message || String(e); }
