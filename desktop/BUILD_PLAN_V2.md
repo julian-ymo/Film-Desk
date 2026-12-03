@@ -33,20 +33,20 @@ grows to ~1.1 GB — fine (owner approved). GitHub release assets must stay < 2 
 
 ## Checklist
 ### Phase A — Library & Import
-- [ ] Library data model: rating (0–5), flag (pick/reject/none), colour label, keywords, virtual copies, stacks, albums, smart-album rules — stored with each item (IndexedDB) and migrated safely.
-- [ ] Grid cells: stars, PICK/REJ badges (rejects dimmed), label strip, COPIED/PASTED, virtual-copy and stack badges, "Photo missing".
-- [ ] Rate & Label panel (stars, Pick/Reject/Unflag, labels) + keys 0–5, P, X, U, 6–9.
-- [ ] Filter bar: min stars, All/Picks/Hide rejects, label dots, search (name, camera, lens, date, film, keywords), Grid | Calendar switch, Stacks open/closed.
-- [ ] Photo Info panel (file, camera, lens, settings, date, size) from EXIF (files.js) — hide/show.
-- [ ] Keywords panel: chips, add with Enter, suggestions (AI keywords once Phase C lands; fixed list before).
-- [ ] Left sidebar: FOLDERS (disk tree of imported originals), ALBUMS (+ from selection), SMART ALBUMS (+ rule dialog: rating, film sim, flag, date; live count).
-- [ ] Stacks (bursts by time + RAW+JPG pairs), Stack/Unstack, open/close.
-- [ ] Virtual copy (Ctrl+'), independent edits, shown after its original.
-- [ ] Relink missing photos (Find it…, Search my drives).
-- [ ] Right-click menu on cells (exact items from mockup), selecting first like Lightroom.
-- [ ] Calendar view (month grid, thumbnails + counts, ‹ › months, click day → filter).
-- [ ] Import panel: Rename files (4 patterns + custom text, example), keywords for every photo, backup copy to a second drive (folder picker; IPC to copy), summary line, scrollable panel with fixed Import button.
-- [ ] Toolbar fits on one line (no wrapping) — see mockup fix.
+- [x] Library data model: rating (0–5), flag (pick/reject/none), colour label, keywords, virtual copies, stacks, albums, smart-album rules — stored with each item (IndexedDB) and migrated safely.
+- [x] Grid cells: stars, PICK/REJ badges (rejects dimmed), label strip, COPIED/PASTED, virtual-copy and stack badges, "Photo missing".
+- [x] Rate & Label panel (stars, Pick/Reject/Unflag, labels) + keys 0–5, P, X, U, 6–9.
+- [x] Filter bar: min stars, All/Picks/Hide rejects, label dots, search (name, camera, lens, date, film, keywords), Grid | Calendar switch, Stacks open/closed.
+- [x] Photo Info panel (file, camera, lens, settings, date, size) from EXIF (files.js) — hide/show.
+- [x] Keywords panel: chips, add with Enter, suggestions (AI keywords once Phase C lands; fixed list before).
+- [x] Left sidebar: FOLDERS (disk tree of imported originals), ALBUMS (+ from selection), SMART ALBUMS (+ rule dialog: rating, film sim, flag, date; live count).
+- [x] Stacks (bursts by time + RAW+JPG pairs), Stack/Unstack, open/close.
+- [x] Virtual copy (Ctrl+'), independent edits, shown after its original.
+- [x] Relink missing photos (Find it…, Search my drives).
+- [x] Right-click menu on cells (exact items from mockup), selecting first like Lightroom.
+- [x] Calendar view (month grid, thumbnails + counts, ‹ › months, click day → filter).
+- [x] Import panel: Rename files (4 patterns + custom text, example), keywords for every photo, backup copy to a second drive (folder picker; IPC to copy), summary line, scrollable panel with fixed Import button.
+- [x] Toolbar fits on one line (no wrapping) — see mockup fix.
 
 ### Phase B — Pro Edit, Q Menu, View
 - [ ] Per-section confirm: Cancel / ✓ Done row in every open section (snapshot on open; Cancel restores; closing title = Done).

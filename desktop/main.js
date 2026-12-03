@@ -324,16 +324,17 @@ ipcMain.handle('src:eject', async (_e, root) => ejectVolume(String(root)));
  *  Returns where each original ended up ({ id: path }) so the Library can show its folder. */
 ipcMain.handle('src:copy', async (_e, ids, opts) => {
   opts = opts || {};
-  const dir = path.join(exportsDir(), 'Originals', today());
-  await fs.promises.mkdir(dir, { recursive: true });
+  // opts.destDir: where originals go (a dated folder is made inside) · opts.backupOnly: "Use in place" + backup.
+  const dir = path.join(opts.destDir ? String(opts.destDir) : path.join(exportsDir(), 'Originals'), today());
+  if (!opts.backupOnly) await fs.promises.mkdir(dir, { recursive: true });
   let n = 0, backedUp = 0, backupError = '';
   const paths = {};
-  const backupDir = opts.backupDir ? String(opts.backupDir) : '';
+  const backupDir = opts.backupDir ? path.join(String(opts.backupDir), today()) : '';
   if (backupDir) { try { await fs.promises.mkdir(backupDir, { recursive: true }); } catch (e) { backupError = e.message; } }
   for (const id of ids || []) {
     const f = srcFiles.get(String(id)); if (!f) continue;
     const name = safeName((opts.names && opts.names[id]) || path.basename(f.path));
-    try { const to = uniquePath(dir, name); await fs.promises.copyFile(f.path, to, fs.constants.COPYFILE_EXCL); paths[id] = to; n++; } catch (e) { }
+    if (!opts.backupOnly) { try { const to = uniquePath(dir, name); await fs.promises.copyFile(f.path, to, fs.constants.COPYFILE_EXCL); paths[id] = to; n++; } catch (e) { } }
     if (backupDir && !backupError) {
       try { await fs.promises.copyFile(f.path, uniquePath(backupDir, name), fs.constants.COPYFILE_EXCL); backedUp++; } catch (e) { backupError = e.message; }
     }
@@ -377,6 +378,7 @@ ipcMain.handle('lib:chooseDir', async (_e, title) => {
 
 // ---------------------------------------------------------------- export: write files straight into a folder
 ipcMain.handle('exp:defaultDir', () => exportsDir());
+ipcMain.handle('lib:originalsDir', () => path.join(exportsDir(), 'Originals'));
 ipcMain.handle('exp:chooseDir', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: 'Export to folder' });
   return r.canceled || !r.filePaths.length ? null : r.filePaths[0];

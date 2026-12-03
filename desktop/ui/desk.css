@@ -42,7 +42,9 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .dragging-files .d-drop { border-color: var(--d-amber); color: var(--d-amber); }
 
 /* toolbar above grids */
-.d-bar { height: 48px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 18px; border-bottom: 1px solid var(--d-line); }
+.d-bar { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid var(--d-line); flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+.d-bar > * { flex-shrink: 0; }
+.d-bar > .d-muted { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .d-btn { padding: 6px 12px; border-radius: 8px !important; background: var(--d-chip) !important; font-size: 12px !important; white-space: nowrap; }
 .d-btn:hover:not(:disabled) { background: #343438 !important; }
 .d-btn.amber { background: var(--d-amber) !important; color: var(--d-on-amber) !important; font-weight: 700; }
@@ -277,3 +279,6 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-menu hr { border: 0; border-top: 1px solid #3A3A3E; margin: 4px 0; }
 .d-missbox { display: flex; flex-direction: column; gap: 8px; background: #3A2321; border: 1px solid #6B3330; border-radius: 8px; padding: 10px 12px; font-size: 12px; }
 .d-tag.stk { cursor: pointer; }
+.d-pathrow { display: flex; align-items: center; gap: 8px; background: var(--d-field); border-radius: 8px; padding: 7px 10px; font-size: 11px; }
+.d-pathrow .d-mono { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--d-soft); }
+.d-pathrow button { font-size: 12px; }

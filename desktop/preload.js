@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('lumoraDesktop', {
   pickFile: name => ipcRenderer.invoke('lib:pickFile', name),
   searchFiles: wanted => ipcRenderer.invoke('lib:search', wanted),
   chooseDir: title => ipcRenderer.invoke('lib:chooseDir', title),
+  originalsDir: () => ipcRenderer.invoke('lib:originalsDir'),
   // Export
   defaultExportDir: () => ipcRenderer.invoke('exp:defaultDir'),
   chooseExportDir: () => ipcRenderer.invoke('exp:chooseDir'),

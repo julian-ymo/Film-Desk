@@ -2,7 +2,7 @@
    import options, and the Library (selection, copy/paste edits, reset/remove with Undo, recipes, quick export). */
 'use strict';
 
-const IMPORT_DEFAULTS = { copy: true, recipe: '', skipImported: true, rawOnly: false, eject: false };
+const IMPORT_DEFAULTS = { copy: true, recipe: '', skipImported: true, pairs: true, eject: false, rename: 0, renameText: '', keywords: [], backup: false, backupDir: '', destDir: '' };
 D.importOpts = Object.assign({}, IMPORT_DEFAULTS, LS.get('desk.import', {}));
 const setImportOpt = (k, v) => { D.importOpts[k] = v; LS.set('desk.import', D.importOpts); render(); };
 
@@ -68,11 +68,6 @@ function importPlan() {
   const lib = libraryKeys();
   let list = visibleSourcePhotos().filter(p => D.srcSel.has(p.id));
   if (D.importOpts.skipImported) list = list.filter(p => !lib.has(srcKey(p)));
-  if (D.importOpts.rawOnly) {
-    const base = p => (p.folder || '') + '/' + p.name.replace(/\.[^.]+$/, '').toLowerCase();
-    const raws = new Set(list.filter(p => p.raw).map(base));
-    list = list.filter(p => p.raw || !raws.has(base(p)));
-  }
   return list;
 }
 
@@ -120,8 +115,10 @@ function sourceCenter() {
     h('div', { class: 'd-muted d-mono', style: { fontSize: '12px' } }, D.srcLoading ? 'Reading…' : list.length + (list.length === 1 ? ' photo' : ' photos') + ' · ' + D.srcSel.size + ' selected'),
     h('div', { class: 'd-grow' }),
     h('button', { class: 'd-btn', disabled: !list.length, onclick: () => { if (allSel) list.forEach(p => D.srcSel.delete(p.id)); else list.forEach(p => D.srcSel.add(p.id)); render(); } }, allSel ? 'Select none' : 'Select all'),
-    seg([['all', 'All'], ['raw', 'RAW only'], ['jpg', 'JPG only']], D.srcFilter, v => { D.srcFilter = v; render(); }, { label: 'Filter' }),
-    seg([['new', 'Newest'], ['old', 'Oldest']], D.srcSort, v => { D.srcSort = v; render(); }, { label: 'Sort' }));
+    h('button', { class: 'd-btn', title: 'Sort', onclick: e => popupMenu(e.currentTarget, [['new', 'Newest first'], ['old', 'Oldest first']].map(([v, l]) => ({ label: (D.srcSort === v ? '✓ ' : '') + l, onclick: () => { D.srcSort = v; render(); } }))) },
+      D.srcSort === 'old' ? 'Oldest first ▾' : 'Newest first ▾'),
+    h('button', { class: 'd-btn', title: 'File types', onclick: e => popupMenu(e.currentTarget, [['all', 'All types'], ['raw', 'RAW only'], ['jpg', 'JPG only']].map(([v, l]) => ({ label: (D.srcFilter === v ? '✓ ' : '') + l, onclick: () => { D.srcFilter = v; render(); } }))) },
+      { all: 'All types', raw: 'RAW only', jpg: 'JPG only' }[D.srcFilter] + ' ▾'));
   const grid = h('div', { class: 'd-grid', 'data-keep': 'src:' + D.view },
     D.srcLoading ? h('div', { class: 'd-empty' }, 'Looking for photos…')
       : !list.length ? h('div', { class: 'd-empty' }, D.srcPhotos.length ? 'No photos match this filter.' : 'No photos found here.')
@@ -166,24 +163,67 @@ function sourceCell(p, index, list, imported) {
 }
 
 // ------------------------------------------------------------------ import options + run
+const RENAMES = ['Keep camera names', 'Date + sequence', 'Custom name + sequence', 'Date + original name'];
+/** New file name for the i-th photo of an import (Rename files). */
+function renamedName(p, i, o) {
+  const ext = (p.name.match(/\.[^.]+$/) || [''])[0], base = p.name.slice(0, p.name.length - ext.length);
+  const date = dateText(p.mtime || Date.now()), seq = String(i + 1).padStart(3, '0');
+  const custom = (o.renameText || '').trim().replace(/[\\/:*?"<>|]+/g, '_') || 'Photo';
+  return [p.name, date + '_' + seq + ext, custom + '_' + seq + ext, date + '_' + base + ext][o.rename] || p.name;
+}
+const shortPath = p => { if (!p) return ''; const parts = p.split(/[\\/]/); return parts.length > 3 ? '…' + pathSep(p) + parts.slice(-3).join(pathSep(p)) : p; };
+async function chooseImportDir(key, title) {
+  if (!DESK || !DESK.chooseDir) return;
+  const d = await DESK.chooseDir(title);
+  if (d) { D.importOpts[key] = d; if (key === 'backupDir') D.importOpts.backup = true; LS.set('desk.import', D.importOpts); render(); }
+}
 function importPanel() {
   const o = D.importOpts, plan = importPlan(), n = plan.length;
   const isDevice = D.src && D.src.kind !== 'folder';
   const run = D.importing;
+  if (DESK && DESK.originalsDir && !D.originalsDir) DESK.originalsDir().then(d => { D.originalsDir = d; render(); });
+  const dest = (o.destDir || D.originalsDir || 'Pictures/Lumora Film/Originals') + pathSep(o.destDir || D.originalsDir || '/') + todayStamp();
+  const ex = plan[0] || visibleSourcePhotos()[0] || { name: 'DSCF4821.RAF', mtime: Date.now() };
+  const kwIn = h('input', { class: 'd-search', placeholder: 'Type a keyword, press Enter', 'aria-label': 'Add a keyword for this import', id: 'impkw' });
+  kwIn.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const words = kwIn.value.split(',').map(w => w.trim()).filter(w => w && !o.keywords.includes(w));
+    if (!words.length) return;
+    setImportOpt('keywords', o.keywords.concat(words));
+    const el = document.getElementById('impkw'); if (el) el.focus();
+  });
+  const renameText = h('input', { class: 'd-search', value: o.renameText || '', placeholder: 'e.g. Tokyo', 'aria-label': 'Name for renamed files' });
+  renameText.addEventListener('change', () => setImportOpt('renameText', renameText.value));
+  const sum = n + (n === 1 ? ' photo' : ' photos') + (o.copy ? ' → ' + shortPath(o.destDir || D.originalsDir || 'Pictures/Lumora Film') : ' · used in place') +
+    (o.backup && o.backupDir ? ' + backup copy' : '') + (o.keywords.length ? ' · ' + plural(o.keywords.length, 'keyword', 'keywords') : '');
   return h('div', { class: 'd-right' },
     h('div', { class: 'd-scroll d-col', style: { flex: '1', padding: '16px', gap: '14px' } },
       h('div', { class: 'd-cap' }, 'Import options'),
       seg([[true, 'Copy to library'], [false, 'Use in place']], o.copy, v => setImportOpt('copy', v)),
-      h('div', { class: 'd-note' }, o.copy ? 'Originals are also copied to Pictures/Lumora Film/Originals/' + todayStamp() + '.'
-        : 'Photos are added to the Library; the originals stay where they are.'),
+      o.copy ? h('div', { class: 'd-col', style: { gap: '6px' } }, h('div', { class: 'd-muted', style: { fontSize: '12px' } }, 'Destination'),
+        h('div', { class: 'd-pathrow' }, h('span', { class: 'd-mono', title: dest }, shortPath(dest)), DESK ? h('button', { class: 'd-amber', onclick: () => chooseImportDir('destDir', 'Where should imported originals go?') }, 'Change') : null))
+        : h('div', { class: 'd-note' }, 'Photos are added to the Library; the originals stay where they are.'),
+      h('div', { class: 'd-col', style: { gap: '6px' } }, h('div', { class: 'd-muted', style: { fontSize: '12px' } }, 'Apply while importing'),
+        selectBox([['', 'No recipe']].concat(S.recipes.map(r => [String(r.id), 'Recipe: ' + r.name])), o.recipe, v => setImportOpt('recipe', v), { label: 'Recipe' })),
       h('div', { class: 'd-hr' }),
-      h('div', { class: 'd-col', style: { gap: '6px' } }, h('div', null, 'Apply recipe while importing'),
-        selectBox([['', 'None']].concat(S.recipes.map(r => [String(r.id), r.name])), o.recipe, v => setImportOpt('recipe', v), { label: 'Recipe' })),
+      h('div', { class: 'd-col', style: { gap: '6px' } }, h('div', { class: 'd-muted', style: { fontSize: '12px' } }, 'Rename files'),
+        selectBox(RENAMES.map((t, i) => [String(i), t]), String(o.rename || 0), v => setImportOpt('rename', +v), { label: 'Rename files', disabled: !o.copy }),
+        o.rename === 2 && o.copy ? renameText : null,
+        h('span', { class: 'd-mono d-muted', style: { fontSize: '11px' } }, o.copy ? 'e.g. ' + renamedName(ex, 0, o) : 'Renaming needs “Copy to library”')),
+      h('div', { class: 'd-col', style: { gap: '6px' } }, h('div', { class: 'd-muted', style: { fontSize: '12px' } }, 'Add keywords to every photo'),
+        o.keywords.length ? h('div', { class: 'd-chips' }, o.keywords.map(k => h('span', { class: 'd-chip' }, k,
+          h('button', { 'aria-label': 'Remove keyword ' + k, onclick: () => setImportOpt('keywords', o.keywords.filter(x => x !== k)) }, '✕')))) : null,
+        kwIn),
+      h('div', { class: 'd-hr' }),
+      switchRow('Backup copy to a second drive', 'Your originals are in two places straight away', !!o.backup, v => { if (v && !o.backupDir) chooseImportDir('backupDir', 'Choose a folder for the backup copy'); else setImportOpt('backup', v); }),
+      o.backup && o.backupDir ? h('div', { class: 'd-pathrow' }, h('span', { class: 'd-mono', title: o.backupDir }, shortPath(o.backupDir + pathSep(o.backupDir) + todayStamp())),
+        h('button', { class: 'd-amber', onclick: () => chooseImportDir('backupDir', 'Choose a folder for the backup copy') }, 'Change')) : null,
       h('div', { class: 'd-hr' }),
       tick('Skip photos already imported', o.skipImported, v => setImportOpt('skipImported', v)),
-      tick('RAW + JPG pairs: import the RAW only', o.rawOnly, v => setImportOpt('rawOnly', v)),
+      tick('Keep RAW + JPG pairs together', o.pairs, v => setImportOpt('pairs', v)),
       isDevice ? tick('Eject card when done', o.eject, v => setImportOpt('eject', v)) : null),
-    h('div', { style: { padding: '14px 16px 16px', borderTop: '1px solid var(--d-line)', display: 'flex', flexDirection: 'column', gap: '10px' } },
+    h('div', { style: { padding: '12px 16px 16px', borderTop: '1px solid var(--d-line)', display: 'flex', flexDirection: 'column', gap: '10px' } },
+      h('div', { class: 'd-mono d-muted', style: { fontSize: '11px' } }, sum),
       run ? h('div', { class: 'd-progress' }, h('div', { id: 'impbar', style: { width: Math.round(run.done / Math.max(1, run.total) * 100) + '%' } })) : null,
       h('button', { class: 'd-primary', id: 'impbtn', disabled: !n || !!run, onclick: () => runImport(plan) },
         run ? run.text : n ? 'Import ' + n + (n === 1 ? ' photo' : ' photos') : 'Select photos to import')));
@@ -236,18 +276,23 @@ async function runImport(plan) {
       const p = plan[i];
       // Copy this original first (one at a time, so the progress bar moves and the card is read once).
       let origPath = p.path || null;
-      if (o.copy && DESK) {
+      const newName = o.copy ? renamedName(p, i, o) : p.name;
+      const backupDir = o.backup && o.backupDir ? o.backupDir : '';
+      if ((o.copy || backupDir) && DESK) {
         try {
-          const c = await DESK.copyOriginals([p.id]);
-          if (c) { copied = { copied: (copied ? copied.copied : 0) + (c.copied || 0), dir: c.dir }; if (c.paths && c.paths[p.id]) origPath = c.paths[p.id]; }
+          const c = await DESK.copyOriginals([p.id], { names: { [p.id]: newName }, destDir: o.destDir || '', backupDir, backupOnly: !o.copy });
+          if (c) {
+            copied = { copied: (copied ? copied.copied : 0) + (c.copied || 0), dir: c.dir, backedUp: (copied ? copied.backedUp : 0) + (c.backedUp || 0), backupError: c.backupError || (copied && copied.backupError) || '' };
+            if (c.paths && c.paths[p.id]) origPath = c.paths[p.id];
+          }
         } catch (_) { }
       }
       try {
         const r = await fetch('__src/' + encodeURIComponent(p.id));
         if (!r.ok) throw new Error('read');
-        const file = new File([await r.blob()], p.name, { lastModified: p.mtime || Date.now() });
+        const file = new File([await r.blob()], newName, { lastModified: p.mtime || Date.now() });
         const items = await addToLibrary([file], recipe, null, base + i + 1);
-        if (items[0] && origPath) { libOf(items[0]).path = origPath; storeItem(items[0]); }
+        if (items[0]) { const L = libOf(items[0]); if (origPath) L.path = origPath; if (o.keywords && o.keywords.length) L.kw = Array.from(new Set(L.kw.concat(o.keywords))); storeItem(items[0]); }
         // An unedited JPEG looks exactly like its grid thumbnail: reuse it so the Library shows it at once.
         if (!p.raw && !recipe && items[0]) {
           try { const t = await fetch('__preview/' + encodeURIComponent(p.id)); if (t.ok) { items[0].thumb = await t.blob(); storeItem(items[0]); } } catch (_) { }
@@ -256,6 +301,7 @@ async function runImport(plan) {
       } catch (_) { failed++; }
     }
   } finally { D.importing = null; }
+  if (o.pairs && added.length > 1) autoStack(added, { pairs: true, bursts: false });
   // Show the new photos in the Library, selected.
   S.selection = new Set(added.map(it => it.id));
   D.libAnchor = added.length ? added[0].id : null;
@@ -264,6 +310,8 @@ async function runImport(plan) {
   let msg = (added.length === 1 ? 'Imported 1 photo' : 'Imported ' + added.length + ' photos') + (recipe ? ' with “' + recipe.name + '”' : '');
   if (failed) msg += ' · ' + failed + ' could not be read';
   if (copied && copied.copied) msg += ' · originals copied';
+  if (copied && copied.backedUp) msg += ' · backup copy made';
+  if (copied && copied.backupError) msg += ' · backup failed: ' + copied.backupError;
   toast(msg);
   if (o.eject && src && src.kind !== 'folder' && DESK) {
     const ok = await DESK.eject(src.path);

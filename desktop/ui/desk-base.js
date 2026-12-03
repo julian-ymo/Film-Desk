@@ -162,7 +162,7 @@ function tick(label, on, onChange, sub) {
     h('span', { class: 'b' }, on ? ICONS.check() : null), h('span', { class: 'd-grow' }, h('div', null, label), sub ? h('div', { class: 'd-note' }, sub) : null));
 }
 function selectBox(options, value, onChange, opts = {}) {
-  const sel = h('select', { class: 'd-input', 'aria-label': opts.label || null, style: Object.assign({ width: '100%', background: 'var(--d-field)', border: '0' }, opts.style || {}) },
+  const sel = h('select', { class: 'd-input', 'aria-label': opts.label || null, disabled: !!opts.disabled, style: Object.assign({ width: '100%', background: 'var(--d-field)', border: '0' }, opts.style || {}) },
     options.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return h('option', { value: String(v), selected: String(v) === String(value) }, l); }));
   sel.addEventListener('change', () => onChange(sel.value));
   return sel;
