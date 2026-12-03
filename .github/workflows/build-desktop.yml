@@ -231,6 +231,7 @@ jobs:
           fi
           test -f "$RES/app.asar.unpacked/heic-worker.js"
           test -d "$RES/app.asar.unpacked/node_modules/libheif-js"
+          test -f "$RES/app.asar.unpacked/ai/manifest.json"
           LUMORA_FIXTURES="$PWD/scripts/fixtures" "$APP" > packed-smoke.log 2>&1 || true
           grep -E "^\[(smoke|page)\]" packed-smoke.log || tail -40 packed-smoke.log
           grep -q "^\[smoke\] PASSED" packed-smoke.log

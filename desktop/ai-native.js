@@ -4,7 +4,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const AI_DIR = path.join(__dirname, 'ai');
+// ONNX Runtime is native code and cannot read inside app.asar: the models are shipped unpacked (asarUnpack ai/**).
+const AI_DIR = path.join(__dirname, 'ai').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
 let ort = null, manifest = null, loadError = '';
 const sessions = new Map();
 function runtime() {
