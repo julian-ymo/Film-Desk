@@ -36,14 +36,68 @@ function recipeList() {
     h('div', { class: 'd-scroll d-col', style: { flex: '1', padding: '0 8px 8px', gap: '2px' }, 'data-keep': 'recipes' },
       S.recipes.length ? S.recipes.map(r => {
         const on = M.equals(M.withoutGeometry(r.params), cur);
+        const picked = D.recipeSel.has(r.id);
         return h('div', { class: 'd-row', style: { gap: '2px' } },
-          h('button', { class: 'd-recipe' + (on ? ' on' : ''), title: 'Apply “' + r.name + '”', onclick: () => applyRecipeHere(r) },
+          h('button', { class: 'd-recipe' + (on ? ' on' : '') + (picked ? ' picked' : ''), title: 'Apply “' + r.name + '” · ' + MOD_KEY + 'click to select several for sharing',
+            onclick: e => { if (e.ctrlKey || e.metaKey) { picked ? D.recipeSel.delete(r.id) : D.recipeSel.add(r.id); render(); return; } D.recipeSel = new Set([r.id]); applyRecipeHere(r); } },
             h('div', { style: { fontWeight: 600, color: on ? 'var(--d-amber-2)' : null } }, r.name),
             h('div', { class: 'sum' }, M.FILM_SIMS[r.params.sim].short.toUpperCase() + '  ' + M.summary(r.params))),
           h('button', { class: 'd-muted', style: { padding: '6px 8px', fontSize: '15px' }, title: 'Delete “' + r.name + '”', 'aria-label': 'Delete ' + r.name, onclick: () => deleteRecipeUndo(r) }, '×'));
       }) : h('div', { class: 'd-note', style: { padding: '8px' } }, 'No recipes yet. Make a look you like, then save it as a recipe.')),
-    h('div', { style: { padding: '10px 12px 14px', borderTop: '1px solid var(--d-line)' } },
-      h('button', { class: 'd-btn', style: { width: '100%' }, disabled: !hasImage(), onclick: saveRecipeDesk }, '+ Save current as recipe')));
+    h('div', { style: { padding: '10px 12px 6px' } },
+      h('button', { class: 'd-btn', style: { width: '100%' }, disabled: !hasImage(), onclick: saveRecipeDesk }, '+ Save current as recipe')),
+    h('div', { class: 'd-col', style: { padding: '10px 12px 14px', borderTop: '1px solid var(--d-line)', gap: '6px' } },
+      h('div', { class: 'd-cap' }, 'Share recipes'),
+      h('div', { class: 'd-row', style: { gap: '6px' } },
+        h('button', { class: 'd-btn d-grow', onclick: importRecipeFiles }, 'Import…'),
+        h('button', { class: 'd-btn d-grow' + (D.recipeSel.size ? ' amber' : ''), disabled: !D.recipeSel.size, onclick: shareSelectedRecipes }, D.recipeSel.size > 1 ? 'Share ' + D.recipeSel.size + ' selected' : 'Share selected')),
+      h('div', { class: 'd-note' }, D.shareMsg || 'Recipes save as small .lumora files. They open in Lumora on Android and on other PCs and Macs.')));
+}
+// ------------------------------------------------------------------ share recipes (.lumora files, same text as the Android app's "Share recipe")
+D.recipeSel = new Set();
+const recipeShareText = r => 'Lumora Film recipe "' + r.name + '"\n' + JSON.stringify({ name: r.name, params: M.toJson(M.withoutGeometry(r.params)) });
+function recipeFromText(text) {
+  const a = text.indexOf('{'), b = text.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  try {
+    const o = JSON.parse(text.slice(a, b + 1));
+    if (!o || typeof o.params !== 'object') return null;
+    const params = M.withoutGeometry(M.fromJson(o.params));
+    return { name: String(o.name || 'Recipe').slice(0, 60), params };
+  } catch (_) { return null; }
+}
+async function shareSelectedRecipes() {
+  const list = S.recipes.filter(r => D.recipeSel.has(r.id));
+  if (!list.length) { D.shareMsg = 'Pick a recipe first'; render(); return; }
+  const safe = n => String(n).replace(/[\\/:*?"<>|]+/g, '_').trim() || 'Recipe';
+  if (DESK && DESK.chooseDir) {
+    const dir = await DESK.chooseDir('Save recipes to…');
+    if (!dir) return;
+    for (const r of list) await DESK.saveFile({ dir, subfolder: '', name: safe(r.name) + '.lumora', ifExists: 'new', bytes: new TextEncoder().encode(recipeShareText(r)) });
+    D.shareMsg = (list.length === 1 ? 'Saved ' + safe(list[0].name) + '.lumora' : 'Saved ' + list.length + ' .lumora files') + ' — open on the Android app or send to a friend';
+    if (DESK.openPath) toast(D.shareMsg, null);
+  } else {
+    list.forEach(r => download(new Blob([recipeShareText(r)], { type: 'text/plain' }), safe(r.name) + '.lumora'));
+    D.shareMsg = 'Downloaded ' + list.length + ' .lumora file' + (list.length > 1 ? 's' : '');
+  }
+  render();
+}
+function importRecipeFiles() {
+  const inp = h('input', { type: 'file', accept: '.lumora,.txt,.json', multiple: true, style: { display: 'none' } });
+  inp.addEventListener('change', async () => {
+    const added = [];
+    for (const f of Array.from(inp.files || [])) {
+      const r = recipeFromText(await f.text());
+      if (r) { r.id = Date.now() + added.length; S.recipes.push(r); added.push(r); }
+    }
+    inp.remove();
+    if (!added.length) { D.shareMsg = 'No recipe found in that file'; render(); return; }
+    saveRecipes();
+    D.recipeSel = new Set(added.map(r => r.id));
+    D.shareMsg = (added.length === 1 ? 'Imported “' + added[0].name + '”' : 'Imported ' + added.length + ' recipes') + ' · added to My Recipes';
+    render();
+  });
+  document.body.append(inp); inp.click();
 }
 function applyRecipeHere(r) {
   if (!hasImage()) return;

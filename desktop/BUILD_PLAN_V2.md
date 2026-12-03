@@ -49,21 +49,21 @@ grows to ~1.1 GB — fine (owner approved). GitHub release assets must stay < 2 
 - [x] Toolbar fits on one line (no wrapping) — see mockup fix.
 
 ### Phase B — Pro Edit, Q Menu, View
-- [ ] Per-section confirm: Cancel / ✓ Done row in every open section (snapshot on open; Cancel restores; closing title = Done).
-- [ ] History panel (every change listed, click to go back, greyed future steps) + Snapshots (save, switch) in an "Adjust | History & Snapshots" tab.
-- [ ] Before/After modes: off → Split view (draggable divider) → full Before. Key \ and Y.
-- [ ] Crop: ratios Free, Orig, 1:1, 4:5, 3:2, 16:9, 6×7, 6×4.5, 65:24; guide overlay Thirds/Golden/Diagonal/Grid/None.
-- [ ] Zoom in Pro Edit and Q Menu: click / wheel / Fit-50-100-200% buttons, navigator, Space+drag pan, Z to fit.
-- [ ] Histogram: RGB/R/G/B buttons, RGB readout under cursor, clipping warning triangles + overlay (J).
-- [ ] Light: ✦ Auto and Auto WB (Ctrl+U, Ctrl+Shift+U).
-- [ ] Color Mixer: Mixer | Point Color (eyedropper, hue/sat/lum shift, range).
-- [ ] Effects additions: Halation, Grain size, Roughness, Light leak (3 styles + amount), Dust & scratches.
-- [ ] Healing: Heal and Clone (click spots, size/feather/opacity, list/delete), AI Erase (Phase C).
-- [ ] Lens Corrections: lens profile (Lensfun database, LGPL/CC-BY-SA data — credit it; auto-detect from EXIF), remove chromatic aberration, distortion, vignetting sliders.
+- [x] Per-section confirm: Cancel / ✓ Done row in every open section (snapshot on open; Cancel restores; closing title = Done).
+- [x] History panel (every change listed, click to go back, greyed future steps) + Snapshots (save, switch) in an "Adjust | History & Snapshots" tab.
+- [x] Before/After modes: off → Split view (draggable divider) → full Before. Key \ and Y.
+- [x] Crop: ratios Free, Orig, 1:1, 4:5, 3:2, 16:9, 6×7, 6×4.5, 65:24; guide overlay Thirds/Golden/Diagonal/Grid/None.
+- [x] Zoom in Pro Edit and Q Menu: click / wheel / Fit-50-100-200% buttons, navigator, Space+drag pan, Z to fit.
+- [x] Histogram: RGB/R/G/B buttons, RGB readout under cursor, clipping warning triangles + overlay (J).
+- [x] Light: ✦ Auto and Auto WB (Ctrl+U, Ctrl+Shift+U).
+- [x] Color Mixer: Mixer | Point Color (eyedropper, hue/sat/lum shift, range).
+- [x] Effects additions: Halation, Grain size, Roughness, Light leak (3 styles + amount), Dust & scratches.
+- [x] Healing: Heal and Clone (click spots, size/feather/opacity, list/delete), AI Erase (Phase C).
+- [x] Lens Corrections: lens profile (Lensfun database, LGPL/CC-BY-SA data — credit it; auto-detect from EXIF), remove chromatic aberration, distortion, vignetting sliders.
 - [ ] Detail: AI Denoise switch + amount (Phase C).
-- [ ] Bottom bar: Edit in… menu, Virtual copy, Before/After, Reset all, zoom (no 2nd-screen button here).
-- [ ] View & Compare screen (mockup Loupe): Fit/100/200/400%, click-to-zoom, navigator, info overlay, rate/flag, filmstrip; Compare Select vs Candidate, zoom both together, Swap, Candidate wins, prev/next.
-- [ ] Q Menu: My Recipes → Share recipes (Import… / Share selected as `.lumora` files compatible with the Android app).
+- [x] Bottom bar: Edit in… menu, Virtual copy, Before/After, Reset all, zoom (no 2nd-screen button here).
+- [x] View & Compare screen (mockup Loupe): Fit/100/200/400%, click-to-zoom, navigator, info overlay, rate/flag, filmstrip; Compare Select vs Candidate, zoom both together, Swap, Candidate wins, prev/next.
+- [x] Q Menu: My Recipes → Share recipes (Import… / Share selected as `.lumora` files compatible with the Android app).
 
 ### Phase C — AI (offline, built in)
 - [ ] fetch-ai.js downloads all models above with checksums; manifest; ai-smoke tests each model in Node and in the app (`LUMORA_SMOKE`).

@@ -339,3 +339,4 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-loupestrip .fl { position: absolute; right: 3px; top: 3px; font-size: 8px; padding: 1px 3px; border-radius: 2px; font-weight: 700; }
 .d-loupestrip .fl.pick { background: #EDEDEA; color: #141415; } .d-loupestrip .fl.rej { background: #D9534F; color: #fff; }
 .d-loupehint { font-size: 10px; margin-left: auto; padding-left: 12px; flex: none; line-height: 1.5; }
+.d-recipe.picked { box-shadow: inset 3px 0 0 var(--d-amber); }
