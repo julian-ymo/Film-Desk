@@ -724,7 +724,16 @@ async function subjectBits(tw, th, pv) {
 }
 /** The largest face as a soft ellipse (head and a little neck), 8-bit tw×th. */
 async function faceBits(tw, th) {
-  const r = await aiRun('face', scaledCopy(S.previewImg, 320, 240));
+  // YuNet first (more accurate); the small RFB-320 detector if YuNet is missing from the build.
+  let faces = null;
+  try {
+    const pv = S.previewImg, k = Math.min(640 / pv.w, 640 / pv.h), tw2 = Math.round(pv.w * k), th2 = Math.round(pv.h * k);
+    const cv = document.createElement('canvas'); cv.width = 640; cv.height = 640;
+    const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 640, 640); g.drawImage(imgToCanvas({ w: pv.w, h: pv.h, buf: pv.buf }), 0, 0, tw2, th2);
+    const y = await aiRun('yunet', { w: 640, h: 640, buf: g.getImageData(0, 0, 640, 640).data.buffer });
+    faces = (y.faces || []).map(f => ({ x1: f.x1 / tw2, y1: f.y1 / th2, x2: f.x2 / tw2, y2: f.y2 / th2 }));
+  } catch (_) { faces = null; }
+  const r = faces ? { faces } : await aiRun('face', scaledCopy(S.previewImg, 320, 240));
   if (!r.faces || !r.faces.length) return null;
   const f = r.faces.slice().sort((a, b) => (b.x2 - b.x1) * (b.y2 - b.y1) - (a.x2 - a.x1) * (a.y2 - a.y1))[0];
   const cx = (f.x1 + f.x2) / 2, cy = (f.y1 + f.y2) / 2 + (f.y2 - f.y1) * 0.08, rx = (f.x2 - f.x1) * 0.68, ry = (f.y2 - f.y1) * 0.78, out = new Uint8Array(tw * th);
