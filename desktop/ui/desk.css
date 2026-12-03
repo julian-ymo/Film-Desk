@@ -267,3 +267,13 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-colrow.drop { outline: 2px dashed var(--d-amber); outline-offset: -2px; }
 .d-addbtn { width: 18px; height: 18px; border-radius: 4px; color: var(--d-muted); font-size: 14px; line-height: 1; }
 .d-addbtn:hover { color: var(--d-text); background: var(--d-chip); }
+
+/* Right-click menu, relink box */
+.d-menu { position: fixed; z-index: 60; background: #2A2A2D; border: 1px solid #3A3A3E; border-radius: 8px; padding: 5px 0; min-width: 250px; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+.d-menu button { display: flex; align-items: center; gap: 18px; width: 100%; padding: 6px 14px; text-align: left; font-size: 12.5px; }
+.d-menu button:hover:not(:disabled), .d-menu button:focus-visible { background: rgba(242,163,58,.16); outline: none; }
+.d-menu button:disabled { color: #5E5E5A; }
+.d-menu button.danger { color: #FF8A80; }
+.d-menu hr { border: 0; border-top: 1px solid #3A3A3E; margin: 4px 0; }
+.d-missbox { display: flex; flex-direction: column; gap: 8px; background: #3A2321; border: 1px solid #6B3330; border-radius: 8px; padding: 10px 12px; font-size: 12px; }
+.d-tag.stk { cursor: pointer; }

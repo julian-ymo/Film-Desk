@@ -288,7 +288,7 @@ async function importDropped(files) {
 function libraryCenter() {
   const all = S.studio, list = libVisible(), n = S.selection.size;
   const nVis = list.filter(it => S.selection.has(it.id)).length, allOn = list.length > 0 && nVis === list.length;
-  libExifQueue();
+  libExifQueue(); checkMissing();
   const bar = h('div', { class: 'd-bar' },
     h('button', { class: 'd-selall', disabled: !list.length, onclick: () => (allOn ? clearLibSelection() : selectAllLib()), title: 'Select all (' + MOD_KEY + 'A)' },
       h('span', { class: 'd-check' + (allOn ? ' on' : '') }, allOn ? ICONS.check() : null), 'Select all'),
@@ -317,7 +317,7 @@ function libraryCell(it, index, list) {
   const ext = (String(it.name).match(/\.([a-z0-9]+)$/i) || [, it.raw ? 'RAW' : ''])[1].toUpperCase();
   const vcN = L.vc != null ? virtualCopyNumber(it) : 0;
   const stackN = libStackBadge(it);
-  const missing = S.missing.has(it.id);
+  const missing = isMissing(it);
   const cell = h('div', { class: 'd-cell' + (sel ? ' sel' : '') + (L.f === -1 ? ' rej' : ''), 'data-cell': it.id, title: it.name, role: 'option', 'aria-selected': String(sel),
     onclick: e => libClick(it.id, index, e, list), ondblclick: () => openInEditor(it.id, 'qmenu'),
     oncontextmenu: e => { if (typeof libContextMenu === 'function') libContextMenu(e, it, index, list); },
@@ -325,7 +325,7 @@ function libraryCell(it, index, list) {
     url ? h('img', { class: 'th', src: url, alt: '', draggable: false }) : null,
     h('div', { class: 'd-check' }, sel ? ICONS.check() : null),
     vcN ? h('div', { class: 'd-tag vc' }, 'COPY ' + vcN) : null,
-    stackN ? h('div', { class: 'd-tag stk', title: 'Stack of ' + stackN + ' photos' }, '▣ ' + stackN) : null,
+    stackN ? h('div', { class: 'd-tag stk', role: 'button', title: 'Stack of ' + stackN + ' photos — click to open', onclick: e => { e.stopPropagation(); D.openStacks.add(L.stack); render(); } }, '▣ ' + stackN) : null,
     copied ? h('div', { class: 'd-tag tr copied' }, 'COPIED') : pasted ? h('div', { class: 'd-tag tr done' }, 'PASTED') : null,
     L.f ? h('div', { class: 'd-tag flag ' + (L.f === 1 ? 'pick' : 'rej'), style: copied || pasted ? { top: '28px' } : null }, L.f === 1 ? '⚑ PICK' : '✕ REJ') : null,
     p ? h('div', { class: 'd-tag bl edit' }, M.simCode(p.sim)) : null,
@@ -345,7 +345,7 @@ function virtualCopyNumber(it) {
 /** Number shown on the top photo of a closed stack (0 = no badge). */
 function libStackBadge(it) {
   const L = libOf(it);
-  if (L.stack == null || D.stacksOpen) return 0;
+  if (L.stack == null || D.stacksOpen || D.openStacks.has(L.stack)) return 0;
   const n = S.studio.filter(x => libOf(x).stack === L.stack).length;
   return n > 1 ? n : 0;
 }
@@ -418,13 +418,17 @@ function libraryPanel() {
     h('div', { class: 'd-scroll d-col', style: { flex: '1' }, 'data-keep': 'libpanel' },
       photoInfoCard(sel),
       rateLabelCard(sel),
+      h('div', { class: 'd-col', style: { gap: '6px', padding: '12px 16px', borderBottom: '1px solid var(--d-line)' } },
+        h('button', { class: 'd-btn', disabled: !n, onclick: () => makeVirtualCopy(sel) }, 'Make virtual copy', h('span', { class: 'd-kbd' }, IS_MAC ? "⌘'" : "Ctrl+'")),
+        h('div', { class: 'd-note' }, 'A second edit of the same photo — no extra file on disk.'),
+        one && D.missingIds.has(one.id) ? missingBox(one) : null),
       keywordsCard(sel),
       card('Copy & paste edits',
         h('div', { class: 'd-row', style: { gap: '8px' } },
           h('button', { class: 'd-btn d-grow', disabled: !(one && one.params), onclick: libCopy }, 'Copy edits', h('span', { class: 'd-kbd' }, MOD_KEY + 'C')),
           h('button', { class: 'd-btn d-grow', disabled: !(clip && n), onclick: libPaste }, 'Paste edits', h('span', { class: 'd-kbd' }, MOD_KEY + 'V'))),
         clip ? h('div', { class: 'd-note' }, 'Copied from ' + clip.fromName + ' · ' + M.copySummary(clip.params)) : null,
-        clip ? h('div', { class: 'd-row' }, h('div', { class: 'd-grow d-sub d-muted' }, 'What to paste'),
+        clip ? h('div', { class: 'd-row', 'data-paste-parts': '1' }, h('div', { class: 'd-grow d-sub d-muted' }, 'What to paste'),
           h('button', { class: 'd-amber', style: { fontSize: '12px' }, onclick: () => { D.pasteParts = allParts ? new Set() : new Set(M.PASTE_PARTS.map(p => p.id)); LS.set('desk.pasteParts', [...D.pasteParts]); render(); } }, allParts ? 'Clear all' : 'Select all')) : null,
         clip ? M.PASTE_PARTS.map(p => tick(p.title, D.pasteParts.has(p.id), on => { on ? D.pasteParts.add(p.id) : D.pasteParts.delete(p.id); LS.set('desk.pasteParts', [...D.pasteParts]); render(); })) : null,
         h('div', { class: 'd-row', style: { gap: '8px' } },

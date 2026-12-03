@@ -224,7 +224,7 @@ function libVisible() {
   });
   if (!D.stacksOpen) {
     const tops = libStackTops();
-    list = list.filter(it => { const st = libOf(it).stack; return st == null || tops.get(st) === it.id; });
+    list = list.filter(it => { const st = libOf(it).stack; return st == null || D.openStacks.has(st) || tops.get(st) === it.id; });
   }
   return list;
 }
@@ -249,7 +249,7 @@ function filterBar() {
     h('div', { class: 'd-row', role: 'group', 'aria-label': 'Color label', style: { gap: '6px' } },
       LABELS.map(([id, col, name]) => h('button', { class: 'd-lbl sm' + (f.label === id ? ' on' : ''), style: { background: col }, 'aria-label': name + ' label', title: name, onclick: () => set('label', f.label === id ? null : id) }))),
     seg([['grid', 'Grid'], ['calendar', 'Calendar']], D.libView, v => { D.libView = v; render(); }, { label: 'View' }),
-    h('button', { class: 'd-btn', title: 'Show every photo of a stack, or just the top one', onclick: () => { D.stacksOpen = !D.stacksOpen; LS.set('desk.stacksOpen', D.stacksOpen); render(); } }, D.stacksOpen ? 'Stacks: open ▾' : 'Stacks: closed ▾'),
+    h('button', { class: 'd-btn', title: 'Show every photo of a stack, or just the top one', onclick: stacksMenu }, D.stacksOpen ? 'Stacks: open ▾' : 'Stacks: closed ▾'),
     search,
     libFiltered() ? h('button', { class: 'd-amber', style: { fontSize: '12px' }, onclick: () => { D.lf = Object.assign(D.lf, { min: 0, flag: 0, label: null, q: '' }); render(); } }, 'Clear') : null);
 }
@@ -442,4 +442,176 @@ function collectionGroups() {
     head('Smart albums', 'New smart album', () => smartAlbumDialog(null)),
     D.smart.map(s => row('s', s.id, s.name, '⚙', S.studio.filter(smartTest(s.rule)).length, 0, { oncontextmenu: e => collectionMenu(e, 's', s) })),
   ];
+}
+
+// ------------------------------------------------------------------ stacks
+D.openStacks = new Set(); // stacks opened one by one (clicking their ▣ badge)
+const stackMembers = id => S.studio.filter(it => libOf(it).stack === id);
+function stackSelected(items = libTargets()) {
+  if (items.length < 2) { toast('Select two or more photos to stack'); return; }
+  const id = newId('k'), top = items[0];
+  const old = new Set(items.map(it => libOf(it).stack).filter(x => x != null));
+  libChange(items, (L, it) => { L.stack = id; L.top = it === top; }, 'Stacked ' + plural(items.length, 'photo', 'photos'));
+  old.forEach(k => { if (stackMembers(k).length < 2) stackMembers(k).forEach(it => { libOf(it).stack = null; libOf(it).top = false; storeItem(it); }); });
+}
+function unstackSelected(items = libTargets()) {
+  const ids = new Set(items.map(it => libOf(it).stack).filter(x => x != null));
+  const all = S.studio.filter(it => ids.has(libOf(it).stack));
+  if (!all.length) { toast('The selected photos are not in a stack'); return; }
+  libChange(all, L => { L.stack = null; L.top = false; }, 'Unstacked ' + plural(all.length, 'photo', 'photos'));
+}
+/** Makes stacks of bursts (shots less than 2 s apart from the same camera) and RAW + JPG pairs. */
+function autoStack(items = S.studio, opts = { bursts: true, pairs: true }) {
+  const free = items.filter(it => libOf(it).stack == null && libOf(it).vc == null);
+  const groups = [];
+  if (opts.pairs) {
+    const byBase = new Map();
+    free.forEach(it => { const k = it.name.replace(/\.[^.]+$/, '').toLowerCase() + '|' + Math.round(takenAt(it) / 1000); if (!byBase.has(k)) byBase.set(k, []); byBase.get(k).push(it); });
+    byBase.forEach(g => { if (g.length > 1) groups.push(g.sort((a, b) => (b.raw ? 1 : 0) - (a.raw ? 1 : 0))); });
+  }
+  if (opts.bursts) {
+    const used = new Set(groups.flat());
+    const rest = free.filter(it => !used.has(it)).sort((a, b) => takenAt(a) - takenAt(b));
+    let run = [];
+    const flush = () => { if (run.length > 1) groups.push(run.slice()); run = []; };
+    rest.forEach(it => {
+      const prev = run[run.length - 1];
+      const e = libOf(it).exif || {}, pe = prev ? libOf(prev).exif || {} : {};
+      if (prev && takenAt(it) - takenAt(prev) <= 2000 && cameraText(e) === cameraText(pe)) run.push(it); else { flush(); run.push(it); }
+    });
+    flush();
+  }
+  groups.forEach(g => { const id = newId('k'); g.forEach((it, i) => { const L = libOf(it); L.stack = id; L.top = i === 0; storeItem(it); }); });
+  return groups.length;
+}
+function stacksMenu(e) {
+  const sel = S.studio.filter(it => S.selection.has(it.id));
+  popupMenu(e.currentTarget, [
+    { label: (D.stacksOpen ? '✓ ' : '') + 'Show stacks open', onclick: () => { D.stacksOpen = true; LS.set('desk.stacksOpen', true); render(); } },
+    { label: (!D.stacksOpen ? '✓ ' : '') + 'Show stacks closed', onclick: () => { D.stacksOpen = false; D.openStacks.clear(); LS.set('desk.stacksOpen', false); render(); } },
+    '-',
+    { label: 'Stack selected  (' + MOD_KEY + 'G)', disabled: sel.length < 2, onclick: () => stackSelected(sel) },
+    { label: 'Unstack selected  (' + MOD_KEY + 'Shift+G)', disabled: !sel.some(it => libOf(it).stack != null), onclick: () => unstackSelected(sel) },
+    { label: 'Stack bursts and RAW + JPG pairs', onclick: () => { const n = autoStack(sel.length > 1 ? sel : S.studio); render(); toast(n ? 'Made ' + plural(n, 'stack', 'stacks') : 'No bursts or RAW + JPG pairs found'); } },
+  ]);
+}
+
+// ------------------------------------------------------------------ virtual copies
+/** A second edit of the same photo — no extra file on disk. Shown right after its original. */
+function makeVirtualCopy(items = libTargets()) {
+  if (!items.length) { toast('Select a photo first'); return null; }
+  if (SCREEN_OF[D.module] === 'editor') { commit(); flushSave(); }
+  const made = [];
+  items.forEach(src => {
+    const origId = libOf(src).vc != null ? libOf(src).vc : src.id;
+    const orig = itemById(origId) || src;
+    const L = libOf(src), n = S.studio.filter(x => libOf(x).vc === origId).length;
+    const it = { id: newItemId(), name: orig.name, added: orig.added - (n + 1) / 1000, params: src.params ? M.copy(src.params) : null, blob: orig.blob, thumb: null, raw: !!orig.raw,
+      lib: libNormalize({ vc: origId, kw: L.kw, al: L.al, path: L.path, exif: L.exif, stack: L.stack }) };
+    S.studio.splice(S.studio.indexOf(src) + 1, 0, it);
+    storeItem(it); made.push(it);
+  });
+  S.studio.sort((a, b) => b.added - a.added);
+  if (SCREEN_OF[D.module] === 'editor') { openInEditor(made[0].id, D.module); }
+  else { S.selection = new Set(made.map(it => it.id)); D.libAnchor = made[0].id; render(); }
+  toast(made.length === 1 ? 'Virtual copy of ' + made[0].name + ' made — edit it separately' : 'Made ' + made.length + ' virtual copies', () => {
+    S.studio = S.studio.filter(it => !made.includes(it)); made.forEach(it => DB.del(it.id)); S.selection.clear(); render();
+  });
+  return made;
+}
+
+// ------------------------------------------------------------------ missing originals + relink
+D.missingIds = new Set();
+let missingCheckAt = 0;
+async function checkMissing(force) {
+  if (!DESK || !DESK.filesExist || (!force && Date.now() - missingCheckAt < 30000)) return;
+  missingCheckAt = Date.now();
+  const items = S.studio.filter(it => libOf(it).path && libOf(it).vc == null);
+  if (!items.length) return;
+  let ok;
+  try { ok = await DESK.filesExist(items.map(it => libOf(it).path)); } catch (_) { return; }
+  const now = new Set(items.filter((it, i) => !ok[i]).map(it => it.id));
+  // Virtual copies follow their original.
+  S.studio.forEach(it => { if (libOf(it).vc != null && now.has(libOf(it).vc)) now.add(it.id); });
+  const changed = now.size !== D.missingIds.size || [...now].some(id => !D.missingIds.has(id));
+  D.missingIds = now;
+  if (changed && D.module === 'import' && D.view === 'library' && !typingIn(document.activeElement)) render();
+}
+const isMissing = it => D.missingIds.has(it.id) || S.missing.has(it.id);
+function setPath(it, p) {
+  const id = libOf(it).vc != null ? libOf(it).vc : it.id;
+  S.studio.forEach(x => { if (x.id === id || libOf(x).vc === id) { libOf(x).path = p; storeItem(x); D.missingIds.delete(x.id); } });
+}
+async function relinkOne(it) {
+  if (!DESK) return;
+  const p = await DESK.pickFile(it.name);
+  if (!p) return;
+  setPath(it, p); render();
+  toast('Found it — ' + it.name + ' is linked again');
+}
+async function relinkSearch() {
+  if (!DESK) return;
+  const list = S.studio.filter(it => D.missingIds.has(it.id) && libOf(it).vc == null);
+  if (!list.length) return;
+  toast('Searching your drives for ' + plural(list.length, 'photo', 'photos') + '…');
+  let found = [];
+  try { found = await DESK.searchFiles(list.map(it => ({ name: (libOf(it).path || it.name).split(/[\\/]/).pop(), size: libOf(it).exif && libOf(it).exif.size }))); } catch (_) { }
+  let n = 0, where = '';
+  list.forEach((it, i) => { if (found[i]) { setPath(it, found[i]); n++; where = dirOf(found[i]); } });
+  render();
+  toast(n ? 'Searched your drives: found ' + (n === 1 ? list[found.findIndex(Boolean)].name : plural(n, 'photo', 'photos')) + ' in ' + where : 'Searched your drives: not found — use Find it… to point at the file');
+}
+function missingBox(it) {
+  return h('div', { class: 'd-missbox' },
+    h('span', null, h('b', null, 'This photo was moved or deleted.'), ' It was at ', h('span', { class: 'd-mono', style: { fontSize: '11px', wordBreak: 'break-all' } }, libOf(it).path || it.name)),
+    h('div', { class: 'd-row', style: { gap: '8px' } },
+      h('button', { class: 'd-btn d-grow', onclick: () => relinkOne(it) }, 'Find it… (Relink)'),
+      h('button', { class: 'd-btn d-grow', onclick: relinkSearch }, 'Search my drives')));
+}
+
+// ------------------------------------------------------------------ right-click menu on photos
+function menuAt(x, y, items) {
+  closeOverlays();
+  const scrim = h('div', { class: 'scrim clear', onclick: e => { if (e.target === scrim) scrim.remove(); }, oncontextmenu: e => { e.preventDefault(); scrim.remove(); } });
+  const menu = h('div', { class: 'd-menu', role: 'menu' }, items.map(it => it === '-' ? h('hr') :
+    h('button', { role: 'menuitem', disabled: !!it.disabled, class: it.danger ? 'danger' : '', onclick: () => { scrim.remove(); it.onclick(); } },
+      h('span', { class: 'd-grow' }, it.label), it.key ? h('span', { class: 'd-mono d-muted', style: { fontSize: '11px' } }, it.key) : null)));
+  scrim.append(menu); document.body.append(scrim);
+  const mw = menu.offsetWidth, mh = menu.offsetHeight;
+  menu.style.left = Math.max(8, Math.min(innerWidth - mw - 8, x)) + 'px';
+  menu.style.top = Math.max(8, Math.min(innerHeight - mh - 8, y)) + 'px';
+  const first = menu.querySelector('button:not(:disabled)'); if (first) first.focus();
+  menu.addEventListener('keydown', e => {
+    const bs = [...menu.querySelectorAll('button:not(:disabled)')], i = bs.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length]; if (n) n.focus(); }
+    if (e.key === 'Escape') scrim.remove();
+  });
+}
+/** Right-click a photo: it gets selected first (unless it already is), like Lightroom. */
+function libContextMenu(e, it, index, list) {
+  e.preventDefault();
+  if (!S.selection.has(it.id)) { S.selection = new Set([it.id]); D.libAnchor = it.id; render(); }
+  const sel = S.studio.filter(x => S.selection.has(x.id)), n = sel.length;
+  const K = MOD_KEY, inStack = sel.some(x => libOf(x).stack != null);
+  const albumItems = D.albums.slice(-4).map(a => ({ label: 'Add to album “' + a.name + '”', onclick: () => addToAlbum(a.id, sel) }));
+  const inAlbum = D.col && D.col.t === 'a' ? [{ label: 'Remove from this album', onclick: () => removeFromAlbum(D.col.id, sel) }] : [];
+  const p = libOf(it).path;
+  const editors = typeof externalEditorItems === 'function' ? externalEditorItems(sel) : [];
+  menuAt(e.clientX, e.clientY, [
+    { label: 'Copy edits', key: K + 'Shift+C', disabled: n !== 1, onclick: libCopy },
+    { label: n > 1 ? 'Paste edits to ' + n + ' photos' : 'Paste edits', key: K + 'Shift+V', disabled: !S.clipboard, onclick: libPaste },
+    { label: 'Paste only some parts…', disabled: !S.clipboard, onclick: () => { const el = document.querySelector('[data-paste-parts]'); if (el) el.scrollIntoView({ block: 'center' }); toast('Pick the parts in “Copy & paste edits” on the right, then paste'); } },
+    { label: 'Reset edits', key: K + 'Shift+R', disabled: !sel.some(x => x.params), onclick: libReset },
+    '-',
+    { label: 'Make virtual copy', key: IS_MAC ? "⌘'" : "Ctrl+'", onclick: () => makeVirtualCopy(sel) },
+    ...albumItems,
+    { label: D.albums.length ? 'New album from selected…' : 'Add to new album…', onclick: newAlbumFromSelection },
+    ...inAlbum,
+    inStack ? { label: 'Unstack', key: K + 'Shift+G', onclick: () => unstackSelected(sel) } : { label: 'Stack selected', key: K + 'G', disabled: n < 2, onclick: () => stackSelected(sel) },
+    '-',
+    ...editors,
+    { label: 'Show in folder', disabled: !p || !DESK, onclick: () => DESK.showItem(p) },
+    '-',
+    { label: 'Remove from Library', key: IS_MAC ? '⌫' : 'Delete', danger: true, onclick: libRemove },
+  ]);
 }
