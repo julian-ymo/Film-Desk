@@ -106,8 +106,34 @@ jobs:
           path: desktop/scripts/fixtures/face-heifenc.heic
           retention-days: 1
 
+  # Real camera RAW files for the installed-app test (public-domain CC0 samples from raw.pixls.us). Cached.
+  real-samples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: desktop/scripts/fixtures/real
+          key: real-samples-${{ hashFiles('desktop/scripts/fetch-real-samples.js') }}
+      - name: Download real camera files
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: node desktop/scripts/fetch-real-samples.js
+      - name: Show samples
+        shell: bash
+        run: ls -la desktop/scripts/fixtures/real && cat desktop/scripts/fixtures/real/samples.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: real-samples
+          path: desktop/scripts/fixtures/real
+          retention-days: 1
+
   build:
-    needs: [raw16, nafnet64, heic-sample]
+    needs: [raw16, nafnet64, heic-sample, real-samples]
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
@@ -158,6 +184,10 @@ jobs:
         with:
           name: heic-sample
           path: desktop/scripts/fixtures
+      - uses: actions/download-artifact@v5
+        with:
+          name: real-samples
+          path: desktop/scripts/fixtures/real
       - name: Make an Apple-style HEIC (Mac)
         if: runner.os == 'macOS'
         working-directory: desktop
@@ -217,9 +247,10 @@ jobs:
       - name: Check the installed app
         working-directory: desktop
         shell: bash
-        timeout-minutes: 6
+        timeout-minutes: 30
         env:
           LUMORA_SMOKE: '1'
+          LUMORA_SMOKE_REAL: '1'
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
             APP="dist/win-unpacked/Lumora Film.exe"; RES="dist/win-unpacked/resources"
@@ -233,7 +264,7 @@ jobs:
           test -d "$RES/app.asar.unpacked/node_modules/libheif-js"
           test -f "$RES/app.asar.unpacked/ai/manifest.json"
           LUMORA_FIXTURES="$PWD/scripts/fixtures" "$APP" > packed-smoke.log 2>&1 || true
-          grep -E "^\[(smoke|page)\]" packed-smoke.log || tail -40 packed-smoke.log
+          grep -E "^\[(smoke|page)\]" packed-smoke.log | cut -c1-2000 || tail -40 packed-smoke.log
           grep -q "^\[smoke\] PASSED" packed-smoke.log
 
       - uses: actions/upload-artifact@v6

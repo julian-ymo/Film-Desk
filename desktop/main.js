@@ -636,7 +636,7 @@ const smokeCsp = []; // page messages about the Content Security Policy (blocked
 const FIXTURES = process.env.LUMORA_FIXTURES || path.join(__dirname, 'scripts', 'fixtures'); // the build's test pictures (not in the installer)
 async function smokeTest() {
   const out = (msg) => process.stdout.write('[smoke] ' + msg + '\n');
-  const timer = setTimeout(() => { out('TIMEOUT'); app.exit(2); }, 180000);
+  const timer = setTimeout(() => { out('TIMEOUT'); app.exit(2); }, process.env.LUMORA_SMOKE_REAL ? 1500000 : 180000);
   const smokeFace = 'data:image/jpeg;base64,' + fs.readFileSync(path.join(FIXTURES, 'face-exif.jpg')).toString('base64');
   try {
     const r = await win.webContents.executeJavaScript(`(async () => {
@@ -701,6 +701,50 @@ async function smokeTest() {
       } catch (e) { t.error = String(e.message || e); }
       o.heic.push(t);
     }
+    // Real camera files (scripts/fixtures/real, public-domain samples from raw.pixls.us), in the packed app:
+    // each must give a grid thumbnail, develop (8-bit preview and 16-bit) to a real picture, and show its camera.
+    if (process.env.LUMORA_SMOKE_REAL) {
+      o.real = [];
+      const REAL = path.join(FIXTURES, 'real');
+      let samples = [];
+      try { samples = JSON.parse(fs.readFileSync(path.join(REAL, 'samples.json'), 'utf8')); } catch (_) { }
+      if (!samples.length) o.real.push({ error: 'no real camera files in this build' });
+      for (const smp of samples) {
+        const p = path.join(REAL, smp.file), t = { camera: smp.camera };
+        try {
+          const st = fs.statSync(p);
+          const th = await thumbMaker().get({ path: p, size: st.size, mtime: st.mtimeMs, raw: true }).catch(() => null);
+          t.thumb = th ? th.length : 0;
+          const id = String(++openId); opened.set(id, p);
+          const r = JSON.parse(await win.webContents.executeJavaScript(`(async () => {
+            const r = {};
+            try {
+              const f = new File([await (await fetch('__open/${id}')).blob()], ${JSON.stringify(smp.file)});
+              r.raw = await isRawBlob(f);
+              let t0 = performance.now();
+              const d = await developRaw(f, 1600, 1600);
+              r.ms8 = Math.round(performance.now() - t0); r.size = d.img.w + 'x' + d.img.h; r.full = d.fullW + 'x' + d.fullH;
+              let m = 0, q = 0, n = 0; const px = d.img.data;
+              for (let i = 0; i < px.length; i += 4 * 97) { const y = (px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114) / 255; m += y; q += y * y; n++; }
+              m /= n; r.mean = +m.toFixed(3); r.sd = +Math.sqrt(Math.max(0, q / n - m * m)).toFixed(3);
+              r.big = Math.max(d.img.w, d.img.h) >= 1000;
+              const ex = F.readExif(await f.arrayBuffer());
+              const g = (grp, tag) => ex && ex[grp] && ex[grp][tag] ? ex[grp][tag].val : null;
+              r.model = String(g('ifd0', 0x0110) || '').trim(); r.iso = g('exif', 0x8827); r.shutter = !!g('exif', 0x829A); r.fnum = !!g('exif', 0x829D); r.focal = !!g('exif', 0x920A);
+              const buf = await f.arrayBuffer(); t0 = performance.now();
+              const dev = await W.run('raw', { type: 'raw16', buf, maxEdge: 1024, space: 1 }, [buf]);
+              r.ms16 = Math.round(performance.now() - t0); r.size16 = dev.img16.w + 'x' + dev.img16.h;
+            } catch (e) { r.error = String((e && e.message) || e).slice(0, 200); }
+            return JSON.stringify(r);
+          })()`, true));
+          opened.delete(id);
+          Object.assign(t, r);
+          t.ok = !r.error && r.raw && r.big && r.mean > 0.03 && r.mean < 0.97 && r.sd > 0.02 && !!r.model && !!r.iso && t.thumb > 2000 && !!r.size16;
+        } catch (e) { t.error = String(e.message || e).slice(0, 200); }
+        o.real.push(t);
+        out('real ' + JSON.stringify(t));
+      }
+    }
     o.csp = smokeCsp.slice(0, 5);
     // The native AI (onnxruntime-node) inside the real app: the CLIP image encoder once.
     try {
@@ -722,9 +766,10 @@ async function smokeTest() {
     const raw16ok = o.raw16 && !o.raw16.error && o.raw16.levels > 300 && o.raw16.tiff;
     const faceOk = o.face && !o.face.error && o.face.found >= 1 && o.face.yunet >= 1;
     const heicOk = o.heic.length > 0 && o.heic.every(t => t.ok);
+    const realOk = !o.real || (o.real.length > 0 && o.real.every(t => t.ok));
     const native = o.native || {};
     const nativeOk = !native.error && !native.skipped && !!native.clip && !!(native.nafnet64 && native.nafnet64.ok);
-    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && faceOk && nativeOk && raw16ok && heicOk && !o.csp.length && /^\d+\.\d+\.\d+$/.test(o.version);
+    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && faceOk && nativeOk && raw16ok && heicOk && realOk && !o.csp.length && /^\d+\.\d+\.\d+$/.test(o.version);
     out(ok ? 'PASSED' : 'FAILED');
     clearTimeout(timer); app.exit(ok ? 0 : 1);
   } catch (e) { out('ERROR ' + (e && e.message || e)); clearTimeout(timer); app.exit(1); }
