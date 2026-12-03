@@ -44,7 +44,10 @@
       const ptr = x.fd_malloc(bytes.length);
       if (!ptr) throw new Error('Not enough memory for this RAW file');
       new Uint8Array(ins.mem().buffer, ptr, bytes.length).set(bytes);
-      const info = new Int32Array(ins.mem().buffer, x.fd_info(ptr, bytes.length), 3).slice();
+      // Call first, then take the memory: the call can grow the WebAssembly memory, which replaces its buffer
+      // (taking the buffer first broke big files — about 30 MB and up — with "detached ArrayBuffer").
+      const ip = x.fd_info(ptr, bytes.length);
+      const info = new Int32Array(ins.mem().buffer, ip, 3).slice();
       if (!info[0]) throw new Error('Not a RAW file this decoder can read (' + strErr(info[2]) + ')');
       const full = Math.max(info[0], info[1]), maxEdge = o.maxEdge || 0;
       const half = maxEdge > 0 && maxEdge * 2 <= full ? 1 : 0;

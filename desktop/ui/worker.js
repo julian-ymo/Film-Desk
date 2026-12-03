@@ -56,7 +56,7 @@ importScripts('web/worker.js?v=12', 'engine-gpu.js?v=1', 'engine-desk.js?v=3');
   };
   // ---------------------------------------------------------------- 16-bit develop and export
   function raw16(m) {
-    try { if (typeof FDR16 === 'undefined') importScripts('raw16.js?v=1'); } catch (err) { self.postMessage({ type: 'error', job: m.job, message: '16-bit RAW support is not in this build' }); return; }
+    try { if (typeof FDR16 === 'undefined') importScripts('raw16.js?v=2'); } catch (err) { self.postMessage({ type: 'error', job: m.job, message: '16-bit RAW support is not in this build' }); return; }
     FDR16.develop(new Uint8Array(m.buf), { maxEdge: m.maxEdge || 0, space: m.space || 1, linear: m.linear }).then(img => {
       self.postMessage({ type: 'rawDone', job: m.job, img16: { w: img.w, h: img.h, buf: img.data.buffer }, fullW: img.fullW, fullH: img.fullH }, [img.data.buffer]);
     }).catch(err => self.postMessage({ type: 'error', job: m.job, message: String(err && err.message || err) }));
