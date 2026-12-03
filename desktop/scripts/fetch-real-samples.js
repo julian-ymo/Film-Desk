@@ -69,16 +69,20 @@ async function sizeOf(href) {
   // Samples the site marks as NOT public domain are skipped.
   let nonCc0 = '';
   try { nonCc0 = await text('https://raw.pixls.us/?noncc0'); } catch (e) { console.log('non-CC0 list not reachable:', e.message); }
-  const makes = await list(BASE);
+  // The full file list: the site's git mirror (names only), made by the workflow:
+  //   GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --no-checkout https://raw.pixls.us/data.lfs.git && git ls-tree -r --name-only HEAD
+  const tree = fs.readFileSync(process.env.REAL_TREE || 'tree.txt', 'utf8').split('\n').map(x => x.trim()).filter(Boolean)
+    .map(p => p.split('/')).filter(x => x.length === 3);
+  console.log(tree.length + ' files on the site');
   const got = [];
   for (const [label, makeRe, modelRe, ext] of WANT) {
     try {
-      const make = makes.find(x => x.dir && makeRe.test(x.name));
-      if (!make) { console.log(label + ': make not on the site'); continue; }
-      const models = await list(make.href);
-      const model = models.find(x => x.dir && modelRe.test(x.name));
-      if (!model) { console.log(label + ': model not on the site (' + models.filter(x => x.dir).map(x => x.name).join(', ') + ')'); continue; }
-      const files = (await list(model.href)).filter(x => !x.dir && x.name.toLowerCase().endsWith('.' + ext) && !nonCc0.includes(x.name)).slice(0, 12);
+      const cands = tree.filter(([mk, md, fn]) => makeRe.test(mk) && modelRe.test(md) && fn.toLowerCase().endsWith('.' + ext) && !nonCc0.includes(fn));
+      if (!cands.length) {
+        const models = [...new Set(tree.filter(([mk]) => makeRe.test(mk)).map(x => x[1]))];
+        console.log(label + ': not on the site (' + models.join(', ').slice(0, 600) + ')'); continue;
+      }
+      const files = cands.slice(0, 12).map(([mk, md, fn]) => ({ name: fn, href: BASE + [mk, md, fn].map(encodeURIComponent).join('/'), size: NaN }));
       for (const x of files) x.size = await sizeOf(x.href);
       files.sort((a, b) => (a.size || 1e12) - (b.size || 1e12));
       const f = files.find(x => !(x.size > MAX_BYTES));

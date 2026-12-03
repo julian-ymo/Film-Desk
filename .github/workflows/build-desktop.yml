@@ -122,7 +122,14 @@ jobs:
           key: real-samples-${{ hashFiles('desktop/scripts/fetch-real-samples.js') }}
       - name: Download real camera files
         if: steps.cache.outputs.cache-hit != 'true'
-        run: node desktop/scripts/fetch-real-samples.js
+        shell: bash
+        run: |
+          export GIT_LFS_SKIP_SMUDGE=1
+          git clone --depth 1 --no-checkout --filter=blob:none https://raw.pixls.us/data.lfs.git rpu \
+            || git clone --depth 1 --no-checkout https://raw.pixls.us/data.lfs.git rpu
+          git -C rpu ls-tree -r --name-only HEAD > tree.txt
+          wc -l tree.txt
+          REAL_TREE=tree.txt node desktop/scripts/fetch-real-samples.js
       - name: Show samples
         shell: bash
         run: ls -la desktop/scripts/fixtures/real && cat desktop/scripts/fixtures/real/samples.json
