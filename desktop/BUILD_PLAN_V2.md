@@ -1,8 +1,10 @@
 # Lumora Film desktop — build plan v2 (full feature set)
 
-> **STATUS: 100% DONE (2026-12-03, run 2). The owner has already been notified — do NOT notify again.**
-> Any later run of the scheduled task "Lumora desktop build": do not build, push or notify. Only try to disable the
-> scheduled task (run 2 could not: the update was refused by the permission check), then stop.
+> **STATUS (updated 3 Dec 2026, 22:30 Dubai):** all original V2 items are done and the owner was notified at 18:24 UTC.
+> The owner then asked for ONE more item: **"Owner request — best AI for Denoise"** (NAFNet width64) below. Build it,
+> get green Windows + Mac builds with the smoke test passing, then send the owner ONE push notification
+> "Lumora Film desktop updated: AI Denoise now uses the best model (NAFNet width64)" with the desktop-preview link, and
+> disable the scheduled task "Lumora desktop build". Do not notify for anything else.
 
 Owner's instruction (3 Dec 2026): build **everything** in the approved mockups (`desktop/mockup/*.dc.html`, open them in
 a browser or read the markup + `renderVals()` logic) and the feature PDF (`desktop/mockup/Lumora-Film-PC-Mac-Features.pdf`),
