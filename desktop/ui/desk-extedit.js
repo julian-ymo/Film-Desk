@@ -120,6 +120,7 @@ async function extSaved(o) {
   }
   const src = itemById(job.src);
   const [it] = await addToLibrary([file], null);
+  if (!it) return;
   job.result[o.path] = it.id;
   const L = libOf(it);
   L.path = o.path;

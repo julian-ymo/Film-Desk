@@ -246,11 +246,35 @@ function newItemId() {
   return lastDeskId;
 }
 
+/** HEIC/HEIF (iPhone and many Android phones): the editor works on a high-quality JPEG made from it, with the camera
+ *  details and colour profile kept (heic.js in the app). The original file is not changed. */
+const HEIC_NAME = /\.(heic|heif|hif)$/i;
+async function heicBytes(f) {
+  const b = new Uint8Array(await f.slice(0, 64).arrayBuffer());
+  if (b.length < 16 || String.fromCharCode(b[4], b[5], b[6], b[7]) !== 'ftyp') return false;
+  const brands = [];
+  const end = Math.min(b.length, ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0);
+  for (let o = 8; o + 4 <= end; o += 4) if (o !== 12) brands.push(String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]));
+  if (brands.includes('avif') || brands.includes('avis')) return false;
+  return brands.some(x => /^(heic|heix|hevc|hevx|heim|heis|hevm|hevs)$/.test(x));
+}
+async function fromHeic(f) {
+  const named = HEIC_NAME.test(f.name || ''), real = await heicBytes(f);
+  if (!named && !real) return f;
+  const name = (f.name || 'Photo').replace(HEIC_NAME, '') + '.jpg';
+  if (!real) return new File([f], name, { type: 'image/jpeg', lastModified: f.lastModified }); // already converted by the app
+  if (!DESK || !DESK.heicToJpeg) throw new Error('HEIC photos open in the desktop app');
+  const r = await DESK.heicToJpeg(await f.arrayBuffer());
+  if (!r || r.error) throw new Error((r && r.error) || 'Could not open this HEIC photo');
+  return new File([r.jpg], name, { type: 'image/jpeg', lastModified: f.lastModified });
+}
+
 /** Adds photo files to the Library (newest first), optionally with a recipe. Returns the new items. */
 async function addToLibrary(files, recipe, onStep, addedAt) {
   const items = [], base = addedAt || Date.now();
   for (let i = 0; i < files.length; i++) {
-    const f = files[i];
+    let f = files[i];
+    try { f = await fromHeic(f); } catch (e) { toast((f.name || 'Photo') + ': ' + (e.message || 'could not be opened')); if (onStep) onStep(i + 1); continue; }
     const raw = await isRawBlob(f);
     const params = recipe ? M.withGeometryOf(recipe.params, M.defaults()) : null;
     const it = { id: newItemId(), name: f.name || 'Photo', added: base + files.length - i, params: params && !M.isDefault(params) ? params : null, blob: f, thumb: null, raw };
@@ -323,7 +347,7 @@ async function runImport(plan) {
 /** Files dropped, pasted or opened go straight into the Library (and get selected there). */
 async function importDropped(files) {
   const list = [];
-  for (const f of Array.from(files || [])) if (/^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|avif|gif|bmp|tiff?)$/i.test(f.name) || await isRawBlob(f)) list.push(f);
+  for (const f of Array.from(files || [])) if (/^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|hif|avif|gif|bmp|tiff?)$/i.test(f.name) || await isRawBlob(f)) list.push(f);
   if (!list.length) { toast('No photos found'); return; }
   const items = await addToLibrary(list, null);
   if (SCREEN_OF[D.module] === 'editor') { commit(); flushSave(); }

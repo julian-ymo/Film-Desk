@@ -11,7 +11,10 @@ const AI_DIR = path.join(__dirname, 'ai');     // offline AI: onnxruntime-web + 
 const SCHEME = 'app';
 const ORIGIN = SCHEME + '://lumora';
 const WEBSITE = 'https://julian-ymo.github.io/lumora-film';
-const RELEASES = 'https://github.com/julian-ymo/Film-Desk/releases/latest';
+// Desktop builds live on their own release (the repo's "latest" release is the Android APK).
+const DESKTOP_RELEASE = 'https://github.com/julian-ymo/Film-Desk/releases/tag/desktop-preview';
+const DESKTOP_DOWNLOADS = 'https://github.com/julian-ymo/Film-Desk/releases/download/desktop-preview';
+const RELEASES = DESKTOP_RELEASE;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -20,7 +23,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.woff': 'font/woff', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
 };
-const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '.tif', '.tiff', '.raf', '.dng', '.cr2', '.cr3', '.crw',
+const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '.hif', '.tif', '.tiff', '.raf', '.dng', '.cr2', '.cr3', '.crw',
   '.nef', '.nrw', '.arw', '.srf', '.sr2', '.orf', '.rw2', '.raw', '.pef', '.srw', '.3fr', '.fff', '.iiq', '.rwl', '.x3f', '.erf', '.kdc',
   '.dcr', '.mrw', '.mos', '.mef']);
 
@@ -71,13 +74,59 @@ function flushOpen() {
 }
 
 // ---------------------------------------------------------------- serving the web app
+// Content Security Policy for the app's pages: only the app's own files run (no scripts from the internet,
+// no inline scripts); WebAssembly is allowed for the RAW decoder and the offline AI. Workers keep their own rules.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data:",
+  "media-src 'self' blob: data:",
+  "font-src 'self' data:",
+  "connect-src 'self' blob: data:",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+// HEIC/HEIF photos (iPhone and many Android phones) are handed to the editor as high-quality JPEGs (heic.js).
+let heicConv = null;
+function heic() {
+  if (heicConv) return heicConv;
+  const { makeHeic } = require('./heic.js');
+  const unpacked = p => p.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1'); // the decoder runs from the unpacked copy
+  heicConv = makeHeic({
+    workerPath: unpacked(path.join(__dirname, 'heic-worker.js')),
+    cacheDir: path.join(thumbsDir(), 'heic'),
+    encode: ({ w, h, bgra, quality }) => {
+      const im = nativeImage.createFromBitmap(bgra, { width: w, height: h });
+      return im.isEmpty() ? null : im.toJPEG(quality);
+    },
+  });
+  return heicConv;
+}
+const isHeicPath = p => /\.(heic|heif|hif)$/i.test(p);
+async function readPhoto(p) {
+  if (isHeicPath(p)) {
+    const head = Buffer.alloc(64), fd = await fs.promises.open(p, 'r');
+    try { await fd.read(head, 0, 64, 0); } finally { await fd.close(); }
+    if (require('./heic.js').sniff(head)) return heic().fromPath(p);
+  }
+  return fs.promises.readFile(p);
+}
+ipcMain.handle('heic:toJpeg', async (_e, buf) => {
+  try { return { jpg: await heic().toJpeg(Buffer.from(buf)) }; } catch (e) { return { error: String((e && e.message) || e) }; }
+});
+
 async function serve(request) {
   const url = new URL(request.url);
   let rel = decodeURIComponent(url.pathname);
   if (rel.startsWith('/__open/')) {
     const p = opened.get(rel.slice(8));
     if (!p) return new Response('Not found', { status: 404 });
-    try { return new Response(await fs.promises.readFile(p), { headers: { 'content-type': 'application/octet-stream' } }); }
+    try { return new Response(await readPhoto(p), { headers: { 'content-type': 'application/octet-stream' } }); }
     catch (e) { return new Response('Not found', { status: 404 }); }
   }
   if (rel.startsWith('/__src/')) return serveSource(rel.slice(7), false);
@@ -92,8 +141,10 @@ async function serve(request) {
     if (!file.startsWith(dir + path.sep)) continue;
     try {
       const data = await fs.promises.readFile(file);
-      const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
-      return new Response(data, { headers: { 'content-type': type, 'cache-control': 'no-cache' } });
+      const ext = path.extname(file).toLowerCase(), type = MIME[ext] || 'application/octet-stream';
+      const headers = { 'content-type': type, 'cache-control': 'no-cache' };
+      if (ext === '.html') headers['content-security-policy'] = CSP;
+      return new Response(data, { headers });
     } catch (e) { /* try the next folder */ }
   }
   return new Response('Not found', { status: 404 });
@@ -129,6 +180,7 @@ function versionNewer(a, b) { // is a newer than b?
 }
 // Windows: download in the background and offer a restart.
 // Mac: unsigned apps cannot replace themselves, so offer the download page instead.
+// Both read the desktop release only (desktop-preview), never the APK releases.
 async function checkForUpdates(manual) {
   if (!app.isPackaged) { if (manual) dialog.showMessageBox(win, { message: 'Updates are checked in the installed app.' }); return; }
   if (process.platform === 'win32' && getUpdater()) {
@@ -150,17 +202,17 @@ async function checkForUpdates(manual) {
     } catch (e) { if (manual) dialog.showMessageBox(win, { type: 'warning', message: 'Could not check for updates.', detail: String(e.message || e) }); }
     return;
   }
+  // Mac: the Mac build uploads mac-version.json next to its .dmg files once they are ready.
   try {
-    const res = await fetch('https://api.github.com/repos/julian-ymo/Film-Desk/releases/latest', { headers: { accept: 'application/vnd.github+json' } });
-    const rel = await res.json();
-    const latest = (rel && parseVersion(rel.name) ? rel.name : (rel && rel.tag_name)) || '';
-    const hasMac = rel && Array.isArray(rel.assets) && rel.assets.some(a => /\.dmg$/i.test(a.name));
-    if (hasMac && versionNewer(latest, app.getVersion())) {
+    const res = await fetch(DESKTOP_DOWNLOADS + '/mac-version.json', { cache: 'no-store' });
+    const rel = res.ok ? await res.json() : null;
+    const latest = (rel && rel.version) || '';
+    if (latest && versionNewer(latest, app.getVersion())) {
       const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['Download', 'Later'], defaultId: 0, cancelId: 1,
-        message: `Lumora Film ${parseVersion(latest).slice(0, 2).join('.')} is available`, detail: 'Download the new version and drag it into Applications. Your photos and recipes are kept.' });
+        message: `Lumora Film ${latest} is available`, detail: 'Download the new version and drag it into Applications. Your photos and recipes are kept.' });
       if (r.response === 0) shell.openExternal(RELEASES);
     } else if (manual) {
-      dialog.showMessageBox(win, { message: `You have the latest version (${app.getVersion()}).` });
+      dialog.showMessageBox(win, { message: res.ok ? `You have the latest version (${app.getVersion()}).` : 'Could not check for updates.', detail: res.ok ? '' : 'The download page could not be reached. Try again later.' });
     }
   } catch (e) { if (manual) dialog.showMessageBox(win, { type: 'warning', message: 'Could not check for updates.', detail: String(e.message || e) }); }
 }
@@ -353,8 +405,10 @@ function thumbMaker() {
   thumbs = makeThumbs({
     cacheDir: thumbsDir(),
     image: {
-      fromPath: process.platform === 'linux' ? null : (p, size) =>
+      // Windows shows a plain icon for HEIC when its optional HEIF extension is missing, so Lumora decodes those itself.
+      fromPath: process.platform === 'linux' ? null : (p, size) => (process.platform === 'win32' && isHeicPath(p)) ? Promise.resolve(null) :
         within(nativeImage.createThumbnailFromPath(p, { width: size, height: size }).then(toJpeg), 15000).then(b => b || null),
+      heic: p => heic().fromPath(p),
       shrink: (buf, size) => {
         const im = nativeImage.createFromBuffer(buf);
         if (im.isEmpty()) return null;
@@ -375,7 +429,7 @@ async function serveSource(id, preview) {
       if (!jpg) return new Response('No preview', { status: 404 });
       return new Response(jpg, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'max-age=86400' } });
     }
-    const buf = await fs.promises.readFile(f.path);
+    const buf = await readPhoto(f.path);
     return new Response(buf, { headers: { 'content-type': 'application/octet-stream' } });
   } catch (e) { return new Response('Not found', { status: 404 }); }
 }
@@ -552,6 +606,7 @@ function createWindow() {
     win.webContents.on('console-message', (e, level, message) => {
       const lv = e && e.level !== undefined ? e.level : level, msg = e && e.message !== undefined ? e.message : message;
       if (/^(2|3|warning|error)$/.test(String(lv))) process.stdout.write('[page] ' + msg + '\n');
+      if (/Content Security Policy|Content-Security-Policy/i.test(String(msg))) smokeCsp.push(String(msg).slice(0, 200));
     });
     win.webContents.once('did-finish-load', () => setTimeout(smokeTest, 3000));
   } else win.once('ready-to-show', () => win.show());
@@ -577,9 +632,12 @@ function createWindow() {
 
 // ---------------------------------------------------------------- build self-test (LUMORA_SMOKE=1)
 // Used by the build: opens the app hidden, runs the offline AI once on a test picture, prints the result and quits.
+const smokeCsp = []; // page messages about the Content Security Policy (blocked files or the "insecure" warning)
+const FIXTURES = process.env.LUMORA_FIXTURES || path.join(__dirname, 'scripts', 'fixtures'); // the build's test pictures (not in the installer)
 async function smokeTest() {
   const out = (msg) => process.stdout.write('[smoke] ' + msg + '\n');
-  const timer = setTimeout(() => { out('TIMEOUT'); app.exit(2); }, 120000);
+  const timer = setTimeout(() => { out('TIMEOUT'); app.exit(2); }, 180000);
+  const smokeFace = 'data:image/jpeg;base64,' + fs.readFileSync(path.join(FIXTURES, 'face-exif.jpg')).toString('base64');
   try {
     const r = await win.webContents.executeJavaScript(`(async () => {
       const res = { ui: typeof deskBoot === 'function', engine: typeof FDE === 'object' && typeof FDE.subjectWarp === 'function' };
@@ -595,11 +653,15 @@ async function smokeTest() {
         for (let y = 0; y < 320; y++) for (let x = 0; x < 320; x++) { const v = m.mask[y * 320 + x]; if (Math.hypot(x - 160, y - 180) < 60) inside += v; else if (Math.hypot(x - 160, y - 180) > 110) outside += v; }
         res.subject = { inside: Math.round(inside / 11310), outside: Math.round(outside / (102400 - 38013)) };
       } catch (e) { res.subject = { error: (e.code || '') + ' ' + (e.message || String(e)) }; }
+      // Faces: a real portrait (NASA, public domain) must give a face with both detectors.
       try {
-        const f = document.createElement('canvas'); f.width = 320; f.height = 240;
-        const fd = f.getContext('2d').getImageData(0, 0, 320, 240).data;
-        const r2 = await run('face', { w: 320, h: 240, buf: fd.slice().buffer });
-        res.face = { found: r2.faces.length };
+        const bmp = await createImageBitmap(await (await fetch(${JSON.stringify(smokeFace)})).blob());
+        const fit = (W, H) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+          const k = Math.min(W / bmp.width, H / bmp.height), w = bmp.width * k, h = bmp.height * k; g.drawImage(bmp, (W - w) / 2, (H - h) / 2, w, h); return g.getImageData(0, 0, W, H).data; };
+        const r2 = await run('face', { w: 320, h: 240, buf: fit(320, 240).slice().buffer });
+        res.face = { found: r2.faces.length, score: r2.faces[0] ? +r2.faces[0].score.toFixed(2) : 0 };
+        const r3 = await run('yunet', { w: 640, h: 640, buf: fit(640, 640).slice().buffer });
+        res.face.yunet = r3.faces.length;
       } catch (e) { res.face = { error: (e.code || '') + ' ' + (e.message || String(e)) }; }
       w.terminate();
       // 16-bit RAW develop + 16-bit render (ai/libraw16.wasm) on a synthetic DNG.
@@ -616,6 +678,30 @@ async function smokeTest() {
       return JSON.stringify(res);
     })()`, true);
     const o = JSON.parse(r);
+    o.version = app.getVersion();
+    // HEIC/HEIF: every sample the build made (scripts/fixtures/*.heic) must open upright, with its colours,
+    // camera details and colour profile kept.
+    o.heic = [];
+    const heicFiles = fs.existsSync(FIXTURES) ? fs.readdirSync(FIXTURES).filter(f => /\.heic$/i.test(f)) : [];
+    if (!heicFiles.length) o.heic.push({ error: 'no HEIC sample in this build' });
+    const ref = nativeImage.createFromBuffer(fs.readFileSync(path.join(FIXTURES, 'face-exif.jpg')));
+    const means = im => { const b = im.toBitmap(), n = b.length / 4, m = [0, 0, 0]; for (let i = 0; i < b.length; i += 4) { m[0] += b[i + 2]; m[1] += b[i + 1]; m[2] += b[i]; } return m.map(v => Math.round(v / n)); }; // toBitmap is BGRA
+    const refMean = means(ref);
+    for (const f of heicFiles) {
+      const t = { file: f };
+      try {
+        const t0 = Date.now(), jpg = await heic().toJpeg(fs.readFileSync(path.join(FIXTURES, f)));
+        const im = nativeImage.createFromBuffer(jpg), sz = im.getSize(), m = means(im);
+        t.ms = Date.now() - t0; t.size = sz.width + 'x' + sz.height; t.rgb = m; t.ref = refMean;
+        t.camera = /LumoraTest/.test(jpg.toString('latin1', 0, 4000));
+        t.icc = jpg.includes(Buffer.from('ICC_PROFILE', 'latin1'));
+        const orient = require('./thumbs.js').jpegOrientation(jpg);
+        t.orientation = orient;
+        t.ok = sz.width === 400 && sz.height === 400 && m.every((v, i) => Math.abs(v - refMean[i]) <= 14) && t.camera && orient <= 1;
+      } catch (e) { t.error = String(e.message || e); }
+      o.heic.push(t);
+    }
+    o.csp = smokeCsp.slice(0, 5);
     // The native AI (onnxruntime-node) inside the real app: the CLIP image encoder once.
     try {
       const inf = aiNative.info();
@@ -633,8 +719,12 @@ async function smokeTest() {
       } else o.native.nafnet64 = { skipped: 'not in this build' };
     } catch (e) { o.native = { error: String(e.message || e) }; }
     out(JSON.stringify(o));
-    const raw16ok = o.raw16 && (o.raw16.error ? /not in this build/.test(o.raw16.error) : o.raw16.levels > 300 && o.raw16.tiff);
-    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && o.face && !o.face.error && !(o.native && o.native.error) && raw16ok && !(o.native && o.native.nafnet64 && o.native.nafnet64.ok === false);
+    const raw16ok = o.raw16 && !o.raw16.error && o.raw16.levels > 300 && o.raw16.tiff;
+    const faceOk = o.face && !o.face.error && o.face.found >= 1 && o.face.yunet >= 1;
+    const heicOk = o.heic.length > 0 && o.heic.every(t => t.ok);
+    const native = o.native || {};
+    const nativeOk = !native.error && !native.skipped && !!native.clip && !!(native.nafnet64 && native.nafnet64.ok);
+    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && faceOk && nativeOk && raw16ok && heicOk && !o.csp.length && /^\d+\.\d+\.\d+$/.test(o.version);
     out(ok ? 'PASSED' : 'FAILED');
     clearTimeout(timer); app.exit(ok ? 0 : 1);
   } catch (e) { out('ERROR ' + (e && e.message || e)); clearTimeout(timer); app.exit(1); }

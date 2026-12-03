@@ -3,6 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 const AI = path.join(__dirname, '..', 'ai');
+// On the Mac build machine the log is a non-blocking pipe: a burst of output fails with EAGAIN. Write it blocking.
+for (const st of [process.stdout, process.stderr]) { try { if (st._handle && st._handle.setBlocking) st._handle.setBlocking(true); } catch (_) { } }
 
 const FEEDS = {
   subject: [[1, 3, 320, 320]],
@@ -25,12 +27,17 @@ const FEEDS = {
   let failed = 0;
   Object.assign(manifest, JSON.parse(fs.readFileSync(path.join(AI, 'manifest.json'), 'utf8')));
   let ort;
-  try { ort = require('onnxruntime-web'); } catch (e) { console.log('onnxruntime-web missing:', e.message); return; }
+  try { ort = require('onnxruntime-web'); } catch (e) { console.log('onnxruntime-web missing:', e.message); process.exit(1); }
+  if (!nativeOk) failed++;
+  // Smart keywords (CLIP text) and the lens database must be in the installer too.
+  if (!manifest.clipText) { failed++; console.log('clip keywords: FAILED (missing)'); }
+  if (!manifest.lensfun) { failed++; console.log('lens database: FAILED (missing)'); }
   ort.env.wasm.numThreads = 1;
   ort.env.logLevel = 'error';
   for (const [id, info] of Object.entries(manifest.models)) {
     if (nativeOk && BIG.has(id)) continue;
-    if (!info) { console.log(id + ': skipped (not downloaded)'); continue; }
+    if (!info) { failed++; console.log(id + ': FAILED (not downloaded)'); continue; }
+    for (let attempt = 1; attempt <= 2; attempt++) {
     const t0 = Date.now();
     try {
       const s = await ort.InferenceSession.create(fs.readFileSync(path.join(AI, info.file)), { executionProviders: ['wasm'] });
@@ -47,8 +54,16 @@ const FEEDS = {
       info.outputs = Object.keys(out);
       info.input = s.inputNames[0];
       info.runMs = Date.now() - t1;
-    } catch (e) { failed++; info.error = String(e.message || e).slice(0, 300); console.log(id + ': FAILED', info.error); }
+      delete info.error;
+      break;
+    } catch (e) {
+      const msg = String(e.message || e).slice(0, 300);
+      if (attempt === 1 && /EAGAIN/.test(msg)) { console.log(id + ': output hiccup (EAGAIN), trying again'); continue; }
+      failed++; console.log(id + ': FAILED', msg);
+    }
+    }
   }
   fs.writeFileSync(path.join(AI, 'manifest.json'), JSON.stringify(manifest, null, 2));
   console.log(failed ? 'AI smoke test: ' + failed + ' model(s) failed' : 'AI smoke test passed');
+  if (failed) process.exit(1);
 })().catch(e => { console.error('AI smoke test FAILED:', e); process.exit(1); });

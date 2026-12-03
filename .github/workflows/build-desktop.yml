@@ -85,8 +85,29 @@ jobs:
             nafnet64-out/NAFNet-LICENSE.txt
           retention-days: 1
 
+  # HEIC test picture for the app's self-test (libheif's own encoder, as Android phones and other cameras write them).
+  heic-sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Make face-heifenc.heic
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libheif-examples
+          sudo apt-get install -y -qq libheif-plugin-x265 || true
+          heif-enc --version || true
+          heif-enc -q 90 -o desktop/scripts/fixtures/face-heifenc.heic desktop/scripts/fixtures/face-exif.jpg
+          node desktop/scripts/heic-check.js desktop/scripts/fixtures/face-heifenc.heic
+      - uses: actions/upload-artifact@v6
+        with:
+          name: heic-sample
+          path: desktop/scripts/fixtures/face-heifenc.heic
+          retention-days: 1
+
   build:
-    needs: [raw16, nafnet64]
+    needs: [raw16, nafnet64, heic-sample]
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
@@ -103,6 +124,7 @@ jobs:
             files: |
               desktop/dist/LumoraFilm-Mac-arm64.dmg
               desktop/dist/LumoraFilm-Mac-x64.dmg
+              desktop/dist/mac-version.json
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -120,6 +142,29 @@ jobs:
       - name: Install
         working-directory: desktop
         run: npm install --no-audit --no-fund
+
+      # Every build gets its own version (1.4.<build number>), so installed apps can tell a new build from theirs.
+      - name: Set version
+        working-directory: desktop
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')").${{ github.run_number }}
+          npm pkg set version="$V"
+          echo "LUMORA_VERSION=$V" >> "$GITHUB_ENV"
+          echo "Version $V"
+
+      # HEIC test pictures: one from libheif's encoder (heic-sample job), one from the Mac's own (sips, Apple-style).
+      - uses: actions/download-artifact@v5
+        with:
+          name: heic-sample
+          path: desktop/scripts/fixtures
+      - name: Make an Apple-style HEIC (Mac)
+        if: runner.os == 'macOS'
+        working-directory: desktop
+        shell: bash
+        run: |
+          sips -s format heic scripts/fixtures/face-exif.jpg --out scripts/fixtures/face-sips.heic
+          node scripts/heic-check.js scripts/fixtures/face-sips.heic
 
       # "Best" AI Denoise model from the nafnet64 job (fetch-ai.js adds it to the manifest when it is there).
       - uses: actions/download-artifact@v5
@@ -145,25 +190,50 @@ jobs:
       - name: Check offline AI
         working-directory: desktop
         shell: bash
-        continue-on-error: true
         timeout-minutes: 30
         run: node scripts/ai-smoke.js
 
-      # Opens the real app hidden and runs the offline AI inside it (never blocks the installer).
+      # Opens the real app hidden and checks it: offline AI (faces on a real portrait), 16-bit RAW, GPU, HEIC,
+      # the Content Security Policy. A failure stops the build, so a broken installer is never published.
       - name: Check the app itself
         working-directory: desktop
         shell: bash
-        continue-on-error: true
-        timeout-minutes: 4
+        timeout-minutes: 6
         env:
           LUMORA_SMOKE: '1'
-        run: npx electron . 2>&1 | grep -E "^\[(smoke|page)\]" || true
+        run: |
+          npx electron . > smoke.log 2>&1 || true
+          grep -E "^\[(smoke|page)\]" smoke.log || tail -40 smoke.log
+          grep -q "^\[smoke\] PASSED" smoke.log
 
       - name: Build installer
         working-directory: desktop
         run: npm run ${{ matrix.script }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      # The installed app itself (packed, as people get it) runs the same self-test, and its update settings
+      # must point at the desktop release.
+      - name: Check the installed app
+        working-directory: desktop
+        shell: bash
+        timeout-minutes: 6
+        env:
+          LUMORA_SMOKE: '1'
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            APP="dist/win-unpacked/Lumora Film.exe"; RES="dist/win-unpacked/resources"
+            grep -q "provider: generic" "$RES/app-update.yml" && grep -q "releases/download/desktop-preview" "$RES/app-update.yml"
+            grep -q "version: $LUMORA_VERSION" dist/latest.yml
+          else
+            APP="$(ls -d dist/mac-arm64/*.app)/Contents/MacOS/Lumora Film"; RES="$(ls -d dist/mac-arm64/*.app)/Contents/Resources"
+            echo "{\"version\":\"$LUMORA_VERSION\"}" > dist/mac-version.json
+          fi
+          test -f "$RES/app.asar.unpacked/heic-worker.js"
+          test -d "$RES/app.asar.unpacked/node_modules/libheif-js"
+          LUMORA_FIXTURES="$PWD/scripts/fixtures" "$APP" > packed-smoke.log 2>&1 || true
+          grep -E "^\[(smoke|page)\]" packed-smoke.log || tail -40 packed-smoke.log
+          grep -q "^\[smoke\] PASSED" packed-smoke.log
 
       - uses: actions/upload-artifact@v6
         with:
@@ -192,3 +262,5 @@ jobs:
             --title "Lumora Film for Windows & Mac (preview)" \
             --notes "Preview builds of the desktop app. Windows: LumoraFilm-Setup.exe. Mac: LumoraFilm-Mac-arm64.dmg (Apple Silicon) or LumoraFilm-Mac-x64.dmg (Intel)." 2>/dev/null || true
           gh release upload desktop-preview $(echo "${{ matrix.files }}" | tr '\n' ' ') --clobber --repo "${{ github.repository }}"
+          gh release edit desktop-preview --repo "${{ github.repository }}" \
+            --notes "Lumora Film $LUMORA_VERSION for Windows & Mac. Windows: LumoraFilm-Setup.exe. Mac: LumoraFilm-Mac-arm64.dmg (Apple Silicon) or LumoraFilm-Mac-x64.dmg (Intel)." || true

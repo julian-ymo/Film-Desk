@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('lumoraDesktop', {
   chooseFolder: () => ipcRenderer.invoke('src:choose'),
   eject: root => ipcRenderer.invoke('src:eject', root),
   copyOriginals: (ids, opts) => ipcRenderer.invoke('src:copy', ids, opts),
+  heicToJpeg: buf => ipcRenderer.invoke('heic:toJpeg', buf),
   // Library
   filesExist: paths => ipcRenderer.invoke('lib:exists', paths),
   pickFile: name => ipcRenderer.invoke('lib:pickFile', name),
