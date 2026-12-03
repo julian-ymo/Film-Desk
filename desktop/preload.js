@@ -11,7 +11,12 @@ contextBridge.exposeInMainWorld('lumoraDesktop', {
   scan: root => ipcRenderer.invoke('src:scan', root),
   chooseFolder: () => ipcRenderer.invoke('src:choose'),
   eject: root => ipcRenderer.invoke('src:eject', root),
-  copyOriginals: ids => ipcRenderer.invoke('src:copy', ids),
+  copyOriginals: (ids, opts) => ipcRenderer.invoke('src:copy', ids, opts),
+  // Library
+  filesExist: paths => ipcRenderer.invoke('lib:exists', paths),
+  pickFile: name => ipcRenderer.invoke('lib:pickFile', name),
+  searchFiles: wanted => ipcRenderer.invoke('lib:search', wanted),
+  chooseDir: title => ipcRenderer.invoke('lib:chooseDir', title),
   // Export
   defaultExportDir: () => ipcRenderer.invoke('exp:defaultDir'),
   chooseExportDir: () => ipcRenderer.invoke('exp:chooseDir'),

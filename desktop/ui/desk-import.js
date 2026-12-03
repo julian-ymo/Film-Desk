@@ -90,8 +90,9 @@ function importSidebar() {
   return h('div', { class: 'd-side' },
     h('div', { class: 'd-scroll d-col', style: { flex: '1', padding: '14px 10px', gap: '2px' } },
       h('div', { class: 'd-cap', style: { padding: '0 10px 6px' } }, 'Library'),
-      h('button', { class: 'd-src' + (D.view === 'library' ? ' on' : ''), onclick: showLibrary }, ICONS.photos(),
+      h('button', { class: 'd-src' + (D.view === 'library' && !D.col ? ' on' : ''), onclick: () => { D.col = null; showLibrary(); } }, ICONS.photos(),
         h('span', { class: 'd-grow' }, 'All photos'), h('span', { class: 'd-mono d-muted', style: { fontSize: '11px' } }, String(S.studio.length))),
+      collectionGroups(),
       h('div', { class: 'd-cap', style: { padding: '18px 10px 6px' } }, 'Import from'),
       devices.length ? devices.map(d => src(d, d.kind === 'card' ? ICONS.card : ICONS.drive,
         h('span', { class: 'd-tag', style: { position: 'static', cursor: 'pointer' }, role: 'button', title: 'Eject ' + d.name,
@@ -234,14 +235,19 @@ async function runImport(plan) {
       importProgress(i, total);
       const p = plan[i];
       // Copy this original first (one at a time, so the progress bar moves and the card is read once).
+      let origPath = p.path || null;
       if (o.copy && DESK) {
-        try { const c = await DESK.copyOriginals([p.id]); if (c) copied = { copied: (copied ? copied.copied : 0) + (c.copied || 0), dir: c.dir }; } catch (_) { }
+        try {
+          const c = await DESK.copyOriginals([p.id]);
+          if (c) { copied = { copied: (copied ? copied.copied : 0) + (c.copied || 0), dir: c.dir }; if (c.paths && c.paths[p.id]) origPath = c.paths[p.id]; }
+        } catch (_) { }
       }
       try {
         const r = await fetch('__src/' + encodeURIComponent(p.id));
         if (!r.ok) throw new Error('read');
         const file = new File([await r.blob()], p.name, { lastModified: p.mtime || Date.now() });
         const items = await addToLibrary([file], recipe, null, base + i + 1);
+        if (items[0] && origPath) { libOf(items[0]).path = origPath; storeItem(items[0]); }
         // An unedited JPEG looks exactly like its grid thumbnail: reuse it so the Library shows it at once.
         if (!p.raw && !recipe && items[0]) {
           try { const t = await fetch('__preview/' + encodeURIComponent(p.id)); if (t.ok) { items[0].thumb = await t.blob(); storeItem(items[0]); } } catch (_) { }
@@ -314,7 +320,8 @@ function libraryCell(it, index, list) {
   const missing = S.missing.has(it.id);
   const cell = h('div', { class: 'd-cell' + (sel ? ' sel' : '') + (L.f === -1 ? ' rej' : ''), 'data-cell': it.id, title: it.name, role: 'option', 'aria-selected': String(sel),
     onclick: e => libClick(it.id, index, e, list), ondblclick: () => openInEditor(it.id, 'qmenu'),
-    oncontextmenu: e => { if (typeof libContextMenu === 'function') libContextMenu(e, it, index); } },
+    oncontextmenu: e => { if (typeof libContextMenu === 'function') libContextMenu(e, it, index, list); },
+    draggable: true, ondragstart: e => { if (!S.selection.has(it.id)) { S.selection = new Set([it.id]); D.libAnchor = it.id; } e.dataTransfer.setData('text/lumora-ids', [...S.selection].join(',')); e.dataTransfer.effectAllowed = 'copy'; } },
     url ? h('img', { class: 'th', src: url, alt: '', draggable: false }) : null,
     h('div', { class: 'd-check' }, sel ? ICONS.check() : null),
     vcN ? h('div', { class: 'd-tag vc' }, 'COPY ' + vcN) : null,

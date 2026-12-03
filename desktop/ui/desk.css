@@ -259,3 +259,11 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-chip button:hover { color: var(--d-text); }
 .d-chip.add { color: var(--d-amber-2); background: transparent; border: 1px dashed #4A4A4E; font-size: 11px; padding: 2px 8px; }
 .d-col > .d-search { flex: none; width: auto; max-width: none; margin-left: 0; }
+
+/* Sidebar collections */
+.d-colrow { padding-top: 5px !important; padding-bottom: 5px !important; font-size: 12.5px; }
+.d-colicon { width: 14px; color: var(--d-muted); font-size: 11px; text-align: center; flex: none; }
+.d-colrow.on .d-colicon { color: var(--d-amber-2); }
+.d-colrow.drop { outline: 2px dashed var(--d-amber); outline-offset: -2px; }
+.d-addbtn { width: 18px; height: 18px; border-radius: 4px; color: var(--d-muted); font-size: 14px; line-height: 1; }
+.d-addbtn:hover { color: var(--d-text); background: var(--d-chip); }

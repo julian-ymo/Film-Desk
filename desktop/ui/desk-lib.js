@@ -290,3 +290,156 @@ function calendarView(list) {
     h('div', { class: 'd-calhead' }, ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(t => h('span', null, t))),
     h('div', { class: 'd-calgrid' }, cells));
 }
+
+// ------------------------------------------------------------------ folders, albums and smart albums (left sidebar)
+D.col = null; // what the Library shows: null (all) · { t: 'f', path } · { t: 'a', id } · { t: 's', id }
+const pathSep = p => (p.indexOf('\\') >= 0 ? '\\' : '/');
+const dirOf = p => p.slice(0, Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')));
+/** Folders on disk holding the Library's originals, as an indented tree with photo counts. */
+function folderTree() {
+  const root = { kids: new Map(), n: 0, own: 0 };
+  S.studio.forEach(it => {
+    const p = libOf(it).path;
+    if (!p) return;
+    const sep = pathSep(p), parts = dirOf(p).split(/[\\/]/);
+    let node = root, acc = '';
+    parts.forEach((seg, i) => {
+      acc = i === 0 ? seg : acc + sep + seg;
+      if (!node.kids.has(seg)) node.kids.set(seg, { name: seg || sep, path: acc || sep, kids: new Map(), n: 0, own: 0 });
+      node = node.kids.get(seg); node.n++;
+    });
+    node.own++;
+  });
+  const out = [];
+  const walk = (node, depth) => { out.push({ name: node.name, path: node.path, n: node.n, depth }); [...node.kids.values()].sort((a, b) => a.name.localeCompare(b.name)).forEach(k => walk(k, depth + 1)); };
+  [...root.kids.values()].forEach(top => {
+    // Skip the long chain at the top (C:\Users\me\…): start one level above the first folder that matters.
+    let node = top, parent = null;
+    while (node.kids.size === 1 && !node.own) { parent = node; node = [...node.kids.values()][0]; }
+    walk(parent || node, 0);
+  });
+  return out.slice(0, 80);
+}
+function libCollectionTest() {
+  const c = D.col;
+  if (!c) return null;
+  if (c.t === 'f') { const pre = c.path + pathSep(c.path); return it => { const p = libOf(it).path; return !!p && p.startsWith(pre); }; }
+  if (c.t === 'a') return it => libOf(it).al.includes(c.id);
+  if (c.t === 's') { const sa = D.smart.find(x => x.id === c.id); return sa ? smartTest(sa.rule) : null; }
+  return null;
+}
+function libCollectionTitle() {
+  const c = D.col;
+  if (!c) return null;
+  const clear = () => { D.col = null; render(); };
+  if (c.t === 'f') return { title: c.path.split(/[\\/]/).pop() || c.path, sub: 'Folder on disk · ' + c.path, clear };
+  if (c.t === 'a') { const a = D.albums.find(x => x.id === c.id); return a ? { title: a.name, sub: 'Album · drag photos here to add', clear } : null; }
+  const s = D.smart.find(x => x.id === c.id);
+  return s ? { title: s.name, sub: 'Smart album · updates itself', clear } : null;
+}
+function libClearCollection() { D.col = null; }
+function showCollection(c) {
+  D.col = c; D.lf.day = '';
+  if (D.module !== 'import') setModule('import');
+  D.src = null; D.view = 'library'; D.srcPhotos = [];
+  render();
+}
+const newId = p => p + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+function newAlbumFromSelection() {
+  const items = S.studio.filter(it => S.selection.has(it.id));
+  const inp = h('input', { class: 'field', maxlength: 60, value: 'New album ' + (D.albums.length + 1), 'aria-label': 'Album name' });
+  const make = () => {
+    const a = { id: newId('a'), name: inp.value.trim() || 'New album ' + (D.albums.length + 1) };
+    D.albums = D.albums.concat([a]); saveAlbums();
+    items.forEach(it => { libOf(it).al.push(a.id); storeItem(it); });
+    showCollection({ t: 'a', id: a.id });
+    toast(items.length ? 'Album made from ' + plural(items.length, 'selected photo', 'selected photos') : 'Album made — drag photos onto it to add them');
+  };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { closeOverlays(); make(); } });
+  dialog(items.length ? 'New album from ' + plural(items.length, 'photo', 'photos') : 'New album', inp, [{ label: 'Cancel', color: C.muted, onclick: () => {} }, { label: 'Create', onclick: make }]);
+}
+function addToAlbum(albumId, items) {
+  const a = D.albums.find(x => x.id === albumId);
+  items = items.filter(it => !libOf(it).al.includes(albumId));
+  if (!a) return;
+  if (!items.length) { toast('Already in “' + a.name + '”'); return; }
+  libChange(items, L => { L.al.push(albumId); }, 'Added ' + plural(items.length, 'photo', 'photos') + ' to “' + a.name + '”');
+}
+function removeFromAlbum(albumId, items) {
+  const a = D.albums.find(x => x.id === albumId);
+  if (a) libChange(items, L => { L.al = L.al.filter(x => x !== albumId); }, 'Removed ' + plural(items.length, 'photo', 'photos') + ' from “' + a.name + '” — they stay in the Library');
+}
+function collectionMenu(e, kind, x) {
+  e.preventDefault();
+  const rename = () => {
+    const inp = h('input', { class: 'field', maxlength: 60, value: x.name, 'aria-label': 'Name' });
+    const ok = () => { x.name = inp.value.trim() || x.name; saveAlbums(); render(); };
+    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { closeOverlays(); ok(); } });
+    dialog('Rename', inp, [{ label: 'Cancel', color: C.muted, onclick: () => {} }, { label: 'Rename', onclick: ok }]);
+  };
+  const del = () => {
+    const list = kind === 'a' ? D.albums : D.smart, at = list.indexOf(x);
+    if (kind === 'a') D.albums = D.albums.filter(a => a !== x); else D.smart = D.smart.filter(a => a !== x);
+    if (D.col && D.col.id === x.id) D.col = null;
+    saveAlbums(); render();
+    toast('Deleted “' + x.name + '” — the photos stay in the Library', () => { list.splice(at, 0, x); if (kind === 'a') D.albums = list.slice(); else D.smart = list.slice(); saveAlbums(); render(); });
+  };
+  const items = [{ label: 'Rename…', onclick: rename }];
+  if (kind === 'a') items.unshift({ label: 'Add selected photos', disabled: !S.selection.size, onclick: () => addToAlbum(x.id, S.studio.filter(it => S.selection.has(it.id))) });
+  if (kind === 's') items.unshift({ label: 'Edit rules…', onclick: () => smartAlbumDialog(x) });
+  items.push({ label: 'Delete', onclick: del });
+  popupMenu(e.currentTarget, items);
+}
+/** New / edit smart album: rating, film sim, flag, date — with a live count. */
+function smartAlbumDialog(existing) {
+  const r = Object.assign({ min: 4, film: '', flag: 0, date: 0 }, existing ? existing.rule : {});
+  const name = h('input', { class: 'field', maxlength: 60, value: existing ? existing.name : 'My smart album', 'aria-label': 'Name' });
+  const count = h('div', { class: 'd-mono d-amber', style: { fontSize: '12px' } });
+  const stars = h('div', { class: 'd-row', style: { gap: '0' } });
+  const upd = () => {
+    count.textContent = plural(S.studio.filter(smartTest(r)).length, 'photo matches', 'photos match') + ' right now';
+    stars.innerHTML = '';
+    [1, 2, 3, 4, 5].forEach(n => stars.append(h('button', { type: 'button', class: 'd-star' + (n <= r.min ? ' on' : ''), 'aria-label': 'At least ' + n + ' stars', onclick: () => { r.min = r.min === n ? 0 : n; upd(); } }, '★')));
+  };
+  const sel = (opts, key) => { const s = selectBox(opts, String(r[key]), v => { r[key] = key === 'film' ? v : +v; upd(); }, { label: key }); return s; };
+  const row = (label, ctl) => h('div', { class: 'd-row', style: { gap: '12px', justifyContent: 'space-between' } }, h('span', { class: 'd-muted', style: { fontSize: '12px' } }, label), ctl);
+  const body = h('div', { class: 'd-col', style: { gap: '12px', minWidth: '320px' } },
+    h('div', { class: 'd-note' }, 'Fills itself with every photo that matches — now and in the future.'),
+    row('Name', name),
+    row('Rating at least', stars),
+    row('Film sim', sel([['', 'Any film sim']].concat(M.FILM_SIMS.map((f, i) => [String(i), f.name])), 'film')),
+    row('Flag', sel(SMART_FLAGS.map((t, i) => [String(i), t]), 'flag')),
+    row('Taken', sel(SMART_DATES.map((t, i) => [String(i), t]), 'date')),
+    count);
+  upd();
+  dialog(existing ? 'Edit smart album' : 'New smart album', body, [{ label: 'Cancel', color: C.muted, onclick: () => {} }, { label: existing ? 'Save' : 'Create', onclick: () => {
+    if (existing) { existing.name = name.value.trim() || existing.name; existing.rule = r; saveAlbums(); render(); return; }
+    const sa = { id: newId('s'), name: name.value.trim() || 'Smart album', rule: r };
+    D.smart = D.smart.concat([sa]); saveAlbums(); showCollection({ t: 's', id: sa.id });
+  } }]);
+}
+/** FOLDERS · ALBUMS · SMART ALBUMS groups for the left sidebar. */
+function collectionGroups() {
+  const on = (t, id) => D.col && D.col.t === t && (D.col.id === id || D.col.path === id);
+  const row = (t, id, name, icon, n, pad, extra) => h('button', Object.assign({ class: 'd-src d-colrow' + (on(t, id) ? ' on' : ''), style: { paddingLeft: (10 + (pad || 0)) + 'px' }, title: t === 'f' ? id : name,
+    onclick: () => showCollection(t === 'f' ? { t, path: id } : { t, id }) }, extra || {}),
+    h('span', { class: 'd-colicon' }, icon), h('span', { class: 'd-grow', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, name),
+    h('span', { class: 'd-mono d-muted', style: { fontSize: '11px' } }, String(n)));
+  const head = (title, label, add) => h('div', { class: 'd-row d-cap', style: { padding: '16px 10px 4px' } }, h('span', { class: 'd-grow' }, title),
+    h('button', { class: 'd-addbtn', 'aria-label': label, title: label, onclick: add }, '+'));
+  const folders = folderTree();
+  const dropTo = a => ({
+    ondragover: e => { if ([...e.dataTransfer.types].includes('text/lumora-ids')) { e.preventDefault(); e.currentTarget.classList.add('drop'); } },
+    ondragleave: e => e.currentTarget.classList.remove('drop'),
+    ondrop: e => { const ids = (e.dataTransfer.getData('text/lumora-ids') || '').split(',').map(Number); if (!ids[0]) return; e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.remove('drop'); addToAlbum(a.id, S.studio.filter(it => ids.includes(it.id))); },
+    oncontextmenu: e => collectionMenu(e, 'a', a),
+  });
+  return [
+    head('Folders', 'Add a folder', () => chooseFolder()),
+    folders.length ? folders.map(f => row('f', f.path, f.name, '▸', f.n, f.depth * 12)) : h('div', { class: 'd-note', style: { padding: '2px 10px 4px' } }, 'Folders of imported originals show up here.'),
+    head('Albums', 'New album from selected', newAlbumFromSelection),
+    D.albums.map(a => row('a', a.id, a.name, '▤', S.studio.filter(it => libOf(it).al.includes(a.id)).length, 0, dropTo(a))),
+    head('Smart albums', 'New smart album', () => smartAlbumDialog(null)),
+    D.smart.map(s => row('s', s.id, s.name, '⚙', S.studio.filter(smartTest(s.rule)).length, 0, { oncontextmenu: e => collectionMenu(e, 's', s) })),
+  ];
+}

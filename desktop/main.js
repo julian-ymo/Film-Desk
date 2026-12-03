@@ -255,7 +255,7 @@ async function scanPhotos(root) {
         let id = srcIdOf.get(x.p);
         if (!id) { id = String(++srcSeq); srcIdOf.set(x.p, id); }
         srcFiles.set(id, { path: x.p, size: x.st.size, mtime: x.st.mtimeMs, raw });
-        found.push({ id, name: x.name, size: x.st.size, mtime: x.st.mtimeMs, raw, ext: ext.slice(1).toUpperCase(), folder: path.relative(start, dir) });
+        found.push({ id, name: x.name, size: x.st.size, mtime: x.st.mtimeMs, raw, ext: ext.slice(1).toUpperCase(), folder: path.relative(start, dir), path: x.p });
       }
     }
     for (const d of dirs) await walk(path.join(dir, d), depth + 1);
@@ -319,16 +319,60 @@ ipcMain.handle('src:choose', async () => {
   return r.canceled || !r.filePaths.length ? null : { path: r.filePaths[0], name: path.basename(r.filePaths[0]) || r.filePaths[0], kind: 'folder' };
 });
 ipcMain.handle('src:eject', async (_e, root) => ejectVolume(String(root)));
-/** Copies the originals into Pictures/Lumora Film/Originals/<date> (never overwrites). */
-ipcMain.handle('src:copy', async (_e, ids) => {
+/** Copies the originals into Pictures/Lumora Film/Originals/<date> (never overwrites).
+ *  opts.names: { id: new file name } (Rename files) · opts.backupDir: a second copy goes there too.
+ *  Returns where each original ended up ({ id: path }) so the Library can show its folder. */
+ipcMain.handle('src:copy', async (_e, ids, opts) => {
+  opts = opts || {};
   const dir = path.join(exportsDir(), 'Originals', today());
   await fs.promises.mkdir(dir, { recursive: true });
-  let n = 0;
+  let n = 0, backedUp = 0, backupError = '';
+  const paths = {};
+  const backupDir = opts.backupDir ? String(opts.backupDir) : '';
+  if (backupDir) { try { await fs.promises.mkdir(backupDir, { recursive: true }); } catch (e) { backupError = e.message; } }
   for (const id of ids || []) {
     const f = srcFiles.get(String(id)); if (!f) continue;
-    try { await fs.promises.copyFile(f.path, uniquePath(dir, path.basename(f.path)), fs.constants.COPYFILE_EXCL); n++; } catch (e) { }
+    const name = safeName((opts.names && opts.names[id]) || path.basename(f.path));
+    try { const to = uniquePath(dir, name); await fs.promises.copyFile(f.path, to, fs.constants.COPYFILE_EXCL); paths[id] = to; n++; } catch (e) { }
+    if (backupDir && !backupError) {
+      try { await fs.promises.copyFile(f.path, uniquePath(backupDir, name), fs.constants.COPYFILE_EXCL); backedUp++; } catch (e) { backupError = e.message; }
+    }
   }
-  return { copied: n, dir };
+  return { copied: n, dir, paths, backedUp, backupError };
+});
+/** Which of these files still exist (for "Photo missing"). */
+ipcMain.handle('lib:exists', async (_e, list) => Promise.all((list || []).map(p => fs.promises.access(String(p)).then(() => true, () => false))));
+/** Relink: the person points at the file. */
+ipcMain.handle('lib:pickFile', async (_e, name) => {
+  const r = await dialog.showOpenDialog(win, { title: 'Find ' + (name || 'the photo'), properties: ['openFile'] });
+  return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+});
+/** Relink: look for files with this name (and size) on the drives and in the usual folders. */
+ipcMain.handle('lib:search', async (_e, wanted) => {
+  wanted = (wanted || []).map(w => ({ name: String(w.name).toLowerCase(), size: +w.size || 0 }));
+  const roots = (await listVolumes()).map(v => v.path).concat(listFolders().map(f => f.path), [app.getPath('home')]);
+  const found = {}, seen = new Set(), deadline = Date.now() + 20000;
+  async function walk(dir, depth) {
+    if (depth > 6 || Date.now() > deadline || seen.has(dir) || Object.keys(found).length >= wanted.length) return;
+    seen.add(dir);
+    let entries = [];
+    try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const e of entries) {
+      if (e.name.startsWith('.') || e.name.startsWith('$')) continue;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { if (!/^(windows|program files.*|programdata|appdata|library|system|node_modules|system volume information)$/i.test(e.name)) await walk(p, depth + 1); continue; }
+      const i = wanted.findIndex(w => w.name === e.name.toLowerCase());
+      if (i < 0 || found[i]) continue;
+      try { const st = await fs.promises.stat(p); if (!wanted[i].size || st.size === wanted[i].size) found[i] = p; } catch (_) { }
+    }
+  }
+  for (const r of roots) await walk(r, 0);
+  return wanted.map((_, i) => found[i] || null);
+});
+/** A folder for the import backup copy. */
+ipcMain.handle('lib:chooseDir', async (_e, title) => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: title || 'Choose a folder' });
+  return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
 });
 
 // ---------------------------------------------------------------- export: write files straight into a folder
