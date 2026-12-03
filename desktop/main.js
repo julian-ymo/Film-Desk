@@ -29,7 +29,6 @@ const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 
 let win = null;
-let classicUi = false;     // View › Classic Editor
 let pendingOpen = [];      // photo paths waiting for the window to be ready
 let quitGuard = '', forceClose = false; // "An export is running" while the page says so
 const opened = new Map();  // id -> path, served to the page at app://lumora/__open/<id>
@@ -533,10 +532,6 @@ function buildMenu() {
       { label: 'Select All', accelerator: 'CmdOrCtrl+A', click: deskCommand('selectAll', wc => wc.selectAll()) },
     ] },
     { label: 'View', submenu: [
-      // The previous (web) editor stays available for now; it uses the same Library.
-      { label: 'Classic Editor', type: 'checkbox', checked: classicUi,
-        click: item => { classicUi = item.checked; if (win) win.loadURL(ORIGIN + (classicUi ? '/web/index.html' : '/index.html')); } },
-      { type: 'separator' },
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
     { label: 'Help', submenu: [
       { label: 'Lumora Film Website', click: () => shell.openExternal(WEBSITE) },

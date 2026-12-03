@@ -38,6 +38,8 @@ function deskMenu(name, from = 'menu') {
 }
 
 function onKey(e) {
+  // Esc closes the open dialog (menus handle their own keys).
+  if (e.key === 'Escape' && !typingIn(e.target)) { const sc = [...document.querySelectorAll('.scrim')].pop(); if (sc && sc.querySelector('.dialog')) { e.preventDefault(); sc.remove(); return; } }
   if (typingIn(e.target) || document.querySelector('.scrim')) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (D.settingsPage != null) {

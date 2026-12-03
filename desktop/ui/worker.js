@@ -1,5 +1,5 @@
 /* Lumora Film desktop — render worker: the web worker plus the desktop engine additions.
-   (Shadows the web's worker.js inside the desktop app; the Classic Editor still uses /web/worker.js.) */
+   (Shadows the web's worker.js inside the desktop app.) */
 'use strict';
 importScripts('web/worker.js?v=12', 'engine-gpu.js?v=1', 'engine-desk.js?v=3');
 (function () {

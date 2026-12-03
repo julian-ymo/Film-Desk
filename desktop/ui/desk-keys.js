@@ -137,7 +137,7 @@ function cheatSheet() {
   const area = keyArea();
   const body = h('div', { class: 'd-cheat' }, ['App', 'Modules', 'Library', 'View', 'Pro Edit', 'Q Menu'].map(cat => h('div', { class: 'd-col', style: { gap: '3px' } },
     h('div', { class: 'd-cap' }, cat),
-    KEY_ACTIONS.filter(a => a[2] === cat && (D.keys.map[a[0]] || []).length).map(([id, n]) => h('div', { class: 'd-row', style: { gap: '10px', fontSize: '12px' } }, h('span', { class: 'd-grow' }, n), h('span', { class: 'd-mono d-amber' }, (D.keys.map[id] || []).map(keyLabel).join('  ')))))));
+    KEY_ACTIONS.filter(a => a[2] === cat && (D.keys.map[a[0]] || []).length).map(([id, n]) => h('div', { class: 'd-row', style: { gap: '10px', fontSize: '12px' } }, h('span', { class: 'd-grow', style: { minWidth: 0 } }, n), h('span', { class: 'd-mono d-amber', style: { flex: 'none', whiteSpace: 'nowrap' } }, (D.keys.map[id] || []).map(keyLabel).join('  ')))))));
   dialog('Keyboard shortcuts' + (area !== 'other' ? '' : ''), body, [{ label: 'Change shortcuts…', color: C.muted, onclick: () => openSettings('keys') }, { label: 'Close', onclick: () => {} }]);
 }
 
