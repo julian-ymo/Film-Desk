@@ -265,6 +265,66 @@ async function scanPhotos(root) {
   found.sort((a, b) => b.mtime - a.mtime);
   return found;
 }
+// ---------------------------------------------------------------- Storage & Cache (Settings)
+const configFile = () => path.join(app.getPath('userData'), 'desk-config.json');
+function deskConfig() { try { return JSON.parse(fs.readFileSync(configFile(), 'utf8')); } catch (_) { return {}; } }
+function setDeskConfig(o) { try { fs.writeFileSync(configFile(), JSON.stringify(Object.assign(deskConfig(), o))); } catch (_) { } }
+const thumbsDir = () => deskConfig().thumbsDir || path.join(app.getPath('userData'), 'Thumbnails');
+const tempDir = () => path.join(app.getPath('temp'), 'Lumora Film');
+let deskSettings = {};
+function dirSize(dir) {
+  let n = 0;
+  try { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) n += dirSize(p); else { try { n += fs.statSync(p).size; } catch (_) { } } } } catch (_) { }
+  return n;
+}
+function emptyDir(dir, olderThanMs) {
+  let freed = 0;
+  try {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      try {
+        if (e.isDirectory()) { freed += emptyDir(p, olderThanMs); continue; }
+        const st = fs.statSync(p);
+        if (olderThanMs && Date.now() - st.atimeMs < olderThanMs && Date.now() - st.mtimeMs < olderThanMs) continue;
+        fs.unlinkSync(p); freed += st.size;
+      } catch (_) { }
+    }
+  } catch (_) { }
+  return freed;
+}
+/** Keeps the import thumbnails under the size limit (oldest first) and removes old ones when asked. */
+function cleanThumbs() {
+  const dir = thumbsDir(), st = deskSettings;
+  if (st.autoClear && st.clearAge) emptyDir(dir, st.clearAge * 864e5);
+  const limit = (st.cacheLimit || 5) * 1e9;
+  let files = [];
+  try { files = fs.readdirSync(dir).map(f => { const p = path.join(dir, f); const s2 = fs.statSync(p); return { p, size: s2.size, t: Math.max(s2.atimeMs, s2.mtimeMs) }; }); } catch (_) { return; }
+  let total = files.reduce((a, f) => a + f.size, 0);
+  files.sort((a, b) => a.t - b.t);
+  for (const f of files) { if (total <= limit) break; try { fs.unlinkSync(f.p); total -= f.size; } catch (_) { } }
+}
+ipcMain.on('settings:changed', (_e, o) => { deskSettings = o || {}; });
+ipcMain.handle('cache:sizes', async () => ({ thumbs: dirSize(thumbsDir()), temp: dirSize(tempDir()), logs: dirSize(app.getPath('logs')), app: win ? await win.webContents.session.getCacheSize() : 0, thumbsDir: thumbsDir() }));
+ipcMain.handle('cache:clear', async (_e, kind) => {
+  let freed = 0;
+  if (kind === 'thumbs' || kind === 'all') { freed += emptyDir(thumbsDir()); if (thumbs && thumbs.forget) thumbs.forget(); }
+  if (kind === 'temp' || kind === 'all') freed += emptyDir(tempDir());
+  if (kind === 'logs' || kind === 'all') freed += emptyDir(app.getPath('logs'));
+  if ((kind === 'app' || kind === 'all') && win) { freed += await win.webContents.session.getCacheSize(); await win.webContents.session.clearCache(); }
+  return freed;
+});
+ipcMain.handle('cache:open', () => shell.openPath(thumbsDir()));
+ipcMain.handle('cache:move', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: 'Move the cache to…' });
+  if (r.canceled || !r.filePaths.length) return null;
+  const to = path.join(r.filePaths[0], 'Lumora Film Cache'), from = thumbsDir();
+  try { fs.mkdirSync(to, { recursive: true }); for (const f of fs.readdirSync(from)) { try { fs.renameSync(path.join(from, f), path.join(to, f)); } catch (_) { try { fs.copyFileSync(path.join(from, f), path.join(to, f)); fs.unlinkSync(path.join(from, f)); } catch (_) { } } } } catch (e) { return { error: e.message }; }
+  setDeskConfig({ thumbsDir: to }); thumbs = null;
+  return { dir: to };
+});
+app.on('will-quit', () => { if (deskSettings.quitClear) emptyDir(tempDir()); cleanThumbs(); });
+setInterval(() => { try { cleanThumbs(); } catch (_) { } }, 3600 * 1000).unref();
+
 // Grid thumbnails: small JPEGs made once (from a RAW's own preview, or the system thumbnail) and cached.
 let thumbs = null;
 function thumbMaker() {
@@ -272,7 +332,7 @@ function thumbMaker() {
   const { makeThumbs } = require('./thumbs');
   const toJpeg = im => (im && !im.isEmpty() ? im.toJPEG(82) : null);
   thumbs = makeThumbs({
-    cacheDir: path.join(app.getPath('userData'), 'Thumbnails'),
+    cacheDir: thumbsDir(),
     image: {
       fromPath: process.platform === 'linux' ? null : (p, size) =>
         within(nativeImage.createThumbnailFromPath(p, { width: size, height: size }).then(toJpeg), 15000).then(b => b || null),
