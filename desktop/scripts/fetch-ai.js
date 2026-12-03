@@ -51,5 +51,6 @@ async function download(url, dest, min) {
     manifest.models[m.id] = size ? { file: m.file, size } : null;
     console.log(m.id + ':', size ? m.file + ' ' + (size / 1e6).toFixed(1) + ' MB' : 'NOT AVAILABLE');
   }
+  try { manifest.lensfun = await require('./fetch-lensfun.js')(); } catch (e) { console.log('lensfun failed:', e.message); manifest.lensfun = null; }
   fs.writeFileSync(path.join(AI, 'manifest.json'), JSON.stringify(manifest, null, 2));
 })();

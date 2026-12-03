@@ -139,6 +139,7 @@ function proRight() {
     subjSection(),
     maskSection(),
     healSection(),
+    lensSection(),
     dSection({ id: 'pro:light', title: 'Light', summary: proSummary(p, L), changed: anyChanged(p, L), onReset: () => resetKeys(L),
       body: () => [
         h('div', { class: 'd-row', style: { gap: '6px' } }, h('div', { class: 'd-grow' }),

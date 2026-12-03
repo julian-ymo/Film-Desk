@@ -200,10 +200,63 @@
     }
     return out;
   };
+  // ------------------------------------------------------------------ Lens corrections (Lensfun profile + manual)
+  // c: profile coefficients resolved by the page for this photo's lens, focal length and aperture:
+  //   d: ['p', a, b, c] (ptlens) or ['k', k1] (poly3) · t: [vr, vb] · v: [k1, k2, k3] (pa vignetting).
+  M.addDeskPart('lens', { prof: false, ca: false, dist: 0, vig: 0, name: '', c: null }, o => {
+    const c = o.c && typeof o.c === 'object' ? o.c : null, okArr = (a, n) => Array.isArray(a) && a.length >= n && a.slice(typeof a[0] === 'string' ? 1 : 0).every(v => typeof v === 'number' && isFinite(v));
+    return { prof: o.prof === true, ca: o.ca === true, dist: num01(o.dist, -100, 100, 0), vig: num01(o.vig, -100, 100, 0), name: typeof o.name === 'string' ? o.name.slice(0, 80) : '',
+      c: c ? { d: okArr(c.d, 2) ? c.d : null, t: okArr(c.t, 2) ? c.t : null, v: okArr(c.v, 3) ? c.v : null } : null };
+  });
+  // The "before" picture and colour samples depend on the desktop geometry too (lens, perspective).
+  if (M.GEO_KEYS && !M.GEO_KEYS.includes('desk')) M.GEO_KEYS = M.GEO_KEYS.concat(['desk']);
+  M.lensActive = p => { const l = M.desk(p).lens; return !!(l.dist || l.vig || (l.c && ((l.prof && (l.c.d || l.c.v)) || (l.ca && l.c.t)))); };
+  E.lensCorrect = function (src, l) {
+    const { w, h, data } = src, out = E.newImage(w, h), od = out.data;
+    const c = l.c || {}, d = l.prof && c.d ? c.d : null, t = l.ca && c.t ? c.t : null, v = l.prof && c.v ? c.v : null;
+    const cx = w / 2, cy = h / 2, rn = Math.min(w, h) / 2, rdiag = Math.hypot(cx, cy), km = -l.dist / 100 * 0.12;
+    // Undistorted radius (normalised to half the short side) → where it lies in the photo.
+    const rd = ru => {
+      let f = 1;
+      if (d && d[0] === 'p') f = d[1] * ru * ru * ru + d[2] * ru * ru + d[3] * ru + 1 - d[1] - d[2] - d[3];
+      else if (d && d[0] === 'k') f = 1 - d[1] + d[1] * ru * ru;
+      return f * (1 + km * ru * ru);
+    };
+    // Scale so the corners stay filled (no empty edges after straightening the lines).
+    let sc = 1;
+    if (d || km) {
+      const pts = [[cx, cy], [cx, 0], [0, cy]].map(([x, y]) => Math.hypot(x, y) / rn);
+      let lo = 0.5, hi = 1.5;
+      for (let it = 0; it < 30; it++) { const mid = (lo + hi) / 2; if (pts.every(r => rd(r * mid) * r * mid <= r + 1e-6)) lo = mid; else hi = mid; }
+      sc = lo;
+    }
+    const vr = t ? t[0] : 1, vb = t ? t[1] : 1;
+    const gainOf = r2 => { let g = 1; if (v) g /= Math.max(0.2, 1 + v[0] * r2 + v[1] * r2 * r2 + v[2] * r2 * r2 * r2); if (l.vig) g *= 1 + l.vig / 100 * 0.8 * r2; return g; };
+    const lin = new Float32Array(256); for (let i = 0; i < 256; i++) lin[i] = Math.pow(i / 255, 2.2);
+    const samp = (x, y, k) => {
+      const fx = clamp(x - 0.5, 0, w - 1), fy = clamp(y - 0.5, 0, h - 1), ix = fx | 0, iy = fy | 0, tx = fx - ix, ty = fy - iy;
+      const ix1 = ix + 1 < w ? ix + 1 : ix, iy1 = iy + 1 < h ? iy + 1 : iy;
+      const a = data[(iy * w + ix) * 4 + k], b = data[(iy * w + ix1) * 4 + k], cc = data[(iy1 * w + ix) * 4 + k], dd = data[(iy1 * w + ix1) * 4 + k];
+      const top = a + (b - a) * tx, bot = cc + (dd - cc) * tx; return top + (bot - top) * ty;
+    };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const dx = (x + 0.5 - cx) * sc, dy = (y + 0.5 - cy) * sc, ru = Math.hypot(dx, dy) / rn, f = rd(ru);
+      const sx = cx + dx * f, sy = cy + dy * f, o = (y * w + x) * 4;
+      let R = t ? samp(cx + dx * f * vr, cy + dy * f * vr, 0) : samp(sx, sy, 0), G = samp(sx, sy, 1), B = t ? samp(cx + dx * f * vb, cy + dy * f * vb, 2) : samp(sx, sy, 2);
+      if (v || l.vig) {
+        const r2 = ((sx - cx) * (sx - cx) + (sy - cy) * (sy - cy)) / (rdiag * rdiag), g = gainOf(r2);
+        R = Math.pow(Math.min(1, lin[R | 0] * g), 1 / 2.2) * 255; G = Math.pow(Math.min(1, lin[G | 0] * g), 1 / 2.2) * 255; B = Math.pow(Math.min(1, lin[B | 0] * g), 1 / 2.2) * 255;
+      }
+      od[o] = R; od[o + 1] = G; od[o + 2] = B; od[o + 3] = 255;
+    }
+    return out;
+  };
+  // Lens corrections come first (the lens is fixed to the sensor), then the 90° turns / flip.
   // Perspective goes after the 90° turns / flip and before straighten + crop; Subject Perspective after the crop.
   const applyGeometry = E.applyGeometry;
   E.applyGeometry = function (src, p) {
     let out;
+    if (p.desk && p.desk.lens && M.lensActive(p)) src = E.lensCorrect(src, M.desk(p).lens);
     if (!p.desk || !p.desk.persp || !M.perspActive(p)) out = applyGeometry(src, p);
     else {
       const bmp = E.rotateFlip(src, p.rotation, p.flipH);
