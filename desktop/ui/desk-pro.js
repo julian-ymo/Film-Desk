@@ -112,8 +112,10 @@ function proRight() {
         dSlider({ name: 'Texture', min: -100, max: 100, step: 1, def: 0, get: () => M.desk(S.params).tex.amount,
           onInput: v => updateParams(M.withDesk(S.params, 'tex', { amount: v })), onSet: v => { updateParams(M.withDesk(S.params, 'tex', { amount: v })); commit(); refreshEditor(); } })] }),
   ];
-  return h('div', { class: 'd-right' }, histCanvas, exif,
-    h('div', { class: 'd-scroll d-col', style: { flex: '1' }, 'data-keep': 'proright' }, sections, h('div', { class: 'd-sec' })));
+  const tabs = h('div', { class: 'd-protabs' }, seg([['adjust', 'Adjust'], ['history', 'History & Snapshots']], D.proTab || 'adjust', v => { D.proTab = v; render(); }, { label: 'Panel' }));
+  return h('div', { class: 'd-right' }, histCanvas, exif, tabs,
+    D.proTab === 'history' ? h('div', { class: 'd-scroll d-col', style: { flex: '1' }, 'data-keep': 'prohist' }, historyTab())
+      : h('div', { class: 'd-scroll d-col', style: { flex: '1' }, 'data-keep': 'proright' }, sections, h('div', { class: 'd-sec' })));
 }
 /** −100…+100 slider for a Pro field (shows the plain number). */
 function proSlider(name, key, o = {}) {

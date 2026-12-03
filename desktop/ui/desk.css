@@ -282,3 +282,17 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-pathrow { display: flex; align-items: center; gap: 8px; background: var(--d-field); border-radius: 8px; padding: 7px 10px; font-size: 11px; }
 .d-pathrow .d-mono { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--d-soft); }
 .d-pathrow button { font-size: 12px; }
+
+/* Section confirm, History & Snapshots */
+.d-confirm { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--d-line); }
+.d-protabs { padding: 0 16px 10px; flex: none; }
+.d-protabs .d-seg { display: flex; }
+.d-protabs .d-seg button { flex: 1; }
+.d-hstep { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; text-align: left; font-size: 12px; }
+.d-hstep:hover { background: rgba(255,255,255,.04); }
+.d-hstep .i { width: 18px; font-size: 10px; color: var(--d-muted); }
+.d-hstep .v { font-size: 11px; color: var(--d-muted); }
+.d-hstep.on { background: var(--d-amber-bg); color: var(--d-amber-2); }
+.d-hstep.future { opacity: .4; }
+.d-snap { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; background: var(--d-field); text-align: left; font-size: 12px; }
+.d-snap .th { width: 40px; height: 27px; border-radius: 3px; flex: none; background: #333 center / cover; }

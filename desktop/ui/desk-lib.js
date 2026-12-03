@@ -27,6 +27,7 @@ function libNormalize(x) {
     al: Array.isArray(x.al) ? x.al.slice() : [],
     path: typeof x.path === 'string' ? x.path : null,
     exif: x.exif && typeof x.exif === 'object' ? x.exif : null,
+    snaps: Array.isArray(x.snaps) ? x.snaps.filter(sn => sn && sn.params) : [],
   };
 }
 const libOf = it => (it.lib && it.lib.v === LIB_VERSION ? it.lib : (it.lib = libNormalize(it.lib)));

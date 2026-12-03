@@ -240,8 +240,13 @@ function paramSlider(name, key, min, max, opts = {}) {
  */
 function dSection(o) {
   const open = D.open.has(o.id);
+  const confirm = SCREEN_OF[D.module] === 'editor' && typeof confirmRow === 'function' && !o.noConfirm;
+  if (open && confirm) secSnapshot(o.id);
   const toggle = () => {
+    // Closing by the title counts as Done.
+    if (open && confirm) return secClose(o.id, o.onToggle);
     open ? D.open.delete(o.id) : D.open.add(o.id); saveOpen();
+    if (!open && confirm) { delete D.secSnap[o.id]; secSnapshot(o.id); }
     if (o.onToggle) o.onToggle(!open);
     render();
   };
@@ -252,7 +257,7 @@ function dSection(o) {
         h('span', { class: 't' }, o.title),
         h('span', { class: 's' }, !open && o.summary ? o.summary : '')),
       o.changed && o.onReset ? h('button', { class: 'd-reset', onclick: o.onReset }, 'Reset') : null),
-    open ? h('div', { class: 'd-secbody' }, o.body()) : null);
+    open ? h('div', { class: 'd-secbody' }, o.body(), confirm ? confirmRow(o.id, o.onToggle) : null) : null);
 }
 
 // ------------------------------------------------------------------ editor preview (shared by Q Menu and Pro Edit)
