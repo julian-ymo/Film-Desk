@@ -15,17 +15,22 @@ const WANT = [
   ['Fujifilm X-T5 (X-Trans 5, RAF)', /^fujifilm$/i, /^x-t5$/i, 'raf'],
   ['Fujifilm X100V (X-Trans 4, RAF)', /^fujifilm$/i, /^x100v$/i, 'raf'],
   ['Fujifilm X-T30 (X-Trans 4, RAF)', /^fujifilm$/i, /^x-t30$/i, 'raf'],
-  ['Fujifilm GFX 100S (medium format, RAF)', /^fujifilm$/i, /^gfx ?100s$/i, 'raf'],
+  ['Fujifilm GFX 100S (medium format, RAF)', /^fujifilm$/i, /^gfx ?100s$|^gfx ?50s ?ii$/i, 'raf'],
   ['Fujifilm X-A5 (Bayer, RAF)', /^fujifilm$/i, /^x-a5$/i, 'raf'],
+  ['Fujifilm X-T4 (X-Trans 4, RAF)', /^fujifilm$/i, /^x-t4$/i, 'raf'],
+  ['Fujifilm X-H2S (X-Trans 5 stacked, RAF)', /^fujifilm$/i, /^x-h2s$/i, 'raf'],
   ['Sony A7 IV (ARW)', /^sony$/i, /^ilce-7m4$/i, 'arw'],
   ['Sony A6400 (ARW)', /^sony$/i, /^ilce-6400$/i, 'arw'],
+  ['Sony A7 III (ARW)', /^sony$/i, /^ilce-7m3$/i, 'arw'],
   ['Canon EOS R5 (CR3)', /^canon$/i, /^canon eos r5$|^eos r5$/i, 'cr3'],
   ['Canon EOS R6 (CR3)', /^canon$/i, /^canon eos r6$|^eos r6$/i, 'cr3'],
   ['Canon EOS 5D Mark IV (CR2)', /^canon$/i, /^canon eos 5d mark iv$|^eos 5d mark iv$/i, 'cr2'],
-  ['Nikon Z 6 (NEF)', /^nikon/i, /^nikon z 6$|^z 6$/i, 'nef'],
+  ['Nikon Z 6 (NEF)', /^nikon/i, /^nikon z ?6$|^z ?6$/i, 'nef'],
   ['Nikon D850 (NEF)', /^nikon/i, /^nikon d850$|^d850$/i, 'nef'],
+  ['Nikon Z fc (NEF)', /^nikon/i, /^nikon z fc$/i, 'nef'],
   ['Panasonic S5 (RW2)', /^panasonic$/i, /^dc-s5$/i, 'rw2'],
-  ['Olympus E-M1 Mark III (ORF)', /^olympus/i, /^e-m1markiii$|^e-m1 mark iii$/i, 'orf'],
+  ['Olympus E-M1 Mark III (ORF)', /^olympus/i, /^e-m1 ?mark ?iii$/i, 'orf'],
+  ['OM System OM-1 (ORF)', /^(om digital|olympus|om system)/i, /^om-1$/i, 'orf'],
   ['Pentax K-1 (PEF)', /^(pentax|ricoh)/i, /^pentax k-1$|^k-1$/i, 'pef'],
   ['Leica Q2 (DNG)', /^leica/i, /^leica q2$|^q2$/i, 'dng'],
   ['Apple iPhone ProRAW (DNG)', /^apple$/i, /^iphone 1[2-6] pro/i, 'dng'],
@@ -36,23 +41,27 @@ async function text(url) {
   if (!r.ok) throw new Error(r.status + ' ' + url);
   return r.text();
 }
-// Directory listing → [{ name, dir, size }]
+// Directory listing → [{ name, href (absolute URL), dir, size }]: the direct children of [url] only.
 async function list(url) {
   const html = await text(url);
-  const out = [];
-  const re = /<a href="([^"?][^"]*)">[^<]*<\/a>\s*([^<\n]*)/g;
+  const base = new URL(url), seen = new Set(), out = [];
+  const re = /<a\s[^>]*href="([^"]+)"[^>]*>/gi;
   let m;
   while ((m = re.exec(html))) {
-    const href = m[1];
-    if (href.startsWith('/') || href.startsWith('..') || href.startsWith('http')) continue;
-    const name = decodeURIComponent(href.replace(/\/$/, ''));
-    const sz = (m[2].trim().split(/\s+/).pop() || '').trim();
-    let size = NaN;
-    const k = sz.match(/^([\d.]+)([KMG])?$/i);
-    if (k) size = parseFloat(k[1]) * ({ K: 1024, M: 1048576, G: 1073741824 }[(k[2] || '').toUpperCase()] || 1);
-    out.push({ name, href, dir: href.endsWith('/'), size });
+    if (m[1].startsWith('?') || m[1].startsWith('#')) continue;
+    let u;
+    try { u = new URL(m[1], base); } catch (_) { continue; }
+    if (u.host !== base.host || !u.pathname.startsWith(base.pathname) || u.pathname === base.pathname) continue;
+    const rest = u.pathname.slice(base.pathname.length);
+    const dir = rest.endsWith('/'), name = decodeURIComponent(rest.replace(/\/$/, ''));
+    if (!name || name.includes('/') || seen.has(name)) continue;
+    seen.add(name);
+    out.push({ name, href: u.href, dir, size: NaN });
   }
   return out;
+}
+async function sizeOf(href) {
+  try { const r = await fetch(href, { method: 'HEAD', headers: { 'user-agent': 'LumoraFilm-CI (build self-test)' } }); return Number(r.headers.get('content-length')) || NaN; } catch (_) { return NaN; }
 }
 
 (async () => {
@@ -66,15 +75,15 @@ async function list(url) {
     try {
       const make = makes.find(x => x.dir && makeRe.test(x.name));
       if (!make) { console.log(label + ': make not on the site'); continue; }
-      const models = await list(BASE + make.href);
+      const models = await list(make.href);
       const model = models.find(x => x.dir && modelRe.test(x.name));
-      if (!model) { console.log(label + ': model not on the site (' + models.filter(x => x.dir).map(x => x.name).slice(0, 60).join(', ') + ')'); continue; }
-      const files = (await list(BASE + make.href + model.href))
-        .filter(x => !x.dir && x.name.toLowerCase().endsWith('.' + ext) && !nonCc0.includes(x.name))
-        .sort((a, b) => (a.size || 1e12) - (b.size || 1e12));
+      if (!model) { console.log(label + ': model not on the site (' + models.filter(x => x.dir).map(x => x.name).join(', ') + ')'); continue; }
+      const files = (await list(model.href)).filter(x => !x.dir && x.name.toLowerCase().endsWith('.' + ext) && !nonCc0.includes(x.name)).slice(0, 12);
+      for (const x of files) x.size = await sizeOf(x.href);
+      files.sort((a, b) => (a.size || 1e12) - (b.size || 1e12));
       const f = files.find(x => !(x.size > MAX_BYTES));
       if (!f) { console.log(label + ': no CC0 .' + ext + ' file under 90 MB'); continue; }
-      const url = BASE + make.href + model.href + f.href;
+      const url = f.href;
       const r = await fetch(url, { headers: { 'user-agent': 'LumoraFilm-CI (build self-test)' } });
       if (!r.ok) throw new Error(r.status + ' ' + url);
       const buf = Buffer.from(await r.arrayBuffer());
