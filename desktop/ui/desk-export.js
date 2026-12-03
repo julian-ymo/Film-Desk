@@ -3,7 +3,7 @@
    into the folder (no ZIP). The same pipeline serves the Library's quick export. */
 'use strict';
 
-const EXP_DESK_DEFAULTS = { dir: '', dated: false, ifExists: 'new', naming: 'original', custom: 'Lumora', start: 1, border: false, borderColor: 0, after: 'show', tok: null, sep: '_', wmType: 'text', wmLogo: '' };
+const EXP_DESK_DEFAULTS = { dir: '', dated: false, ifExists: 'new', naming: 'original', custom: 'Lumora', start: 1, border: false, borderColor: 0, after: 'show', tok: null, sep: '_', wmType: 'text', wmLogo: '', cs: 'srgb' };
 D.exp = Object.assign({}, EXP_DESK_DEFAULTS, LS.get('desk.export', {}));
 D.exportDir = D.exp.dir;
 const setExpD = o => { Object.assign(D.exp, o); D.exportDir = D.exp.dir; LS.set('desk.export', D.exp); };
@@ -164,20 +164,102 @@ async function deskRenderCanvas(item, p, knownStats, s) {
   const res = await W.run('export', { type: 'export', img: packImg(src), params: p, stats: knownStats, tw, th, sharpen: s.sharpen, sharpenLevel: s.sharpenLevel }, [src.data.buffer]);
   return imgToCanvas(res.img);
 }
+// The desktop also writes TIFF (16-bit keeps the RAW's full precision).
+if (!M.EXPORT_FORMATS.some(f => f.id === 'TIFF16')) M.EXPORT_FORMATS.push({ id: 'TIFF16', label: 'TIFF 16-bit', mime: 'image/tiff', ext: 'tif' }, { id: 'TIFF8', label: 'TIFF 8-bit', mime: 'image/tiff', ext: 'tif' });
+// Size estimate for TIFF: from a PNG of the preview (TIFF uses the same kind of compression; 16-bit ≈ twice).
+const deskOrigEncodeCanvas = encodeCanvas;
+// eslint-disable-next-line no-global-assign
+encodeCanvas = async function (cv, s, q) {
+  if (!/^TIFF/.test(s.format)) return deskOrigEncodeCanvas(cv, s, q);
+  const png = await deskOrigEncodeCanvas(cv, Object.assign({}, s, { format: 'PNG' }), q);
+  return { size: Math.round(png.size * (s.format === 'TIFF16' ? 2.3 : 1.15)) };
+};
+/** 16-bit render: RAW photos are developed at 16 bits (ai/libraw16.wasm) and rendered at 16-bit precision
+    (see export16 in worker.js). Other photos — and RAWs with AI Denoise on — go through the 8-bit render.
+    → { w, h, data: Uint16Array RGB, bits16: true when the source really had more than 8 bits } */
+let raw16Missing = false;
+async function deskRender16(item, p, knownStats, s) {
+  const raw = await isRawBlob(item.blob);
+  const denoised = typeof dnFor === 'function' && dnFor(item.blob);
+  if (raw && !denoised && !raw16Missing) {
+    try {
+      let size = itemRawSize.get(item.id);
+      if (!size && item.id === S.currentId && S.fullW) size = { fullW: S.fullW, fullH: S.fullH };
+      if (!size) { const probe = await developRaw(item.blob, THUMB_EDGE, THUMB_EDGE); size = { fullW: probe.fullW, fullH: probe.fullH }; itemRawSize.set(item.id, size); }
+      const fullW = size.fullW, fullH = size.fullH;
+      const [bw, bh] = p.rotation % 180 === 0 ? [fullW, fullH] : [fullH, fullW];
+      const r = M.cropRect(p, bw, bh);
+      const cw = Math.max(1, Math.round((r[2] - r[0]) * bw)), ch = Math.max(1, Math.round((r[3] - r[1]) * bh));
+      const [tw, th] = M.targetSize(cw, ch, s, exportLimit(fullW, fullH, cw, ch));
+      const k = Math.min(1, tw / cw), need = Math.max(Math.round(fullW * k), Math.round(fullH * k));
+      const buf = await item.blob.arrayBuffer();
+      const dev = await W.run('raw', { type: 'raw16', buf, maxEdge: need }, [buf]);
+      const res = await W.run('export', { type: 'export16', img16: dev.img16, params: p, stats: knownStats, tw, th, sharpen: s.sharpen, sharpenLevel: s.sharpenLevel }, [dev.img16.buf]);
+      return { w: res.img16.w, h: res.img16.h, data: new Uint16Array(res.img16.buf), bits16: true };
+    } catch (e) {
+      if (/not in this build/.test(e.message || '')) raw16Missing = true;
+      else if (/memory|allocation|Array buffer/i.test(String(e))) throw e;
+    }
+  }
+  const cv = await deskRenderCanvas(item, p, knownStats, s);
+  const px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, n = cv.width * cv.height, out = new Uint16Array(n * 3);
+  for (let i = 0, j = 0; i < n; i++, j += 4) { out[i * 3] = px[j] * 257; out[i * 3 + 1] = px[j + 1] * 257; out[i * 3 + 2] = px[j + 2] * 257; }
+  const r = { w: cv.width, h: cv.height, data: out, bits16: false };
+  cv.width = cv.height = 0;
+  return r;
+}
+/** RGB16 → canvas (8-bit, for the border / watermark / JPEG paths). */
+function rgb16ToCanvas(img) {
+  const cv = document.createElement('canvas'); cv.width = img.w; cv.height = img.h;
+  const g = cv.getContext('2d'), id = g.createImageData(img.w, img.h), d = id.data, s = img.data;
+  for (let i = 0, j = 0; i < s.length; i += 3, j += 4) { d[j] = (s[i] + 128) / 257; d[j + 1] = (s[i + 1] + 128) / 257; d[j + 2] = (s[i + 2] + 128) / 257; d[j + 3] = 255; }
+  g.putImageData(id, 0, 0);
+  return cv;
+}
 /** Like the web's exportOne, with the desktop's film border. */
 async function deskExportOne(item, p, knownStats, s, name, border) {
-  let cv = await deskRenderCanvas(item, p, knownStats, s);
-  await applyWatermark(cv, s);
-  if (border) cv = await addLumoraBorder(cv, item);
-  const enc = await encodeFitting(cv, s);
-  let blob = enc.blob;
-  const tags = await exifFor(item, s, p, cv.width, cv.height);
-  if (tags && formatOf(s).id === 'JPEG') {
-    try { blob = new Blob([F.insertApp1(new Uint8Array(await blob.arrayBuffer()), F.buildExif(tags))], { type: 'image/jpeg' }); } catch (_) { }
+  const f = formatOf(s), tiff = f.id === 'TIFF16' || f.id === 'TIFF8';
+  const cs = f.id === 'WEBP' ? 'srgb' : (D.exp.cs || 'srgb');
+  let cv, img16 = null;
+  if (tiff || cs !== 'srgb') {
+    // 16-bit path: RAWs keep their 16-bit develop, the colour space is converted before rounding to 8 bits.
+    img16 = await deskRender16(item, p, knownStats, s);
+    if (cs !== 'srgb') deskColor.convert16(img16, cs);
+    cv = rgb16ToCanvas(img16);
+    if (s.watermark || border) {
+      const before = tiff && !border ? cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data : null;
+      await applyWatermark(cv, s);
+      if (border) cv = await addLumoraBorder(cv, item);
+      if (tiff) {
+        const now = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        if (before) { for (let i = 0, j = 0; i < now.length; i += 4, j += 3) if (now[i] !== before[i] || now[i + 1] !== before[i + 1] || now[i + 2] !== before[i + 2]) { img16.data[j] = now[i] * 257; img16.data[j + 1] = now[i + 1] * 257; img16.data[j + 2] = now[i + 2] * 257; } }
+        else { const n = cv.width * cv.height, d = new Uint16Array(n * 3); for (let i = 0; i < n; i++) { d[i * 3] = now[i * 4] * 257; d[i * 3 + 1] = now[i * 4 + 1] * 257; d[i * 3 + 2] = now[i * 4 + 2] * 257; } img16 = { w: cv.width, h: cv.height, data: d }; }
+      }
+    }
+  } else {
+    cv = await deskRenderCanvas(item, p, knownStats, s);
+    await applyWatermark(cv, s);
+    if (border) cv = await addLumoraBorder(cv, item);
   }
   const w = cv.width, hh = cv.height;
+  let blob, fits = true;
+  if (tiff) {
+    const bytes = await TIFF.encode(img16, { bits: f.id === 'TIFF16' ? 16 : 8, icc: deskColor.icc(cs), description: item.name, software: 'Lumora Film' });
+    blob = new Blob([bytes], { type: 'image/tiff' });
+  } else {
+    const enc = await encodeFitting(cv, s);
+    blob = enc.blob; fits = enc.fits;
+    const tags = await exifFor(item, s, p, w, hh);
+    if (tags && f.id === 'JPEG') {
+      try { blob = new Blob([F.insertApp1(new Uint8Array(await blob.arrayBuffer()), F.buildExif(tags))], { type: 'image/jpeg' }); } catch (_) { }
+    }
+    if (cs !== 'srgb') {
+      const prof = deskColor.icc(cs), b = new Uint8Array(await blob.arrayBuffer());
+      blob = new Blob([f.id === 'PNG' ? await deskColor.pngWithIcc(b, prof, DESK_CS.find(c => c[0] === cs)[1]) : deskColor.jpegWithIcc(b, prof)], { type: f.mime });
+    }
+  }
   cv.width = cv.height = 0;
-  return { blob, w, h: hh, fits: enc.fits, name: name + '.' + formatOf(s).ext };
+  return { blob, w, h: hh, fits, name: name + '.' + f.ext };
 }
 
 /** Exports [items] with [s] into the export folder.
@@ -301,10 +383,11 @@ function exportCards(items) {
     }),
     expCard('file', 'File Settings', fileTypeSummary(s) + (s.limitSize && M.canLimitSize(s) ? ' · ≤ ' + s.limitMb + ' MB' : ''), () => [
       seg(M.EXPORT_FORMATS.map(x => [x.id, x.label]), s.format, v => up({ format: v })),
-      M.isLossy(s) ? settingSlider('Quality', 'quality', 10, 100, 92) : h('div', { class: 'd-note' }, 'PNG is lossless — bigger files, no quality setting.'),
+      M.isLossy(s) ? settingSlider('Quality', 'quality', 10, 100, 92) : h('div', { class: 'd-note' }, /^TIFF/.test(s.format) ? (s.format === 'TIFF16' ? 'TIFF 16-bit keeps every tone of a RAW — for printing and other editors. Big files.' : 'TIFF 8-bit — lossless, opens everywhere.') : 'PNG is lossless — bigger files, no quality setting.'),
       M.canLimitSize(s) ? switchRow('Limit file size', null, s.limitSize, v => up({ limitSize: v })) : null,
       M.canLimitSize(s) && s.limitSize ? kv('Max size', numInput(s.limitMb, 0.1, 100, v => up({ limitMb: v }), { step: 0.1 }), h('span', { class: 'd-muted' }, 'MB')) : null,
-      h('div', { class: 'd-note' }, 'Colour space: sRGB.')]),
+      s.format === 'WEBP' ? h('div', { class: 'd-note' }, 'Colour space: sRGB (WebP).') : kv('Colour space', seg(DESK_CS, e.cs || 'srgb', v => upD({ cs: v }))),
+      s.format !== 'WEBP' && e.cs && e.cs !== 'srgb' ? h('div', { class: 'd-note' }, 'The profile is embedded in the file. For the web and phones use sRGB.') : null]),
     expCard('size', 'Image Sizing', sizeText, () => [
       pills(M.SIZE_MODES.map(([v, l]) => [v, l]), s.sizeMode, v => up({ sizeMode: v })),
       sizeValue ? kv(M.SIZE_MODES.find(m => m[0] === s.sizeMode)[1], numInput(s[sizeValue[0]], sizeValue[1], sizeValue[2], v => up({ [sizeValue[0]]: v })), h('span', { class: 'd-muted' }, sizeValue[3])) : null,
@@ -362,7 +445,7 @@ function exportBar(items) {
     h('button', { class: 'd-btn amber', style: { padding: '9px 20px', fontSize: '13px' }, disabled: !n || !!run || S.exporting, onclick: () => runExport(items) },
       n > 1 ? 'Export ' + n + ' photos' : 'Export photo'));
 }
-const fileTypeSummary = s => s.format === 'PNG' ? 'PNG' : formatOf(s).label + ' ' + s.quality;
+const fileTypeSummary = s => (s.format === 'PNG' || /^TIFF/.test(s.format) ? formatOf(s).label : formatOf(s).label + ' ' + s.quality) + (s.format !== 'WEBP' && D.exp.cs && D.exp.cs !== 'srgb' ? ' · ' + DESK_CS.find(c => c[0] === D.exp.cs)[1] : '');
 function leaveExport() {
   const back = S.exportTargets.length || S.currentId == null ? 'import' : 'qmenu';
   if (back === 'qmenu') { D.module = 'qmenu'; S.screen = 'editor'; deskEditorModes(); render(); } else setModule('import');

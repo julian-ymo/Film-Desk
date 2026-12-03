@@ -45,19 +45,21 @@ async function extCopyBytes(it) {
   const current = SCREEN_OF[D.module] === 'editor' && it.id === S.currentId && hasImage();
   const p = current ? S.params : (it.params || M.defaults());
   const s = Object.assign(M.exportDefaults(), { sizeMode: 'Full', sharpen: 'Off', format: 'JPEG', quality: 95 });
-  const cv = await deskRenderCanvas(it, p, current ? S.stats : null, s);
-  try {
-    const fmt = D.set.extFmt;
-    if (fmt === 'jpeg') {
-      let blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.95));
-      try { const tags = await exifFor(it, s, p, cv.width, cv.height); if (tags) blob = new Blob([F.insertApp1(new Uint8Array(await blob.arrayBuffer()), F.buildExif(tags))]); } catch (_) { }
-      return { bytes: new Uint8Array(await blob.arrayBuffer()), ext: 'jpg' };
-    }
-    const img = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height);
-    const icc = typeof deskIccProfile === 'function' ? deskIccProfile(D.set.extCs) : null;
-    const bytes = await TIFF.encode({ w: cv.width, h: cv.height, data: img.data }, { bits: fmt === 'tiff8' ? 8 : 16, icc, description: it.name });
-    return { bytes, ext: 'tif' };
-  } finally { cv.width = cv.height = 0; }
+  const fmt = D.set.extFmt, cs = D.set.extCs || 'srgb';
+  // 16-bit render (RAWs keep their 16-bit develop), converted to the chosen colour space, profile embedded.
+  const img = await deskRender16(it, p, current ? S.stats : null, s);
+  if (cs !== 'srgb') deskColor.convert16(img, cs);
+  if (fmt === 'jpeg') {
+    const cv = rgb16ToCanvas(img);
+    try {
+      let b = new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.95))).arrayBuffer());
+      try { const tags = await exifFor(it, s, p, cv.width, cv.height); if (tags) b = F.insertApp1(b, F.buildExif(tags)); } catch (_) { }
+      if (cs !== 'srgb') b = deskColor.jpegWithIcc(b, deskColor.icc(cs));
+      return { bytes: b, ext: 'jpg' };
+    } finally { cv.width = cv.height = 0; }
+  }
+  const bytes = await TIFF.encode(img, { bits: fmt === 'tiff8' ? 8 : 16, icc: deskIccProfile(cs), description: it.name });
+  return { bytes, ext: 'tif' };
 }
 
 /** Opens the target photos in [app] (raw = the untouched RAW originals). */

@@ -49,7 +49,8 @@ function makeDng(w, h) {
 
 (async () => {
   const wasm = path.join(__dirname, '..', 'ai', 'libraw16.wasm');
-  const dng = makeDng(384, 256);
+  const dng = makeDng(384, 256), same = FDR16.testDng(384, 256);
+  if (Buffer.compare(Buffer.from(dng), Buffer.from(same)) !== 0) { console.log('[raw16] FAILED: testDng differs from the Node DNG'); process.exit(1); }
   if (process.env.SAVE_DNG) fs.writeFileSync(process.env.SAVE_DNG, dng);
   await FDR16.load(new Uint8Array(fs.readFileSync(wasm)));
   const t0 = Date.now();

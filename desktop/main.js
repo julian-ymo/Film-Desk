@@ -607,6 +607,16 @@ async function smokeTest() {
         res.face = { found: r2.faces.length };
       } catch (e) { res.face = { error: (e.code || '') + ' ' + (e.message || String(e)) }; }
       w.terminate();
+      // 16-bit RAW develop + 16-bit render (ai/libraw16.wasm) on a synthetic DNG.
+      try {
+        const dng = FDR16.testDng(384, 256);
+        const dev = await W.run('raw', { type: 'raw16', buf: dng.buffer, maxEdge: 0 }, [dng.buffer]);
+        const r16 = await W.run('export', { type: 'export16', img16: dev.img16, params: M.defaults(), stats: null, tw: dev.img16.w, th: dev.img16.h, sharpen: 'Off', sharpenLevel: 1 }, [dev.img16.buf]);
+        const o16 = new Uint16Array(r16.img16.buf), lv = new Set(); for (let i = 1; i < o16.length; i += 3) lv.add(o16[i]);
+        res.raw16 = { w: r16.img16.w, h: r16.img16.h, levels: lv.size };
+        const tif = await TIFF.encode({ w: r16.img16.w, h: r16.img16.h, data: o16 }, { bits: 16, icc: deskColor.icc('p3') });
+        res.raw16.tiff = (await TIFF.decode(tif)).w === r16.img16.w;
+      } catch (e) { res.raw16 = { error: e.message || String(e) }; }
       return JSON.stringify(res);
     })()`, true);
     const o = JSON.parse(r);
@@ -617,7 +627,8 @@ async function smokeTest() {
       else o.native = { skipped: inf.error || 'no model' };
     } catch (e) { o.native = { error: String(e.message || e) }; }
     out(JSON.stringify(o));
-    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && o.face && !o.face.error && !(o.native && o.native.error);
+    const raw16ok = o.raw16 && (o.raw16.error ? /not in this build/.test(o.raw16.error) : o.raw16.levels > 300 && o.raw16.tiff);
+    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && o.face && !o.face.error && !(o.native && o.native.error) && raw16ok;
     out(ok ? 'PASSED' : 'FAILED');
     clearTimeout(timer); app.exit(ok ? 0 : 1);
   } catch (e) { out('ERROR ' + (e && e.message || e)); clearTimeout(timer); app.exit(1); }

@@ -89,8 +89,8 @@ grows to ~1.1 GB — fine (owner approved). GitHub release assets must stay < 2 
 ### Phase E — engine upgrade
 - [ ] 16-bit / float pipeline from LibRaw (output_bps 16) to export; keep previews fast.
 - [ ] Wide linear working space (Rec.2020) for edits; film-sim LUTs adapted.
-- [ ] Export colour space sRGB / Display P3 / Adobe RGB with ICC profile embedded.
-- [ ] 16-bit TIFF writer (export + Edit in).
+- [x] Export colour space sRGB / Display P3 / Adobe RGB with ICC profile embedded.
+- [x] 16-bit TIFF writer (export + Edit in).
 - [ ] GPU speed-up (WebGL2 or WebGPU) for the heavy passes and AI (onnxruntime WebGPU EP), CPU fallback; Settings switch.
 
 ### Finish
