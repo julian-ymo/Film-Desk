@@ -61,8 +61,8 @@ function onKey(e) {
     else if ((k === 'delete' || k === 'backspace') && S.selection.size) { libRemove(); e.preventDefault(); }
     else if (k === 'enter' && S.selection.size) { openInEditor(firstSelectedOrFirst(), 'qmenu'); e.preventDefault(); }
     else if (k === 'arrowright' || k === 'arrowleft') {
-      const i = S.studio.findIndex(it => it.id === D.libAnchor), j = clamp(i + (k === 'arrowright' ? 1 : -1), 0, S.studio.length - 1);
-      if (S.studio[j]) { S.selection = new Set([S.studio[j].id]); D.libAnchor = S.studio[j].id; render(); const c = document.querySelector('[data-cell="' + D.libAnchor + '"]'); if (c) c.scrollIntoView({ block: 'nearest' }); e.preventDefault(); }
+      const list = libVisible(), i = list.findIndex(it => it.id === D.libAnchor), j = clamp(i + (k === 'arrowright' ? 1 : -1), 0, list.length - 1);
+      if (list[j]) { S.selection = new Set([list[j].id]); D.libAnchor = list[j].id; render(); const c = document.querySelector('[data-cell="' + D.libAnchor + '"]'); if (c) c.scrollIntoView({ block: 'nearest' }); e.preventDefault(); }
     }
   } else if (editor) {
     if (k === '\\') { toggleBefore(); e.preventDefault(); }

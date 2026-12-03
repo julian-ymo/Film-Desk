@@ -280,20 +280,31 @@ async function importDropped(files) {
 
 // ------------------------------------------------------------------ Library
 function libraryCenter() {
-  const all = S.studio, n = S.selection.size;
+  const all = S.studio, list = libVisible(), n = S.selection.size;
+  const nVis = list.filter(it => S.selection.has(it.id)).length, allOn = list.length > 0 && nVis === list.length;
+  libExifQueue();
   const bar = h('div', { class: 'd-bar' },
-    h('div', { style: { fontWeight: 600 } }, 'All photos'),
-    h('div', { class: 'd-muted d-mono', style: { fontSize: '12px' } }, all.length + (all.length === 1 ? ' photo' : ' photos') + (n ? ' · ' + n + ' selected' : '')),
+    h('button', { class: 'd-selall', disabled: !list.length, onclick: () => (allOn ? clearLibSelection() : selectAllLib()), title: 'Select all (' + MOD_KEY + 'A)' },
+      h('span', { class: 'd-check' + (allOn ? ' on' : '') }, allOn ? ICONS.check() : null), 'Select all'),
+    h('div', { class: 'd-muted d-mono', style: { fontSize: '12px' } }, nVis + ' of ' + list.length + ' selected' + (list.length !== all.length ? ' · ' + all.length + ' in Library' : '')),
     h('div', { class: 'd-grow' }),
-    h('button', { class: 'd-btn', disabled: !all.length, onclick: () => (n === all.length ? clearLibSelection() : selectAllLib()) }, n === all.length && n ? 'Select none' : 'Select all', h('span', { class: 'd-kbd' }, MOD_KEY + 'A')),
+    h('button', { class: 'd-btn', disabled: n !== 1, onclick: libCopy, title: 'Copy edits (' + MOD_KEY + 'C)' }, 'Copy edits'),
+    h('button', { class: 'd-btn', disabled: !(S.clipboard && n), onclick: libPaste, title: 'Paste edits (' + MOD_KEY + 'V)' }, 'Paste edits'),
+    h('button', { class: 'd-btn', disabled: !n, onclick: libReset, title: 'Reset (' + MOD_KEY + 'R)' }, 'Reset'),
     h('button', { class: 'd-btn', disabled: n !== 1, onclick: () => openInEditor(firstSelectedOrFirst(), 'qmenu') }, 'Edit', h('span', { class: 'd-kbd' }, '↵')));
-  const grid = h('div', { class: 'd-grid', 'data-keep': 'library' },
-    all.length ? all.map((it, i) => libraryCell(it, i)) :
-      h('div', { class: 'd-empty' }, h('div', { style: { fontSize: '15px', color: 'var(--d-text)' } }, 'Your Library is empty'),
-        'Choose a memory card or folder on the left, drop photos here, or ', h('button', { class: 'd-amber', onclick: pickFiles }, 'browse files'), '.'));
-  return h('div', { class: 'd-center', style: { background: 'var(--d-bg)' } }, bar, grid);
+  const dayTitle = D.lf.day ? (() => { const [y, m, d] = D.lf.day.split('-').map(Number); return d + ' ' + MONTHS[m - 1] + ' ' + y; })() : '';
+  const colBar = (typeof libCollectionTitle === 'function' && libCollectionTitle()) || (dayTitle ? { title: dayTitle, sub: 'Photos taken that day', clear: () => { D.lf.day = ''; render(); } } : null);
+  const grid = D.libView === 'calendar' && all.length ? calendarView(list) : h('div', { class: 'd-grid', 'data-keep': 'library' },
+    list.length ? list.map((it, i) => libraryCell(it, i, list)) :
+      all.length ? h('div', { class: 'd-empty' }, 'No photos match.', ' ', h('button', { class: 'd-amber', onclick: () => { D.lf = { min: 0, flag: 0, label: null, q: '', day: '' }; if (typeof libClearCollection === 'function') libClearCollection(); render(); } }, 'Show all photos'))
+        : h('div', { class: 'd-empty' }, h('div', { style: { fontSize: '15px', color: 'var(--d-text)' } }, 'Your Library is empty'),
+          'Choose a memory card or folder on the left, drop photos here, or ', h('button', { class: 'd-amber', onclick: pickFiles }, 'browse files'), '.'));
+  return h('div', { class: 'd-center', style: { background: 'var(--d-bg)' } }, bar, all.length ? filterBar() : null,
+    colBar ? h('div', { class: 'd-colbar' }, h('span', { style: { fontWeight: 600 } }, colBar.title), h('span', { class: 'd-muted', style: { fontSize: '12px' } }, colBar.sub), h('div', { class: 'd-grow' }),
+      h('button', { class: 'd-amber', style: { fontSize: '12px' }, onclick: colBar.clear }, 'Show all photos')) : null,
+    grid);
 }
-function libraryCell(it, index) {
+function libraryCell(it, index, list) {
   ensureThumb(it.id);
   const url = S.thumbs.get(it.id), sel = S.selection.has(it.id), p = it.params, L = libOf(it);
   const copied = S.clipboard && S.clipboard.fromId === it.id, pasted = S.justPasted.has(it.id);
@@ -302,7 +313,7 @@ function libraryCell(it, index) {
   const stackN = libStackBadge(it);
   const missing = S.missing.has(it.id);
   const cell = h('div', { class: 'd-cell' + (sel ? ' sel' : '') + (L.f === -1 ? ' rej' : ''), 'data-cell': it.id, title: it.name, role: 'option', 'aria-selected': String(sel),
-    onclick: e => libClick(it.id, index, e), ondblclick: () => openInEditor(it.id, 'qmenu'),
+    onclick: e => libClick(it.id, index, e, list), ondblclick: () => openInEditor(it.id, 'qmenu'),
     oncontextmenu: e => { if (typeof libContextMenu === 'function') libContextMenu(e, it, index); } },
     url ? h('img', { class: 'th', src: url, alt: '', draggable: false }) : null,
     h('div', { class: 'd-check' }, sel ? ICONS.check() : null),
@@ -331,14 +342,14 @@ function libStackBadge(it) {
   const n = S.studio.filter(x => libOf(x).stack === L.stack).length;
   return n > 1 ? n : 0;
 }
-function libClick(id, index, e) {
+function libClick(id, index, e, list = libVisible()) {
   const mod = e.ctrlKey || e.metaKey;
   if (e.shiftKey && D.libAnchor != null) {
-    const a = S.studio.findIndex(x => x.id === D.libAnchor);
+    const a = list.findIndex(x => x.id === D.libAnchor);
     if (a >= 0) {
       if (!mod) S.selection.clear();
       const [lo, hi] = a < index ? [a, index] : [index, a];
-      for (let i = lo; i <= hi; i++) S.selection.add(S.studio[i].id);
+      for (let i = lo; i <= hi; i++) S.selection.add(list[i].id);
     }
   } else if (mod) {
     S.selection.has(id) ? S.selection.delete(id) : S.selection.add(id);
@@ -349,7 +360,7 @@ function libClick(id, index, e) {
   }
   render();
 }
-function selectAllLib() { S.selection = new Set(S.studio.map(it => it.id)); render(); }
+function selectAllLib() { S.selection = new Set(libVisible().map(it => it.id)); render(); }
 function clearLibSelection() { S.selection.clear(); render(); }
 const selectedItems = () => S.studio.filter(it => S.selection.has(it.id));
 

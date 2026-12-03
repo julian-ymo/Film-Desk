@@ -225,3 +225,26 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-lbl { width: 18px; height: 18px; border-radius: 50%; }
 .d-lbl.on { box-shadow: 0 0 0 2px var(--d-panel, #1B1B1D), 0 0 0 3.5px #EDEDEA; }
 .d-lbl:disabled, .d-star:disabled { opacity: .45; cursor: default; }
+
+/* Library filter bar, collection title, calendar */
+.d-fbar { display: flex; align-items: center; gap: 8px 12px; padding: 7px 14px; border-bottom: 1px solid var(--d-line); flex: none; flex-wrap: wrap; font-size: 12px; }
+.d-star.sm { font-size: 14px; padding: 0 1px; }
+.d-lbl.sm { width: 14px; height: 14px; }
+.d-search { width: 230px; min-width: 80px; flex: 1 1 200px; max-width: 260px; margin-left: auto; background: var(--d-field); border: 1px solid var(--d-line); border-radius: 8px; color: var(--d-text); padding: 6px 10px; font-size: 12px; }
+.d-colbar { display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: var(--d-amber-bg); border-bottom: 1px solid var(--d-line); flex: none; }
+.d-selall { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.d-selall .d-check { position: static; }
+.d-selall .d-check.on { background: var(--d-amber); }
+.d-cal { flex: 1; overflow: auto; padding: 16px 20px; }
+.d-calhead { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; font-size: 11px; color: var(--d-muted); margin-bottom: 6px; padding-left: 4px; }
+.d-calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.d-calday { position: relative; aspect-ratio: 4 / 3; border-radius: 6px; background: #202022; border: 1px solid var(--d-line); overflow: hidden; text-align: left; }
+.d-calday.out { background: transparent; border-color: transparent; }
+.d-calday:disabled { cursor: default; }
+.d-calday.today { border: 2px solid var(--d-amber); }
+.d-calday img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .85; }
+.d-calday .d { position: absolute; left: 7px; top: 5px; font-size: 12px; color: var(--d-muted); }
+.d-calday.has .d { color: #fff; font-weight: 700; text-shadow: 0 1px 2px #000; }
+.d-calday .n { position: absolute; left: 7px; bottom: 6px; font-size: 10px; background: rgba(0,0,0,.6); color: #fff; padding: 1px 5px; border-radius: 3px; }
+.d-fbar .d-seg button { padding-left: 8px; padding-right: 8px; }
+.d-fbar > .d-btn { padding: 6px 9px; }
