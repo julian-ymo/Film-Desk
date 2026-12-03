@@ -1,7 +1,7 @@
 /* Lumora Film desktop — render worker: the web worker plus the desktop engine additions.
    (Shadows the web's worker.js inside the desktop app; the Classic Editor still uses /web/worker.js.) */
 'use strict';
-importScripts('web/worker.js?v=12', 'engine-desk.js?v=3');
+importScripts('web/worker.js?v=12', 'engine-gpu.js?v=1', 'engine-desk.js?v=3');
 (function () {
   const base = self.onmessage;
   const fit = (img, max) => {
@@ -30,6 +30,12 @@ importScripts('web/worker.js?v=12', 'engine-desk.js?v=3');
       if (typeof src === 'undefined' || !src) return;
       const out = fit(FDE.rotateFlip(src, m.rotation || 0, !!m.flipH), m.max || 320);
       self.postMessage({ type: 'base', seq: m.seq, img: { w: out.w, h: out.h, buf: out.data.buffer } }, [out.data.buffer]);
+      return;
+    }
+    if (m && m.type === 'gpu') { if (self.FDGPU) self.FDGPU.on = !!m.on; return; }
+    if (m && m.type === 'gpuInfo') {
+      const g = self.FDGPU || {}; if (g.on && g.selfCheck) g.selfCheck();
+      self.postMessage({ type: 'exported', job: m.job, gpu: { on: !!g.on, ok: !!g.ok, why: g.why || '', renderer: g.renderer || '', check: g.check || null, ms: g.ms || 0 } });
       return;
     }
     if (m && m.type === 'raw16') { raw16(m); return; }

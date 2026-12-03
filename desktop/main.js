@@ -617,6 +617,7 @@ async function smokeTest() {
         const tif = await TIFF.encode({ w: r16.img16.w, h: r16.img16.h, data: o16 }, { bits: 16, icc: deskColor.icc('p3') });
         res.raw16.tiff = (await TIFF.decode(tif)).w === r16.img16.w;
       } catch (e) { res.raw16 = { error: e.message || String(e) }; }
+      try { const gi = await W.run('thumbs', { type: 'gpuInfo' }); res.gpu = gi.gpu; } catch (e) { res.gpu = { error: e.message || String(e) }; }
       return JSON.stringify(res);
     })()`, true);
     const o = JSON.parse(r);
