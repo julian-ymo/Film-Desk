@@ -139,7 +139,9 @@ function proRight() {
     maskSection(),
     dSection({ id: 'pro:light', title: 'Light', summary: proSummary(p, L), changed: anyChanged(p, L), onReset: () => resetKeys(L),
       body: () => [
-        h('div', { class: 'd-row' }, h('div', { class: 'd-grow' }), h('button', { class: 'd-btn', onclick: autoTone, title: 'Set exposure, whites and blacks from this photo' }, 'Auto')),
+        h('div', { class: 'd-row', style: { gap: '6px' } }, h('div', { class: 'd-grow' }),
+          h('button', { class: 'd-btn', onclick: autoTone, title: 'Set exposure, whites and blacks from this photo (' + MOD_KEY + 'U)' }, '✦ Auto'),
+          h('button', { class: 'd-btn', onclick: autoWB, title: 'Neutral white balance from this photo (' + MOD_KEY + 'Shift+U)' }, 'Auto WB')),
         paramSlider('Exposure', 'exposureThirds', -9, 9, { fmt: thirds }),
         proSlider('Contrast', 'contrast'), proSlider('Highlights', 'highlights'), proSlider('Shadows', 'shadows'),
         proSlider('Whites', 'whites'), proSlider('Blacks', 'blacks')] }),
@@ -186,6 +188,25 @@ function proSummary(p, keys) {
   return ch.length ? ch.join(' · ') : 'No changes';
 }
 /** Auto: exposure from the middle grey of the original, whites and blacks from its ends. */
+/** Auto white balance: grey-world on the mid-tones of the original, turned into Temp / Tint. */
+function autoWB() {
+  const img = S.origImg || S.previewImg;
+  if (!img) return;
+  const data = new Uint8Array(img.buf || img.data.buffer), lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  let R = 0, G = 0, B = 0, n = 0;
+  const stride = Math.max(1, Math.floor((data.length >> 2) / 80000)) * 4;
+  for (let i = 0; i < data.length; i += stride) {
+    const r = data[i], g = data[i + 1], b = data[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx > 245 || mx < 20 || mx - mn > 120) continue; // skip clipped, very dark and very colourful pixels
+    R += lin(r); G += lin(g); B += lin(b); n++;
+  }
+  if (n < 50) { toast('Not enough neutral areas for Auto WB'); return; }
+  const t = clamp((B - R) / (0.3 * (R + B)), -1, 1);
+  const r2 = R * (1 + 0.3 * t), b2 = B * (1 - 0.3 * t);
+  const tn = clamp((1 - (r2 + b2) / 2 / G) / 0.2, -1, 1);
+  proUp({ temp: Math.round(t * 100), tint: Math.round(tn * 100) });
+  toast('Auto white balance: Temp ' + signedInt(Math.round(t * 100)) + ' · Tint ' + signedInt(Math.round(tn * 100)), () => undo());
+}
 function autoTone() {
   const img = S.origImg || S.previewImg;
   if (!img) return;

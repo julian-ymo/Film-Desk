@@ -49,6 +49,7 @@ function onKey(e) {
     if (lib && e.shiftKey && (k === 'c' || k === 'v' || k === 'r')) { e.preventDefault(); return run(k === 'c' ? 'copy' : k === 'v' ? 'paste' : 'reset'); }
     if (k === 'g' && lib) { e.preventDefault(); return e.shiftKey ? unstackSelected() : stackSelected(); }
     if ((k === "'" || e.code === 'Quote') && (lib || editor)) { e.preventDefault(); return makeVirtualCopy(); }
+    if (k === 'u' && editor && hasImage()) { e.preventDefault(); return e.shiftKey ? autoWB() : autoTone(); }
     if (k === 'e' && S.studio.length) { e.preventDefault(); return document.querySelector('.d-nav button:nth-child(4)').click(); }
     return;
   }
