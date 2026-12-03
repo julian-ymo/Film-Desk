@@ -14,6 +14,10 @@ function deskMenu(name, from = 'menu') {
   const now = Date.now();
   if (lastCmd.name === name && lastCmd.from !== from && now - lastCmd.at < 200) return true;
   lastCmd = { name, at: now, from };
+  if (from === 'menu' && typeof runShortcut === 'function') {
+    const key = { copy: 'Ctrl+C', paste: 'Ctrl+V', selectAll: 'Ctrl+A', undo: 'Ctrl+Z', redo: 'Ctrl+Y' }[name];
+    if (key) return runShortcut(key);
+  }
   const lib = D.module === 'import' && D.view === 'library';
   const editor = SCREEN_OF[D.module] === 'editor';
   switch (name) {
@@ -36,53 +40,25 @@ function deskMenu(name, from = 'menu') {
 function onKey(e) {
   if (typingIn(e.target) || document.querySelector('.scrim')) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-  if (mod && k === ',') { e.preventDefault(); return D.settingsPage != null ? closeSettings() : openSettings(); }
-  if (D.settingsPage != null) { if (k === 'escape' && !(typeof keysRecording === 'function' && keysRecording())) { e.preventDefault(); closeSettings(); } return; }
-  if (D.loupe && D.module === 'import' && !mod && !e.altKey && loupeOnKey(e)) return;
-  const lib = D.module === 'import' && D.view === 'library';
-  const editor = SCREEN_OF[D.module] === 'editor';
-  const run = name => { if (deskMenu(name, 'key')) e.preventDefault(); };
-  if (mod && !e.altKey) {
-    if (k === 'a') return run('selectAll');
-    if (k === 'c') return run('copy');
-    if (k === 'v') return run('paste');
-    if (k === 'r') { e.preventDefault(); return run('reset'); }
-    if (k === 'z') return run(e.shiftKey ? 'redo' : 'undo');
-    if (k === 'y') return run('redo');
-    if (lib && e.shiftKey && (k === 'c' || k === 'v' || k === 'r')) { e.preventDefault(); return run(k === 'c' ? 'copy' : k === 'v' ? 'paste' : 'reset'); }
-    if (k === 'g' && lib) { e.preventDefault(); return e.shiftKey ? unstackSelected() : stackSelected(); }
-    if ((k === "'" || e.code === 'Quote') && (lib || editor)) { e.preventDefault(); return makeVirtualCopy(); }
-    if (k === 'u' && editor && hasImage()) { e.preventDefault(); return e.shiftKey ? autoWB() : autoTone(); }
-    if (k === 'e' && S.studio.length) { e.preventDefault(); return document.querySelector('.d-nav button:nth-child(4)').click(); }
+  if (D.settingsPage != null) {
+    if (keysRecording()) return;
+    if (k === 'escape') { e.preventDefault(); closeSettings(); return; }
+    if (mod && k === ',') { e.preventDefault(); closeSettings(); }
     return;
   }
-  // Rating, flags and colour labels (Library selection, or the photo open in the editor).
-  if ((lib || editor) && !e.altKey && !e.target.closest('.d-sl')) {
-    const lbl = { '6': 'red', '7': 'yellow', '8': 'green', '9': 'blue' }[k];
-    if (/^[0-5]$/.test(k)) { setRating(+k); e.preventDefault(); return; }
-    if (lbl) { setLabel(lbl); e.preventDefault(); return; }
-    if (k === 'p' || k === 'x' || k === 'u') { setFlag(k === 'p' ? 1 : k === 'x' ? -1 : 0); e.preventDefault(); return; }
-  }
-  if (lib && !D.loupe && (k === 'e' || k === 'c') && !e.shiftKey) { openLoupe(k === 'e' ? 'view' : 'compare'); e.preventDefault(); return; }
+  if (D.loupe && D.module === 'import' && !mod && !e.altKey && loupeOnKey(e)) return;
+  // Sliders keep their arrow keys.
+  if (e.target.closest && e.target.closest('.d-sl') && /^arrow/.test(k)) return;
+  if (S.tab === 'Crop' && /^arrow/.test(k)) return;
+  const ks = keyString(e);
+  if (ks && runShortcut(ks)) { e.preventDefault(); return; }
+  // Keys that are not in the shortcut map.
+  const lib = D.module === 'import' && D.view === 'library', editor = SCREEN_OF[D.module] === 'editor';
   if (lib) {
     if (k === 'escape' && S.selection.size) { clearLibSelection(); e.preventDefault(); }
-    else if ((k === 'delete' || k === 'backspace') && S.selection.size) { libRemove(); e.preventDefault(); }
     else if (k === 'enter' && S.selection.size) { openInEditor(firstSelectedOrFirst(), 'qmenu'); e.preventDefault(); }
-    else if (k === 'arrowright' || k === 'arrowleft') {
-      const list = libVisible(), i = list.findIndex(it => it.id === D.libAnchor), j = clamp(i + (k === 'arrowright' ? 1 : -1), 0, list.length - 1);
-      if (list[j]) { S.selection = new Set([list[j].id]); D.libAnchor = list[j].id; render(); const c = document.querySelector('[data-cell="' + D.libAnchor + '"]'); if (c) c.scrollIntoView({ block: 'nearest' }); e.preventDefault(); }
-    }
   } else if (editor) {
-    if (k === '\\') { toggleBefore(); e.preventDefault(); }
-    else if (k === 'y' && !e.shiftKey) { toggleSplit(); e.preventDefault(); }
-    else if (k === 'z' && S.tab !== 'Crop') { zoomToggle(); e.preventDefault(); }
-    else if (k === 'j') { toggleClip(); e.preventDefault(); }
-    else if ((k === 'delete' || k === 'backspace') && healOpen() && D.healSel >= 0) { deleteSpot(D.healSel); e.preventDefault(); }
-    else if (k === 'escape') { setModule('import'); e.preventDefault(); }
-    else if ((k === 'arrowright' || k === 'arrowleft') && !e.target.closest('.d-sl, .d-right, .d-side')) {
-      const i = S.studio.findIndex(it => it.id === S.currentId), n = S.studio[i + (k === 'arrowright' ? 1 : -1)];
-      if (n) { openInEditor(n.id, D.module); e.preventDefault(); }
-    }
+    if (k === 'escape') { setModule('import'); e.preventDefault(); }
   }
 }
 

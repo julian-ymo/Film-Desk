@@ -50,7 +50,7 @@ function openLoupe(mode) {
   const cur = (sel[0] || list.find(it => it.id === D.libAnchor) || list[0]).id;
   let cand = sel[1] ? sel[1].id : null;
   if (!cand) { const i = list.findIndex(it => it.id === cur); cand = (list[i + 1] || list[i - 1] || list[i]).id; }
-  D.loupe = { mode, cur, cand, zoom: 'fit', sync: true, info: true, focus: { x: 0.5, y: 0.5 }, note: '' };
+  D.loupe = { mode, cur, cand, zoom: 'fit', sync: true, info: true, focus: { x: 0.5, y: 0.5 }, note: '', survey: (sel.length > 1 ? sel : list.slice(list.findIndex(it => it.id === cur), list.findIndex(it => it.id === cur) + 4)).slice(0, 6).map(it => it.id) };
   render();
 }
 function closeLoupe() {
@@ -83,21 +83,21 @@ function loupeView() {
   const zooms = [['fit', 'Fit'], [1, '100%'], [2, '200%'], [4, '400%']];
   const top = h('div', { class: 'd-bar d-loupebar' },
     h('button', { class: 'd-amber', style: { fontSize: '13px' }, onclick: closeLoupe }, '‹ Library'), h('span', { class: 'd-kbd' }, 'Esc'),
-    h('div', { class: 'd-seg' }, [['view', 'View', 'E'], ['compare', 'Compare', 'C']].map(([m, t, k]) => h('button', { class: L.mode === m ? 'on' : '', onclick: () => { L.mode = m; render(); } }, t, ' ', h('span', { class: 'd-kbd' }, k)))),
+    h('div', { class: 'd-seg' }, [['view', 'View', 'E'], ['compare', 'Compare', 'C'], ['survey', 'Survey', 'N']].map(([m, t, k]) => h('button', { class: L.mode === m ? 'on' : '', onclick: () => { L.mode = m; render(); } }, t, ' ', h('span', { class: 'd-kbd' }, k)))),
     h('span', { class: 'd-muted', style: { fontSize: '12px' } }, 'Zoom'),
     h('div', { class: 'd-seg' }, zooms.map(([z, t]) => h('button', { class: L.zoom === z ? 'on' : '', onclick: () => loupeZoom(z) }, t))), h('span', { class: 'd-kbd' }, 'Z'),
     compare ? tick('Zoom both together', L.sync, v => { L.sync = v; render(); }) : null,
     h('div', { class: 'd-grow' }),
     h('button', { class: 'd-btn' + (L.info ? ' on' : ''), onclick: () => { L.info = !L.info; render(); } }, 'Info ', h('span', { class: 'd-kbd' }, 'I')),
     h('button', { class: 'd-btn', onclick: () => { const id = loupeTarget().id; D.loupe = null; openInEditor(id, 'pro'); } }, 'Edit ', h('span', { class: 'd-kbd' }, 'D')));
-  const panes = compare ? [pane(L.cur, 'SELECT', L.sync), pane(L.cand, 'CANDIDATE', true)] : [pane(L.cur, '', true)];
+  const panes = L.mode === 'survey' ? (L.survey || [L.cur]).map(id => pane(id, '', false)) : compare ? [pane(L.cur, 'SELECT', L.sync), pane(L.cand, 'CANDIDATE', true)] : [pane(L.cur, '', true)];
   const cbar = compare ? h('div', { class: 'd-row d-comparebar' },
     h('button', { class: 'd-btn', onclick: () => loupeStep(-1) }, '← Previous candidate'),
     h('button', { class: 'd-btn', onclick: () => { [L.cur, L.cand] = [L.cand, L.cur]; L.note = 'Swapped'; render(); } }, '⇄ Swap'),
     h('button', { class: 'd-btn amber', onclick: () => { const was = itemById(L.cand); L.cur = L.cand; loupeStep(1); L.note = (was ? was.name : '') + ' is now the Select — keep comparing'; render(); } }, 'Candidate wins → make it the Select'),
     h('button', { class: 'd-btn', onclick: () => loupeStep(1) }, 'Next candidate →'),
     h('span', { class: 'd-muted', style: { fontSize: '12px' } }, L.note || 'Click a photo in the strip to compare it')) : null;
-  return h('div', { class: 'd-body d-loupe' }, h('div', { class: 'd-center' }, top, h('div', { class: 'd-panes' + (compare ? ' two' : '') }, panes), cbar, loupeStrip()));
+  return h('div', { class: 'd-body d-loupe' }, h('div', { class: 'd-center' }, top, h('div', { class: 'd-panes' + (compare ? ' two' : '') + (L.mode === 'survey' ? ' survey' : '') }, panes), cbar, loupeStrip()));
 }
 function pane(id, role, zoomOn) {
   const it = itemById(id), L = D.loupe;
@@ -202,6 +202,7 @@ function loupeOnKey(e) {
   if (k === 'escape') closeLoupe();
   else if (k === 'arrowright' || k === 'arrowleft') loupeStep(k === 'arrowright' ? 1 : -1);
   else if (k === 'e') { L.mode = 'view'; render(); }
+  else if (k === 'n') { L.mode = 'survey'; render(); }
   else if (k === 'c') { L.mode = 'compare'; if (L.cand === L.cur) loupeStep(1); render(); }
   else if (k === ' ' || k === 'z') loupeZoom(L.zoom === 'fit' ? 1 : 'fit');
   else if (k === 'i') { L.info = !L.info; render(); }
