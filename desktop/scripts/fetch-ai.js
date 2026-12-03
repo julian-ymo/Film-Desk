@@ -20,9 +20,9 @@ const MODELS = [
   // big-LaMa (Apache 2.0): AI Erase, 512×512 image + mask.
   { id: 'lama', file: 'lama_fp32.onnx', min: 5e7, urls: ['https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx'] },
   // NAFNet SIDD width64 (MIT): AI Denoise.
-  { id: 'nafnet', file: 'nafnet-sidd-width64.onnx', min: 1e7, search: 'nafnet', urls: [
-    'https://huggingface.co/onnx-community/NAFNet-SIDD-width64/resolve/main/onnx/model.onnx',
-    'https://huggingface.co/Xenova/NAFNet-SIDD-width64/resolve/main/onnx/model.onnx'] },
+  // No public ONNX of width64 was found (build log 2026-12-03); the MIT SIDD width32 export is used instead.
+  { id: 'nafnet', file: 'nafnet-sidd-width32-fp16.onnx', min: 1e7, search: 'nafnet', urls: [
+    'https://huggingface.co/mlboydaisuke/NAFNet-SIDD-width32-OpenVINO/resolve/main/nafnet_sidd_width32_fp16.onnx'] },
   // CLIP ViT-B/32 image encoder (MIT, 8-bit): keyword suggestions. Text embeddings are made at build time.
   { id: 'clip', file: 'clip-vit-b32-vision.onnx', min: 2e7, urls: [
     'https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/main/onnx/vision_model_quantized.onnx',
@@ -34,7 +34,14 @@ const MODELS = [
     'https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx'] },
 ];
 // SHA-256 of each model file once it is known (printed by the build). A different file is refused.
-const SHA256 = {};
+const SHA256 = {
+  subject: '309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8',
+  face: '34cd7e60aeff28744c657de7a3dc64e872d506741de66987f3426f2b79f88017',
+  birefnet: '58f621f00f5d756097615970a88a791584600dcf7c45b18a0a6267535a1ebd3c',
+  lama: '1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6',
+  clip: '583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299',
+  yunet: '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4',
+};
 const crypto = require('crypto');
 const sha256 = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 /** When no address works, list what Hugging Face has so the next build can use it. */
