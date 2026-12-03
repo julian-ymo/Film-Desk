@@ -28,6 +28,8 @@ function libNormalize(x) {
     path: typeof x.path === 'string' ? x.path : null,
     exif: x.exif && typeof x.exif === 'object' ? x.exif : null,
     snaps: Array.isArray(x.snaps) ? x.snaps.filter(sn => sn && sn.params) : [],
+    clip: typeof x.clip === 'string' ? x.clip : null,
+    aiKw: Array.isArray(x.aiKw) ? x.aiKw.slice(0, 12) : null,
   };
 }
 const libOf = it => (it.lib && it.lib.v === LIB_VERSION ? it.lib : (it.lib = libNormalize(it.lib)));
@@ -205,7 +207,7 @@ D.stacksOpen = LS.get('desk.stacksOpen', false);
 function searchText(it) {
   const L = libOf(it), e = L.exif || {};
   const sim = it.params ? (M.FILM_SIMS[it.params.sim] || {}).name + ' ' + M.simCode(it.params.sim) : '';
-  return [it.name, cameraText(e), e.lens, dateText(e.time), sim, L.kw.join(' ')].join(' ').toLowerCase();
+  return [it.name, cameraText(e), e.lens, dateText(e.time), sim, L.kw.join(' '), (L.aiKw || []).join(' ')].join(' ').toLowerCase();
 }
 const libFiltered = () => !!(D.lf.min || D.lf.flag || D.lf.label || D.lf.q.trim());
 /** Photos passing the filter bar and the chosen folder / album, with closed stacks showing only their top photo. */

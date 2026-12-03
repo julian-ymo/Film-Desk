@@ -1,0 +1,55 @@
+// Lumora Film desktop — the big offline AI models (BiRefNet, LaMa, NAFNet, CLIP) run here, in the main process,
+// with onnxruntime-node: native speed on all CPU cores (DirectML / CoreML when available) and no WebAssembly
+// memory limit. The page prepares the tensors and reads the results; nothing leaves the computer.
+const fs = require('fs');
+const path = require('path');
+
+const AI_DIR = path.join(__dirname, 'ai');
+let ort = null, manifest = null, loadError = '';
+const sessions = new Map();
+function runtime() {
+  if (ort || loadError) return ort;
+  try { ort = require('onnxruntime-node'); } catch (e) { loadError = e.message; }
+  return ort;
+}
+function readManifest() {
+  if (!manifest) { try { manifest = JSON.parse(fs.readFileSync(path.join(AI_DIR, 'manifest.json'), 'utf8')); } catch (_) { manifest = { models: {} }; } }
+  return manifest;
+}
+/** Which models can run natively. */
+function info() {
+  const m = readManifest(), r = runtime(), out = {};
+  for (const id of ['birefnet', 'lama', 'nafnet', 'clip']) out[id] = !!(r && m.models && m.models[id] && fs.existsSync(path.join(AI_DIR, m.models[id].file)));
+  return { runtime: !!r, error: loadError, models: out };
+}
+async function session(id, gpu) {
+  const key = id + (gpu ? ':gpu' : '');
+  if (sessions.has(key)) return sessions.get(key);
+  const m = readManifest().models[id];
+  if (!runtime() || !m) throw new Error('NOMODEL');
+  const file = path.join(AI_DIR, m.file);
+  const providers = gpu ? (process.platform === 'win32' ? [['dml', 'cpu']] : process.platform === 'darwin' ? [['coreml', 'cpu']] : []) : [];
+  let s = null;
+  for (const ep of providers.concat([['cpu']])) {
+    try { s = await ort.InferenceSession.create(file, { executionProviders: ep, graphOptimizationLevel: 'all' }); break; } catch (_) { s = null; }
+  }
+  if (!s) throw new Error('could not load ' + id);
+  sessions.set(key, s);
+  return s;
+}
+/** feeds: { name: { type: 'float32', dims, data: Float32Array } } (or an array in input order). */
+async function run(id, feeds, opts = {}) {
+  const s = await session(id, !!opts.gpu);
+  const t = {};
+  const list = Array.isArray(feeds) ? feeds : null;
+  s.inputNames.forEach((name, i) => {
+    const f = list ? list[i] : feeds[name];
+    if (!f) throw new Error('missing input ' + name);
+    const data = f.data instanceof Float32Array ? f.data : new Float32Array(f.data.buffer || f.data);
+    t[name] = new ort.Tensor('float32', data, f.dims);
+  });
+  const out = await s.run(t), res = {};
+  for (const [k, v] of Object.entries(out)) res[k] = { dims: v.dims, data: v.data instanceof Float32Array ? v.data : Float32Array.from(v.data) };
+  return { outputs: res, names: s.outputNames };
+}
+module.exports = { info, run };

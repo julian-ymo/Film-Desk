@@ -337,7 +337,7 @@ async function importDropped(files) {
 function libraryCenter() {
   const all = S.studio, list = libVisible(), n = S.selection.size;
   const nVis = list.filter(it => S.selection.has(it.id)).length, allOn = list.length > 0 && nVis === list.length;
-  libExifQueue(); checkMissing();
+  libExifQueue(); checkMissing(); if (typeof clipQueue === 'function') clipQueue();
   const bar = h('div', { class: 'd-bar' },
     h('button', { class: 'd-selall', disabled: !list.length, onclick: () => (allOn ? clearLibSelection() : selectAllLib()), title: 'Select all (' + MOD_KEY + 'A)' },
       h('span', { class: 'd-check' + (allOn ? ' on' : '') }, allOn ? ICONS.check() : null), 'Select all'),
@@ -534,6 +534,10 @@ function keywordSuggestions(it, n = 4) {
 }
 function keywordsCard(sel) {
   const it = sel[0], kw = it ? libOf(it).kw : [];
+  if (it && (!D.aiSuggest || D.aiSuggest.id !== it.id) && D.aiSuggestFor !== it.id && typeof clipSuggest === 'function') {
+    D.aiSuggestFor = it.id;
+    clipSuggest(it, 6).then(words => { if (words && words.length) { D.aiSuggest = { id: it.id, words }; if (D.module === 'import' && !typingIn(document.activeElement)) render(); } }).catch(() => {});
+  }
   const input = h('input', { class: 'd-search', id: 'kwi', style: { maxWidth: 'none', marginLeft: '0' }, placeholder: 'Add keyword, press Enter', 'aria-label': 'Add keyword', disabled: !it });
   input.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
@@ -547,8 +551,8 @@ function keywordsCard(sel) {
     kw.length ? h('div', { class: 'd-chips' }, kw.map(k => h('span', { class: 'd-chip' }, k,
       h('button', { 'aria-label': 'Remove keyword ' + k, title: 'Remove from the selected photos', onclick: () => removeKeyword(k, sel) }, '✕')))) : null,
     input,
-    it ? h('div', { class: 'd-row', style: { gap: '6px', flexWrap: 'wrap' } }, h('span', { class: 'd-muted', style: { fontSize: '11px' } }, 'Suggested:'),
-      keywordSuggestions(it).map(k => h('button', { class: 'd-chip add', onclick: () => addKeyword(k, sel) }, '+ ' + k))) : null);
+    it ? h('div', { class: 'd-row', style: { gap: '6px', flexWrap: 'wrap' } }, h('span', { class: 'd-muted', style: { fontSize: '11px' } }, D.aiSuggest && D.aiSuggest.id === it.id ? 'Suggested (AI):' : 'Suggested:'),
+      (D.aiSuggest && D.aiSuggest.id === it.id ? D.aiSuggest.words.filter(w => !libOf(it).kw.some(k => k.toLowerCase() === w.toLowerCase())) : keywordSuggestions(it)).map(k => h('button', { class: 'd-chip add', onclick: () => addKeyword(k, sel) }, '+ ' + k))) : null);
 }
 /** RATE & LABEL: stars, Pick / Reject / Unflag and colour labels for the selected photos (keys 0–5, P, X, U, 6–9). */
 function rateLabelCard(sel) {

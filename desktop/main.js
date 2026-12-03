@@ -529,15 +529,25 @@ async function smokeTest() {
       w.terminate();
       return JSON.stringify(res);
     })()`, true);
-    out(r);
     const o = JSON.parse(r);
-    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && o.face && !o.face.error;
+    // The native AI (onnxruntime-node) inside the real app: the CLIP image encoder once.
+    try {
+      const inf = aiNative.info();
+      if (inf.models.clip) { const t0 = Date.now(); const c = await aiNative.run('clip', [{ dims: [1, 3, 224, 224], data: new Float32Array(3 * 224 * 224).fill(0.1) }]); o.native = { clip: c.outputs[c.names[0]].dims.join('x'), ms: Date.now() - t0 }; }
+      else o.native = { skipped: inf.error || 'no model' };
+    } catch (e) { o.native = { error: String(e.message || e) }; }
+    out(JSON.stringify(o));
+    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && o.face && !o.face.error && !(o.native && o.native.error);
     out(ok ? 'PASSED' : 'FAILED');
     clearTimeout(timer); app.exit(ok ? 0 : 1);
   } catch (e) { out('ERROR ' + (e && e.message || e)); clearTimeout(timer); app.exit(1); }
 }
 
 ipcMain.handle('app-version', () => app.getVersion());
+// Offline AI, native (big models).
+const aiNative = require('./ai-native.js');
+ipcMain.handle('ai:info', () => aiNative.info());
+ipcMain.handle('ai:run', async (_e, id, feeds, opts) => { try { return await aiNative.run(String(id), feeds, opts || {}); } catch (e) { return { error: String(e && e.message || e) }; } });
 ipcMain.on('quit-guard', (_e, text) => { quitGuard = text ? String(text).slice(0, 200) : ''; });
 ipcMain.handle('open-exports-folder', () => shell.openPath(exportsDir()));
 ipcMain.handle('check-for-updates', () => checkForUpdates(true));

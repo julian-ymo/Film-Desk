@@ -13,14 +13,14 @@
     "dist:mac": "electron-builder --mac --publish never"
   },
   "dependencies": {
-    "electron-updater": "^6.6.2"
+    "electron-updater": "^6.6.2",
+    "onnxruntime-node": "1.20.1"
   },
   "devDependencies": {
     "electron": "^37.2.0",
     "electron-builder": "^26.0.12",
     "onnxruntime-web": "1.20.1",
-    "@huggingface/transformers": "^3.0.2",
-    "onnxruntime-node": "1.20.1"
+    "@huggingface/transformers": "^3.0.2"
   },
   "build": {
     "appId": "com.lumorafilm.desktop",
@@ -41,7 +41,9 @@
       "!web/.git/**",
       "!web/raw_wasm.cpp",
       "!web/README.md",
-      "!web/sw.js"
+      "!web/sw.js",
+      "ai-native.js",
+      "!node_modules/onnxruntime-node/bin/napi-v3/linux/**"
     ],
     "publish": [
       {
@@ -122,6 +124,9 @@
     "dmg": {
       "title": "Lumora Film"
     },
-    "afterPack": "resources/adhoc-sign.js"
+    "afterPack": "resources/adhoc-sign.js",
+    "asarUnpack": [
+      "node_modules/onnxruntime-node/**"
+    ]
   }
 }

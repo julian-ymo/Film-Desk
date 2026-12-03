@@ -719,8 +719,17 @@ function resampleU8(src, sw, sh, tw, th) {
 }
 /** The main subject as an 8-bit tw×th mask (U²-Net on a 320×320 copy). */
 async function subjectBits(tw, th, pv) {
-  const r = await aiRun('subject', scaledCopy(pv || S.previewImg, 320, 320));
-  return resampleU8(r.mask, 320, 320, tw, th);
+  D.subjectFinal = false;
+  try {
+    const r = await aiRun('subject', scaledCopy(pv || S.previewImg, 320, 320));
+    return resampleU8(r.mask, 320, 320, tw, th);
+  } catch (e) {
+    // No quick model: go straight to the precise one when it is there.
+    const inf = typeof nativeAI === 'function' ? await nativeAI() : null;
+    if (!inf || !inf.models || !inf.models.birefnet) throw e;
+    D.subjectFinal = true;
+    return birefnetBits(tw, th, pv || S.previewImg);
+  }
 }
 /** The largest face as a soft ellipse (head and a little neck), 8-bit tw×th. */
 async function faceBits(tw, th) {
@@ -764,6 +773,10 @@ async function createAiMask(kind) {
     m.adj.exp = kind === 'sky' ? -20 : kind === 'subject' ? 15 : -15;
     D.maskSel = m.id;
     setMasks(masksOf().concat([m]), true);
+    if (kind !== 'sky' && !D.subjectFinal) refineSubjectMask((b, w2, h2) => {
+      const list = masksOf().map(x => x.id === m.id ? Object.assign({}, x, { bits: M.packBits(kind === 'background' ? b.map(v => 255 - v) : b), bw: w2, bh: h2 }) : x);
+      setMasks(list, true); placeMaskOverlay(true);
+    });
   } catch (e) { toast(aiErrorText(e)); }
   finally { D.aiBusy = null; D.aiStatus = null; render(); }
 }
@@ -784,6 +797,7 @@ async function findSubject(sel) {
     const bits = sel === 'face' ? await faceBits(bw, bh) : await subjectBits(bw, bh);
     if (!bits) { toast('No face found — try Subject or Brush'); subjSet({ sel, bits: '', bw: 0, bh: 0 }, true); return; }
     subjSet({ sel, bits: M.packBits(bits), bw, bh, dots: [] }, true);
+    if (sel === 'subject' && !D.subjectFinal) refineSubjectMask((b, w2, h2) => { if (subjOf().sel === 'subject') { subjSet({ bits: M.packBits(b), bw: w2, bh: h2 }, true); placeMaskOverlay(true); } });
   } catch (e) { toast(aiErrorText(e)); }
   finally { D.aiBusy = null; D.aiStatus = null; render(); }
 }
