@@ -73,6 +73,7 @@ function importPlan() {
 
 // ------------------------------------------------------------------ the Import module view
 D.views.import = function () {
+  if (D.loupe && D.view === 'library') { requestAnimationFrame(drawLoupe); return loupeView(); }
   return h('div', { class: 'd-body' }, importSidebar(),
     D.view === 'library' ? libraryCenter() : sourceCenter(),
     D.view === 'library' ? libraryPanel() : importPanel());
@@ -345,6 +346,8 @@ function libraryCenter() {
     h('button', { class: 'd-btn', disabled: n !== 1, onclick: libCopy, title: 'Copy edits (' + MOD_KEY + 'C)' }, 'Copy edits'),
     h('button', { class: 'd-btn', disabled: !(S.clipboard && n), onclick: libPaste, title: 'Paste edits (' + MOD_KEY + 'V)' }, 'Paste edits'),
     h('button', { class: 'd-btn', disabled: !n, onclick: libReset, title: 'Reset (' + MOD_KEY + 'R)' }, 'Reset'),
+    h('button', { class: 'd-btn', disabled: !list.length, title: 'Full view (E)', onclick: () => openLoupe('view') }, 'View'),
+    h('button', { class: 'd-btn', disabled: list.length < 2, title: 'Compare (C)', onclick: () => openLoupe('compare') }, 'Compare'),
     h('button', { class: 'd-btn', disabled: n !== 1, onclick: () => openInEditor(firstSelectedOrFirst(), 'qmenu') }, 'Edit', h('span', { class: 'd-kbd' }, '↵')));
   const dayTitle = D.lf.day ? (() => { const [y, m, d] = D.lf.day.split('-').map(Number); return d + ' ' + MONTHS[m - 1] + ' ' + y; })() : '';
   const colBar = (typeof libCollectionTitle === 'function' && libCollectionTitle()) || (dayTitle ? { title: dayTitle, sub: 'Photos taken that day', clear: () => { D.lf.day = ''; render(); } } : null);

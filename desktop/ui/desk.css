@@ -318,3 +318,24 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-caption { gap: 8px; }
 .d-caption > * { flex-shrink: 0; }
 .d-caption > .d-grow { flex-shrink: 1; min-width: 40px; }
+
+/* View & Compare */
+.d-loupe .d-center { background: #121213; }
+.d-loupebar { gap: 10px; }
+.d-panes { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 10px 14px 6px; }
+.d-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.d-panehead { display: flex; align-items: center; gap: 8px; padding: 0 2px 8px; }
+.d-panebox { flex: 1; min-height: 0; position: relative; overflow: hidden; cursor: zoom-in; border-radius: 4px; }
+.d-panes.two .d-pane:nth-child(2) .d-panebox { outline: 2px solid var(--d-amber); outline-offset: -2px; }
+.d-panebox.zoomed { cursor: grab; }
+.d-panebox .v { position: absolute; display: block; }
+.d-paneinfo { position: absolute; left: 12px; bottom: 12px; font-size: 11px; background: rgba(0,0,0,.6); padding: 6px 9px; border-radius: 6px; line-height: 1.5; pointer-events: none; }
+.d-loupenav { position: absolute; right: 12px; bottom: 12px; display: none; border: 1px solid #3A3A3E; border-radius: 4px; pointer-events: none; }
+.d-comparebar { gap: 8px; padding: 6px 14px 8px; flex: none; }
+.d-loupestrip button { position: relative; }
+.d-loupestrip button.cur { outline: 2px solid #EDEDEA; }
+.d-loupestrip button.cand { outline: 2px solid var(--d-amber); }
+.d-loupestrip .st { position: absolute; left: 3px; bottom: 2px; font-size: 9px; color: #FFC06A; text-shadow: 0 1px 2px #000; letter-spacing: -1px; }
+.d-loupestrip .fl { position: absolute; right: 3px; top: 3px; font-size: 8px; padding: 1px 3px; border-radius: 2px; font-weight: 700; }
+.d-loupestrip .fl.pick { background: #EDEDEA; color: #141415; } .d-loupestrip .fl.rej { background: #D9534F; color: #fff; }
+.d-loupehint { font-size: 10px; margin-left: auto; padding-left: 12px; flex: none; line-height: 1.5; }

@@ -36,6 +36,7 @@ function deskMenu(name, from = 'menu') {
 function onKey(e) {
   if (typingIn(e.target) || document.querySelector('.scrim')) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (D.loupe && D.module === 'import' && !mod && !e.altKey && loupeOnKey(e)) return;
   const lib = D.module === 'import' && D.view === 'library';
   const editor = SCREEN_OF[D.module] === 'editor';
   const run = name => { if (deskMenu(name, 'key')) e.preventDefault(); };
@@ -60,6 +61,7 @@ function onKey(e) {
     if (lbl) { setLabel(lbl); e.preventDefault(); return; }
     if (k === 'p' || k === 'x' || k === 'u') { setFlag(k === 'p' ? 1 : k === 'x' ? -1 : 0); e.preventDefault(); return; }
   }
+  if (lib && !D.loupe && (k === 'e' || k === 'c') && !e.shiftKey) { openLoupe(k === 'e' ? 'view' : 'compare'); e.preventDefault(); return; }
   if (lib) {
     if (k === 'escape' && S.selection.size) { clearLibSelection(); e.preventDefault(); }
     else if ((k === 'delete' || k === 'backspace') && S.selection.size) { libRemove(); e.preventDefault(); }
