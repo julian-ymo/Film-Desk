@@ -144,11 +144,46 @@ function autoTone() {
 }
 
 // ------------------------------------------------------------------ crop
+/** Crop ratios offered (mockup order): engine ratios by index, desktop-only ones by name. */
+const CROP_CHOICES = [[8, 'Free'], [0, 'Orig'], [1, '1:1'], [2, '4:5'], [3, '3:2'], [5, '16:9'], ['6x7', '6×7'], ['6x45', '6×4.5'], [7, '65:24']];
+const cropChoiceOf = p => (p.aspect === M.ASPECT_FREE && M.desk(p).crop.ratio) || p.aspect;
+function cropChoiceLabel(v, l, p) {
+  if (cropChoiceOf(p) !== v || !p.aspectFlip) return l;
+  if (typeof v === 'number') return M.ratioLabel(v, true);
+  const m = l.split('×'); return m.length === 2 ? m[1] + '×' + m[0] : l;
+}
+function setCropChoice(v) {
+  if (typeof v === 'number') {
+    if (M.desk(S.params).crop.ratio) {
+      const p0 = M.withDesk(M.copy(S.params, { aspect: M.ASPECT_FREE, aspectFlip: false }), 'crop', null);
+      if (v === M.ASPECT_FREE) return change(p0);
+      updateParams(p0);
+    }
+    return setCropRatio(v);
+  }
+  const sz = cropBaseSize(); if (!sz) return;
+  const [w, hh] = sz, p = S.params, cur = M.cropRect(p, w, hh);
+  let next = M.withDesk(M.copy(p, { aspect: M.ASPECT_FREE, aspectFlip: false }), 'crop', { ratio: v });
+  const ratio = M.lockRatio(next, w, hh);
+  next = M.withCropRect(next, M.centeredRect(ratio * hh / w, (cur[0] + cur[2]) / 2, (cur[1] + cur[3]) / 2));
+  change(next);
+}
+// W/H swap for the desktop-only ratios flips them like the built-in ones.
+// eslint-disable-next-line no-global-assign
+swapCropRatio = (function (orig) {
+  return function () {
+    if (!M.desk(S.params).crop.ratio) return orig();
+    const sz = cropBaseSize(); if (!sz) return;
+    const [w, hh] = sz, p = S.params, cur = M.cropRect(p, w, hh);
+    const next = M.copy(p, { aspectFlip: !p.aspectFlip }), ratio = M.lockRatio(next, w, hh);
+    change(M.withCropRect(next, M.centeredRect(ratio * hh / w, (cur[0] + cur[2]) / 2, (cur[1] + cur[3]) / 2)));
+  };
+})(swapCropRatio);
 function cropSection() {
   const p = S.params;
   const changed = !M.equals(M.withGeometryOf(p, M.DEF), p);
   return dSection({ id: 'pro:crop', title: 'Crop & Straighten', onToggle: toggleMode,
-    summary: changed ? M.ratioLabel(p.aspect, p.aspectFlip) + (Math.abs(p.straighten) > 0.05 ? ' · ' + signedDeg(p.straighten) : '') + (p.rotation ? ' · ' + p.rotation + '°' : '') + (p.flipH ? ' · flipped' : '') : 'Original',
+    summary: changed ? cropChoiceLabel(cropChoiceOf(p), (CROP_CHOICES.find(c => c[0] === cropChoiceOf(p)) || [, M.ratioLabel(p.aspect, p.aspectFlip)])[1], p) + (Math.abs(p.straighten) > 0.05 ? ' · ' + signedDeg(p.straighten) : '') + (p.rotation ? ' · ' + p.rotation + '°' : '') + (p.flipH ? ' · flipped' : '') : 'Original',
     changed, onReset: resetCrop,
     body: () => {
       const deg = h('span', { class: 'd-mono', style: { fontSize: '12px' } });
@@ -156,7 +191,7 @@ function cropSection() {
       degUpd(); live(degUpd);
       return [
         h('div', { class: 'd-sub d-muted' }, 'Aspect ratio'),
-        pills(M.CROP_RATIO_ORDER.map(i => [i, M.ratioLabel(i, p.aspect === i && p.aspectFlip)]), p.aspect, i => setCropRatio(i)),
+        pills(CROP_CHOICES.map(([v, l]) => [v, cropChoiceLabel(v, l, p)]), cropChoiceOf(p), v => setCropChoice(v)),
         h('div', { class: 'd-row' }, h('div', { class: 'd-sub d-muted d-grow' }, 'Straighten'), deg),
         h('div', { style: { height: '40px' } }, straightenRuler()),
         h('div', { class: 'd-row', style: { gap: '6px', flexWrap: 'wrap' } },
@@ -166,7 +201,7 @@ function cropSection() {
           h('button', { class: 'd-btn' + (p.flipH ? ' amber' : ''), onclick: flipCrop }, 'Flip'),
           h('button', { class: 'd-btn', onclick: swapCropRatio, title: 'Swap width and height' }, 'W/H')),
         h('div', { class: 'd-sub d-muted' }, 'Guide'),
-        pills(M.CROP_GUIDES.map(g => [g.id, g.id]), S.cropGuide, id => pickGuide(id)),
+        pills([['Thirds', 'Thirds'], ['Golden', 'Golden'], ['Diagonal', 'Diagonal'], ['Grid', 'Grid'], ['Off', 'None']], S.cropGuide, id => pickGuide(id)),
         h('div', { class: 'd-note' }, 'Drag the frame or its corners on the photo · scroll to zoom · close this section to see the result.'),
       ];
     } });

@@ -22,10 +22,16 @@
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   /** The desktop part of [p], with defaults filled in. */
   M.desk = p => {
-    const d = (p && p.desk) || {};
-    return { persp: Object.assign({}, PERSP_DEF, d.persp || {}), grade: Object.assign({}, GRADE_DEF, d.grade || {}), tex: Object.assign({}, TEX_DEF, d.tex || {}),
-      masks: { list: (d.masks && Array.isArray(d.masks.list)) ? d.masks.list : [] }, subj: Object.assign({}, SUBJ_DEF, d.subj || {}) };
+    const d = (p && p.desk) || {}, out = {};
+    for (const k in M.DESK) out[k] = k === 'masks' ? { list: (d.masks && Array.isArray(d.masks.list)) ? d.masks.list : [] } : Object.assign({}, M.DESK[k], d[k] || {});
+    return out;
   };
+  /** Later desktop parts register a default and a sanitizer here (part → fn(raw) → clean value or null). */
+  M.DESK_SANITIZE = {};
+  M.addDeskPart = (part, def, sanitize) => { M.DESK[part] = def; if (sanitize) M.DESK_SANITIZE[part] = sanitize; };
+  // Desktop-only crop ratios (the crop frame itself is stored as usual, so other apps show the same crop).
+  M.DESK_RATIOS = [['6x7', '6×7', 69.5 / 56], ['6x45', '6×4.5', 4 / 3]];
+  M.addDeskPart('crop', { ratio: '' }, o => ({ ratio: M.DESK_RATIOS.some(r => r[0] === o.ratio) ? o.ratio : '' }));
   /** Copy of [p] with one desktop part replaced; parts at their default are left out (and desk too when empty). */
   M.withDesk = (p, part, value) => {
     const q = M.copy(p), d = Object.assign({}, q.desk || {});
@@ -93,6 +99,9 @@
         sj.dots = (Array.isArray(q.dots) ? q.dots : []).slice(0, 6000).filter(d => Array.isArray(d)).map(d => [num(d[0], -1, 2, 0), num(d[1], -1, 2, 0), num(d[2], 0.002, 0.5, 0.05), d[3] ? 1 : 0]);
         p = M.withDesk(p, 'subj', sj);
       }
+      for (const part in M.DESK_SANITIZE) {
+        if (o.desk[part] && typeof o.desk[part] === 'object') { try { const v = M.DESK_SANITIZE[part](o.desk[part]); if (v) p = M.withDesk(p, part, v); } catch (_) { } }
+      }
       if (o.desk.masks && Array.isArray(o.desk.masks.list)) {
         const list = o.desk.masks.list.slice(0, 20).map(sanitizeMask).filter(Boolean);
         if (list.length) p = M.withDesk(p, 'masks', { list });
@@ -105,7 +114,7 @@
   // Masks too: they are drawn on this photo.
   M.withGeometryOf = (p, other) => {
     const d = M.desk(other), od = other.desk || {};
-    return M.withDesk(M.withDesk(M.withDesk(withGeometryOf(p, other), 'persp', d.persp), 'masks', d.masks.list.length ? d.masks : null), 'subj', od.subj ? d.subj : null);
+    return M.withDesk(M.withDesk(M.withDesk(M.withDesk(withGeometryOf(p, other), 'persp', d.persp), 'masks', d.masks.list.length ? d.masks : null), 'subj', od.subj ? d.subj : null), 'crop', d.crop.ratio ? d.crop : null);
   };
   M.subjActive = p => { const s = M.desk(p).subj; return !!(s.turn || s.tilt || s.lean || s.width || s.height) && (s.sel === 'brush' ? s.dots.length > 0 : !!s.bits); };
   M.withoutGeometry = p => M.withGeometryOf(p, M.DEF);
@@ -124,7 +133,13 @@
   M.resetCamera = p => { const d = M.desk(p); return M.withDesk(M.withDesk(resetCamera(p), 'grade', d.grade), 'tex', d.tex); };
   M.gradeActive = p => !same(M.desk(p).grade, GRADE_DEF);
   const cropBase = M.cropBase;
-  M.cropBase = p => { const q = cropBase(p); if (p.desk) q.desk = JSON.parse(JSON.stringify(p.desk)); return q; };
+  M.cropBase = p => { const q = cropBase(p); if (p.desk) { q.desk = JSON.parse(JSON.stringify(p.desk)); delete q.desk.crop; if (!Object.keys(q.desk).length) delete q.desk; } return q; };
+  const lockRatio = M.lockRatio;
+  M.lockRatio = (p, w, h) => {
+    const r = p.aspect === M.ASPECT_FREE && p.desk && p.desk.crop ? M.DESK_RATIOS.find(x => x[0] === p.desk.crop.ratio) : null;
+    if (r) return p.aspectFlip ? 1 / r[2] : r[2];
+    return lockRatio(p, w, h);
+  };
   M.perspActive = p => { const s = M.desk(p).persp; return !same(Object.assign({}, s, { constrain: false }), PERSP_DEF); };
 
   // ------------------------------------------------------------------ perspective warp

@@ -129,7 +129,7 @@ function openInEditor(id, module = 'qmenu') {
   if (id == null || !itemById(id)) return;
   if (SCREEN_OF[D.module] === 'editor' && S.currentId === id) return setModule(module);
   if (SCREEN_OF[D.module] === 'editor') { if (S.sheet) doneSheet(true); commit(); flushSave(); if (S.currentId != null) refreshThumb(S.currentId); }
-  D.module = module; D.before = false;
+  D.module = module; D.before = false; D.ba = 'off'; D.zoom = 'fit'; D.pan = { x: 0.5, y: 0.5 };
   openItem(id);          // sets S.screen = 'editor' and renders
   S.backStack = [];
   deskEditorModes();
@@ -261,25 +261,13 @@ function dSection(o) {
 }
 
 // ------------------------------------------------------------------ editor preview (shared by Q Menu and Pro Edit)
-function previewArea() {
-  if (!EL.preview) { EL.preview = h('canvas', { class: 'pv', 'aria-label': 'Photo preview', role: 'img' }); EL.orig = h('canvas', { class: 'orig', 'aria-hidden': 'true' }); }
-  const stage = h('div', { class: 'd-stage' + (D.before ? ' before' : ''), id: 'stage' }, EL.preview, EL.orig,
-    D.before ? h('div', { class: 'd-flag' }, 'BEFORE') : null,
-    h('div', { id: 'busy', style: { position: 'absolute', right: '14px', top: '12px' } }),
-    S.loading || !S.previewImg ? h('div', { class: 'd-placeholder center' }, S.loading && S.currentIsRaw ? 'Developing RAW…' : 'Loading…') : null);
-  // Hold the mouse on the photo to see the original.
-  const hold = on => { if (!D.before) stage.classList.toggle('before', on && !!S.origImg); };
-  stage.addEventListener('pointerdown', e => { if (e.button === 0 && (e.target === EL.preview || e.target === EL.orig)) hold(true); });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => stage.addEventListener(ev, () => hold(false)));
-  stage.addEventListener('contextmenu', e => e.preventDefault());
-  return stage;
-}
 function drawPreview() {
   if (!S.previewImg) return;
   if (S.previewCrop) { if (typeof drawCropPhoto === 'function') drawCropPhoto(); return; }
   if (EL.preview) imgToCanvas({ w: S.previewImg.w, h: S.previewImg.h, buf: S.previewImg.buf }, EL.preview);
   if (S.origImg && EL.orig && EL.orig._key !== S.origKey) { imgToCanvas(S.origImg, EL.orig); EL.orig._key = S.origKey; }
   const c = document.querySelector('.d-stage .center'); if (c) c.remove();
+  if (typeof layoutStage === 'function') layoutStage();
   updateBusy();
   if (D.onPreview) D.onPreview();
 }
@@ -287,7 +275,6 @@ function updateBusy() {
   const b = document.getElementById('busy');
   if (b) b.innerHTML = S.rendering && !S.loading ? '<div class="spinner sm"></div>' : '';
 }
-function toggleBefore() { D.before = !D.before; const st = document.getElementById('stage'); if (st) { st.classList.toggle('before', D.before); render(); } }
 
 /** Caption under the photo: file · film · DR · WB. */
 function captionText() {

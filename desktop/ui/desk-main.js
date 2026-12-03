@@ -69,6 +69,8 @@ function onKey(e) {
     }
   } else if (editor) {
     if (k === '\\') { toggleBefore(); e.preventDefault(); }
+    else if (k === 'y' && !e.shiftKey) { toggleSplit(); e.preventDefault(); }
+    else if (k === 'z' && S.tab !== 'Crop') { zoomToggle(); e.preventDefault(); }
     else if (k === 'escape') { setModule('import'); e.preventDefault(); }
     else if ((k === 'arrowright' || k === 'arrowleft') && !e.target.closest('.d-sl, .d-right, .d-side')) {
       const i = S.studio.findIndex(it => it.id === S.currentId), n = S.studio[i + (k === 'arrowright' ? 1 : -1)];

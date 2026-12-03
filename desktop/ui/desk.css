@@ -135,8 +135,17 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-stage { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .d-stage canvas.pv { max-width: 100%; max-height: 100%; display: block; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
 .d-stage canvas.orig { display: none; }
-.d-stage.before canvas.pv { display: none; }
-.d-stage.before canvas.orig { display: block; max-width: 100%; max-height: 100%; }
+.d-view { overflow: hidden; padding: 0; cursor: zoom-in; }
+.d-view.zoomed { cursor: zoom-out; }
+.d-view.zoomed.grab, .d-view.panning { cursor: grabbing; }
+.d-view.picking { cursor: crosshair; }
+.d-view canvas.pv, .d-view canvas.orig { position: absolute; max-width: none; max-height: none; }
+.d-divider { position: absolute; width: 2px; margin-left: -1px; background: #EDEDEA; cursor: ew-resize; display: none; z-index: 3; }
+.d-divider::before { content: ''; position: absolute; inset: 0 -8px; }
+.d-divider span { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; background: #EDEDEA; color: #141415; display: flex; align-items: center; justify-content: center; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+.d-flag.l { left: 18px; transform: none; } .d-flag.r { left: auto; right: 18px; transform: none; }
+.d-nav-cv { position: absolute; right: 14px; bottom: 14px; border: 1px solid #3A3A3E; border-radius: 4px; box-shadow: 0 4px 16px rgba(0,0,0,.6); cursor: move; display: none; z-index: 4; }
+.d-zoomseg button { padding: 3px 8px !important; font-size: 11px !important; }
 .d-flag { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.7); padding: 4px 10px; border-radius: 6px; font-family: var(--d-mono); font-size: 11px; }
 .d-stage .cropview { position: absolute; inset: 0; }
 .d-caption { height: 36px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; font-size: 12px; color: var(--d-muted); }
