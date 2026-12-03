@@ -249,7 +249,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "${{ inputs.release_tag }}" $(echo "${{ matrix.files }}" | tr '\n' ' ') --clobber --repo "${{ github.repository }}"
+          ALL=$(echo "${{ matrix.files }}" | tr '\n' ' '); BIG=""; META=""
+          for f in $ALL; do case "$f" in *latest.yml|*mac-version.json) META="$META $f" ;; *) BIG="$BIG $f" ;; esac; done
+          gh release upload "${{ inputs.release_tag }}" $BIG --clobber --repo "${{ github.repository }}"
+          gh release upload "${{ inputs.release_tag }}" $META --clobber --repo "${{ github.repository }}"
 
       # Every push to the desktop-app branch refreshes a preview pre-release with direct download links.
       # It is marked pre-release, so "releases/latest" (the APK link) is not affected.
@@ -262,6 +265,11 @@ jobs:
           gh release create desktop-preview --repo "${{ github.repository }}" --prerelease --target "${{ github.sha }}" \
             --title "Lumora Film for Windows & Mac (preview)" \
             --notes "Preview builds of the desktop app. Windows: LumoraFilm-Setup.exe. Mac: LumoraFilm-Mac-arm64.dmg (Apple Silicon) or LumoraFilm-Mac-x64.dmg (Intel)." 2>/dev/null || true
-          gh release upload desktop-preview $(echo "${{ matrix.files }}" | tr '\n' ' ') --clobber --repo "${{ github.repository }}"
+          # Installers first, then the files that announce the new version (latest.yml, mac-version.json),
+          # so an app checking for updates never sees a new version before its installer is there.
+          ALL=$(echo "${{ matrix.files }}" | tr '\n' ' '); BIG=""; META=""
+          for f in $ALL; do case "$f" in *latest.yml|*mac-version.json) META="$META $f" ;; *) BIG="$BIG $f" ;; esac; done
+          gh release upload desktop-preview $BIG --clobber --repo "${{ github.repository }}"
+          gh release upload desktop-preview $META --clobber --repo "${{ github.repository }}"
           gh release edit desktop-preview --repo "${{ github.repository }}" \
             --notes "Lumora Film $LUMORA_VERSION for Windows & Mac. Windows: LumoraFilm-Setup.exe. Mac: LumoraFilm-Mac-arm64.dmg (Apple Silicon) or LumoraFilm-Mac-x64.dmg (Intel)." || true
