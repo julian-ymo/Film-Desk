@@ -87,7 +87,7 @@ jobs:
 
   build:
     needs: [raw16, nafnet64]
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
