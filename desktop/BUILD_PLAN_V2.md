@@ -60,19 +60,19 @@ grows to ~1.1 GB — fine (owner approved). GitHub release assets must stay < 2 
 - [x] Effects additions: Halation, Grain size, Roughness, Light leak (3 styles + amount), Dust & scratches.
 - [x] Healing: Heal and Clone (click spots, size/feather/opacity, list/delete), AI Erase (Phase C).
 - [x] Lens Corrections: lens profile (Lensfun database, LGPL/CC-BY-SA data — credit it; auto-detect from EXIF), remove chromatic aberration, distortion, vignetting sliders.
-- [ ] Detail: AI Denoise switch + amount (Phase C).
+- [x] Detail: AI Denoise switch + amount (Phase C).
 - [x] Bottom bar: Edit in… menu, Virtual copy, Before/After, Reset all, zoom (no 2nd-screen button here).
 - [x] View & Compare screen (mockup Loupe): Fit/100/200/400%, click-to-zoom, navigator, info overlay, rate/flag, filmstrip; Compare Select vs Candidate, zoom both together, Swap, Candidate wins, prev/next.
 - [x] Q Menu: My Recipes → Share recipes (Import… / Share selected as `.lumora` files compatible with the Android app).
 
 ### Phase C — AI (offline, built in)
-- [ ] fetch-ai.js downloads all models above with checksums; manifest; ai-smoke tests each model in Node and in the app (`LUMORA_SMOKE`).
-- [ ] BiRefNet final subject mask (U²-Net stays for live preview); Background = inverted subject.
-- [ ] AI Erase with LaMa (brush over object → fill), undoable.
-- [ ] AI Denoise with NAFNet (tiled, progress, cancel), result cached per photo + amount blend.
+- [x] fetch-ai.js downloads all models above with checksums; manifest; ai-smoke tests each model in Node and in the app (`LUMORA_SMOKE`).
+- [x] BiRefNet final subject mask (U²-Net stays for live preview); Background = inverted subject.
+- [x] AI Erase with LaMa (brush over object → fill), undoable.
+- [x] AI Denoise with NAFNet (tiled, progress, cancel), result cached per photo + amount blend.
 - [x] YuNet faces (replace RFB-320); eyes open/closed for AI Cull.
 - [x] AI Cull: blur score (variance of Laplacian), eyes closed, similar groups (perceptual hash + time), best-of-group; banner with "Reject blurry & eyes closed" / "Pick best of each group".
-- [ ] CLIP keyword suggestions in the Keywords panel and search.
+- [x] CLIP keyword suggestions in the Keywords panel and search.
 
 ### Phase D — Export, Settings, system
 - [x] Export: batch rename builder (tokens Custom text, Date, Original name, Camera, Film sim, Sequence; separator; start number; live example).

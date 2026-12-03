@@ -180,7 +180,8 @@ function proRight() {
       changed: anyChanged(p, DT) || !!M.desk(p).tex.amount, onReset: () => { const o = {}; DT.forEach(k => { o[k] = M.DEF[k]; }); change(M.withDesk(M.copy(S.params, o), 'tex', null)); },
       body: () => [paramSlider('Sharpening', 'sharpness', -4, 4), paramSlider('Noise reduction', 'noiseReduction', -4, 4), paramSlider('Clarity', 'clarity', -5, 5),
         dSlider({ name: 'Texture', min: -100, max: 100, step: 1, def: 0, get: () => M.desk(S.params).tex.amount,
-          onInput: v => updateParams(M.withDesk(S.params, 'tex', { amount: v })), onSet: v => { updateParams(M.withDesk(S.params, 'tex', { amount: v })); commit(); refreshEditor(); } })] }),
+          onInput: v => updateParams(M.withDesk(S.params, 'tex', { amount: v })), onSet: v => { updateParams(M.withDesk(S.params, 'tex', { amount: v })); commit(); refreshEditor(); } }),
+        h('div', { class: 'd-hr' }), typeof denoiseRows === 'function' ? denoiseRows() : null] }),
   ];
   const tabs = h('div', { class: 'd-protabs' }, seg([['adjust', 'Adjust'], ['history', 'History & Snapshots']], D.proTab || 'adjust', v => { D.proTab = v; render(); }, { label: 'Panel' }));
   return h('div', { class: 'd-right' }, histBox, chanRow, exif, tabs,
