@@ -19,6 +19,12 @@ contextBridge.exposeInMainWorld('lumoraDesktop', {
   searchFiles: wanted => ipcRenderer.invoke('lib:search', wanted),
   chooseDir: title => ipcRenderer.invoke('lib:chooseDir', title),
   originalsDir: () => ipcRenderer.invoke('lib:originalsDir'),
+  // Library backup
+  backupWrite: o => ipcRenderer.invoke('backup:write', o),
+  backupWriteSync: o => ipcRenderer.sendSync('backup:writeSync', o),
+  backupList: dir => ipcRenderer.invoke('backup:list', dir),
+  backupRead: file => ipcRenderer.invoke('backup:read', file),
+  backupDefaultDir: () => ipcRenderer.invoke('backup:defaultDir'),
   // Export
   defaultExportDir: () => ipcRenderer.invoke('exp:defaultDir'),
   chooseExportDir: () => ipcRenderer.invoke('exp:chooseDir'),

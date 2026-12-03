@@ -371,6 +371,28 @@ ipcMain.handle('lib:search', async (_e, wanted) => {
   for (const r of roots) await walk(r, 0);
   return wanted.map((_, i) => found[i] || null);
 });
+// ---------------------------------------------------------------- Library backup (Settings › Backup)
+const backupDirDefault = () => path.join(app.getPath('documents'), 'Lumora Backups');
+function writeBackup(dir, json, keep) {
+  dir = dir || backupDirDefault();
+  fs.mkdirSync(dir, { recursive: true });
+  const d = new Date(), z = n => String(n).padStart(2, '0');
+  const name = `Lumora Backup ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.lumorabackup`;
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, json);
+  // Keep the newest N.
+  const all = fs.readdirSync(dir).filter(f => f.endsWith('.lumorabackup')).sort().reverse();
+  all.slice(Math.max(1, keep || 10)).forEach(f => { try { fs.unlinkSync(path.join(dir, f)); } catch (_) { } });
+  return { file, size: Buffer.byteLength(json) };
+}
+ipcMain.handle('backup:write', (_e, o) => { try { return writeBackup(o.dir, String(o.json), o.keep); } catch (e) { return { error: e.message }; } });
+ipcMain.on('backup:writeSync', (e, o) => { try { e.returnValue = writeBackup(o.dir, String(o.json), o.keep); } catch (err) { e.returnValue = { error: err.message }; } });
+ipcMain.handle('backup:list', async (_e, dir) => {
+  dir = dir || backupDirDefault();
+  try { return fs.readdirSync(dir).filter(f => f.endsWith('.lumorabackup')).sort().reverse().map(f => { const st = fs.statSync(path.join(dir, f)); return { name: f, path: path.join(dir, f), size: st.size, time: st.mtimeMs }; }); } catch (_) { return []; }
+});
+ipcMain.handle('backup:read', (_e, file) => { try { return fs.readFileSync(String(file), 'utf8'); } catch (_) { return null; } });
+ipcMain.handle('backup:defaultDir', () => backupDirDefault());
 /** A folder for the import backup copy. */
 ipcMain.handle('lib:chooseDir', async (_e, title) => {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: title || 'Choose a folder' });
