@@ -41,7 +41,7 @@ const SHA256 = {
   lama: '1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6',
   clip: '583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299',
   yunet: '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4',
-  nafnet64: '',
+  nafnet64: '004ef4d9b0af0c5489ce02d8e4ba185b835f6076a0f366ae5cf75101b6d490a5', // converted ONNX (float16 weights), same file on every build
   nafnet: 'a9ca266868fad47ce1d19ae2677809e8e69a3c131afbe54ba24c431fe0dc069a',
 };
 const crypto = require('crypto');

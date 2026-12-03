@@ -18,7 +18,7 @@ REPO, OUT = sys.argv[1], sys.argv[2]
 os.makedirs(OUT, exist_ok=True)
 ONNX_FILE = os.path.join(OUT, 'nafnet-sidd-width64.onnx')
 # SHA-256 of the official weights file (pinned from the first build that downloaded it; '' = not yet known).
-PTH_SHA256 = ''
+PTH_SHA256 = 'cd685efaae01f7c4e9951f2deab05780079c8eb1e49ed664b72f6db04dabb445'
 report = {'model': 'NAFNet SIDD width64', 'licence': 'MIT', 'source': 'github.com/megvii-research/NAFNet'}
 
 
