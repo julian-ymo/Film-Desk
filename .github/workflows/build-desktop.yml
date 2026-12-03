@@ -19,7 +19,30 @@ permissions:
   contents: write
 
 jobs:
+  # 16-bit RAW develop: LibRaw compiled to WebAssembly (platform independent), checked in Node on a synthetic DNG.
+  raw16:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+      - name: Build libraw16.wasm
+        shell: bash
+        run: bash desktop/scripts/build-raw16.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: libraw16
+          path: |
+            desktop/ai/libraw16.wasm
+            desktop/ai/libraw16.json
+            desktop/ai/LibRaw-LICENSE.*
+          retention-days: 1
+
   build:
+    needs: raw16
+    if: ${{ always() }}
     strategy:
       fail-fast: false
       matrix:
@@ -59,6 +82,13 @@ jobs:
         working-directory: desktop
         shell: bash
         run: node scripts/fetch-ai.js
+
+      # 16-bit RAW develop from the raw16 job (without it, exports use the 8-bit develop).
+      - uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          name: libraw16
+          path: desktop/ai
 
       - name: Check offline AI
         working-directory: desktop
