@@ -41,6 +41,7 @@ const SHA256 = {
   lama: '1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6',
   clip: '583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299',
   yunet: '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4',
+  nafnet: 'a9ca266868fad47ce1d19ae2677809e8e69a3c131afbe54ba24c431fe0dc069a',
 };
 const crypto = require('crypto');
 const sha256 = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');

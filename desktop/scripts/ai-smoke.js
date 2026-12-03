@@ -15,39 +15,20 @@ const FEEDS = {
 };
 (async () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(AI, 'manifest.json'), 'utf8'));
+  // The big models run natively (onnxruntime-node) in their own process: onnxruntime-web and -node share one
+  // backend registry, so they must not be loaded together.
+  const BIG = new Set(['birefnet', 'lama', 'nafnet', 'clip']);
+  let nativeOk = false;
+  try { require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'ai-smoke-native.js')], { stdio: 'inherit', timeout: 25 * 60000 }); nativeOk = true; }
+  catch (e) { console.log('[native] smoke run failed:', e.message); }
+  let failed = 0;
+  Object.assign(manifest, JSON.parse(fs.readFileSync(path.join(AI, 'manifest.json'), 'utf8')));
   let ort;
   try { ort = require('onnxruntime-web'); } catch (e) { console.log('onnxruntime-web missing:', e.message); return; }
   ort.env.wasm.numThreads = 1;
   ort.env.logLevel = 'error';
-  // Native runtime (onnxruntime-node): no 4 GB WebAssembly limit, all CPU cores — used for the big models.
-  let ortn = null;
-  try { ortn = require('onnxruntime-node'); } catch (e) { console.log('onnxruntime-node missing:', e.message); }
-  const BIG = new Set(['birefnet', 'lama', 'nafnet', 'clip']);
-  let failed = 0;
-  if (ortn) for (const [id, info] of Object.entries(manifest.models)) {
-    if (!info || !BIG.has(id)) continue;
-    const t0 = Date.now();
-    try {
-      const s = await ortn.InferenceSession.create(path.join(AI, info.file), { executionProviders: ['cpu'], graphOptimizationLevel: 'all' });
-      const shapes = FEEDS[id] || [[1, 3, 256, 256]];
-      const run = async half => {
-        const feeds = {};
-        s.inputNames.forEach((name, i) => {
-          const dims = shapes[Math.min(i, shapes.length - 1)], n = dims.reduce((a, b) => a * b, 1);
-          feeds[name] = half ? new ortn.Tensor('float16', new Uint16Array(n).fill(0x3800), dims) : new ortn.Tensor('float32', new Float32Array(n).fill(0.5), dims);
-        });
-        return s.run(feeds);
-      };
-      const t1 = Date.now();
-      let out, half = false;
-      try { out = await run(false); } catch (e) { if (!/float16|type/i.test(String(e.message))) throw e; half = true; out = await run(true); }
-      console.log('[native] ' + id + ': inputs', s.inputNames.join(','), half ? '(float16)' : '(float32)', '→',
-        Object.entries(out).map(([k, v]) => k + '[' + v.dims.join('x') + ']' + (v.type !== 'float32' ? ' ' + v.type : '')).join(' '), 'load ' + (t1 - t0) + ' ms, run ' + (Date.now() - t1) + ' ms');
-      info.native = { inputs: s.inputNames, outputs: Object.keys(out), half, runMs: Date.now() - t1 };
-    } catch (e) { failed++; console.log('[native] ' + id + ': FAILED', String(e.message || e).slice(0, 300)); }
-  }
   for (const [id, info] of Object.entries(manifest.models)) {
-    if (ortn && BIG.has(id)) continue;
+    if (nativeOk && BIG.has(id)) continue;
     if (!info) { console.log(id + ': skipped (not downloaded)'); continue; }
     const t0 = Date.now();
     try {
