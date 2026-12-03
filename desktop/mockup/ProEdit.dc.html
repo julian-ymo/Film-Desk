@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lumora Film Pro Edit</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+a{color:#F2A33A}a:hover{color:#FFC06A}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+</style>
+</helmet>
+<div style="width:1280px;height:800px;background:#1B1B1D;color:#EDEDEA;display:flex;flex-direction:column;overflow:hidden;font-size:13px">
+
+<div style="height:32px;display:flex;align-items:center;background:#141415;padding-left:12px;flex:none">
+<span style="font-size:12px;color:#8E8E8A;flex:1">Lumora Film</span>
+<button aria-label="Minimise" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center"><svg width="10" height="10" aria-hidden="true"><path d="M0 5h10" stroke="#8E8E8A"/></svg></button>
+<button aria-label="Maximise" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center"><svg width="10" height="10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="#8E8E8A"/></svg></button>
+<button aria-label="Close" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center"><svg width="10" height="10" aria-hidden="true"><path d="M0 0l10 10M10 0L0 10" stroke="#8E8E8A"/></svg></button>
+</div>
+
+<div style="height:56px;display:flex;align-items:center;padding:0 20px;background:#141415;border-bottom:1px solid #2C2C2F;flex:none">
+<div style="display:flex;align-items:center;gap:10px;width:260px">
+<img src="/_blob/9f315bf76ea736652fc7b9a5ed49754f" alt="" width="28" height="28" style="display:block;border-radius:7px">
+<span style="font-weight:700;font-size:15px">Lumora Film</span>
+</div>
+<nav aria-label="Modules" style="flex:1;display:flex;justify-content:center;gap:34px;font-size:15px">
+<a href="Main.dc.html" style="color:#8E8E8A;text-decoration:none;padding:17px 0">Import</a>
+<a href="QMenu.dc.html" style="color:#8E8E8A;text-decoration:none;padding:17px 0">Q Menu</a>
+<a href="ProEdit.dc.html" style="color:#EDEDEA;text-decoration:none;font-weight:600;padding:17px 0 15px;border-bottom:2px solid #F2A33A">Pro Edit</a>
+<a href="Export.dc.html" style="color:#8E8E8A;text-decoration:none;padding:17px 0">Export</a>
+</nav>
+<div style="width:260px;text-align:right" class="mono"><span style="font-size:11px;color:#8E8E8A">Studio · 36 photos</span></div>
+</div>
+
+<div style="flex:1;display:flex;min-height:0">
+
+<div style="flex:1;display:flex;flex-direction:column;min-width:0;background:#121213">
+<div style="flex:1;display:flex;align-items:center;justify-content:center;min-height:0;position:relative;overflow:hidden">
+<div role="img" aria-label="Photo preview with crop frame: Mt Fuji at dusk" style="width:780px;height:480px;position:relative;overflow:hidden;transform:scale({{zScale}});transform-origin:{{zOrigin}};transition:transform .18s ease">
+<sc-if value="{{splitOn}}" hint-placeholder-val="{{false}}">
+<div style="position:absolute;inset:0;z-index:1;pointer-events:none;clip-path:inset(0 {{splitRest}} 0 0)">
+<div style="position:absolute;inset:-40px;background:linear-gradient(180deg,#3E5566 0%,#8C8577 48%,#C99A6A 64%,#5A5048 100%)"></div>
+<div style="position:absolute;left:120px;right:80px;bottom:144px;height:230px;background:#4A4F57;clip-path:polygon(0 100%,38% 12%,47% 0,56% 10%,100% 100%)"></div>
+<div style="position:absolute;left:-40px;right:-40px;bottom:-40px;height:196px;background:#2B2A27"></div>
+</div>
+<div style="position:absolute;top:0;bottom:0;left:{{splitAt}};width:2px;margin-left:-1px;background:#fff;z-index:1;pointer-events:none;box-shadow:0 0 6px rgba(0,0,0,.6)"><span style="position:absolute;top:50%;left:50%;width:26px;height:26px;margin:-13px;border-radius:50%;background:#fff;color:#141415;font-size:12px;display:flex;align-items:center;justify-content:center">⇔</span></div>
+<span class="mono" style="position:absolute;left:10px;top:10px;z-index:1;font-size:10px;background:rgba(0,0,0,.7);padding:3px 8px;border-radius:5px;pointer-events:none">BEFORE</span>
+<span class="mono" style="position:absolute;right:10px;top:10px;z-index:1;font-size:10px;background:rgba(0,0,0,.7);padding:3px 8px;border-radius:5px;pointer-events:none">AFTER</span>
+</sc-if>
+<button onClick="{{zClick}}" onMouseDown="{{splitDown}}" onMouseMove="{{hoverMove}}" onMouseUp="{{splitUp}}" onMouseLeave="{{hoverLeave}}" onWheel="{{zWheel}}" aria-label="Zoom the photo (click, or scroll the wheel)" style="position:absolute;inset:0;z-index:2;cursor:{{photoCursor}}"></button>
+<div style="position:absolute;inset:-40px;transform:{{imgTransform}};filter:{{photoFilter}}">
+<div style="position:absolute;inset:0;background:linear-gradient(180deg,#3E5566 0%,#8C8577 48%,#C99A6A 64%,#5A5048 100%)"></div>
+<div style="position:absolute;left:160px;right:120px;bottom:184px;height:230px;background:#4A4F57;clip-path:polygon(0 100%,38% 12%,47% 0,56% 10%,100% 100%)"></div>
+<div style="position:absolute;left:0;right:0;bottom:0;height:196px;background:#2B2A27"></div>
+<div style="position:absolute;inset:0;background:{{tint}};mix-blend-mode:soft-light"></div>
+<div style="position:absolute;inset:0;background:#EDE6DA;opacity:{{fadeOp}}"></div>
+<div style="position:absolute;inset:0;background:radial-gradient(ellipse at 50% 58%,#FFE2B0 0%,#E8B27A 30%,rgba(60,60,70,0) 70%);mix-blend-mode:screen;filter:blur({{glowBlur}});opacity:{{glowOp}}"></div>
+</div>
+<div style="position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.85) 100%);opacity:{{vigOp}}"></div>
+<div style="position:absolute;inset:0;opacity:{{grainOp}};background-image:repeating-conic-gradient(#fff 0 2%,#000 0 5%);background-size:{{grainPx}} {{grainPx}};mix-blend-mode:overlay"></div>
+<div style="position:absolute;left:52%;top:52%;width:180px;height:180px;margin:-90px 0 0 -90px;border-radius:50%;background:radial-gradient(circle,rgba(255,60,30,.0) 30%,rgba(255,60,30,.75) 45%,rgba(255,60,30,0) 70%);filter:blur(6px);mix-blend-mode:screen;opacity:{{halOp}};pointer-events:none"></div>
+<div style="position:absolute;inset:0;background:{{leakBg}};mix-blend-mode:screen;opacity:{{leakOp}};pointer-events:none"></div>
+<div style="position:absolute;inset:0;opacity:{{dustOp}};pointer-events:none;background-image:radial-gradient(circle at 12% 30%,#fff 0 1px,transparent 2px),radial-gradient(circle at 63% 18%,#fff 0 1.5px,transparent 2.5px),radial-gradient(circle at 81% 66%,#fff 0 1px,transparent 2px),radial-gradient(circle at 37% 77%,#fff 0 1px,transparent 2px),linear-gradient(97deg,transparent 48.2%,rgba(255,255,255,.7) 48.4%,transparent 48.6%)"></div>
+<div style="position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 {{lensVigPx}} rgba(0,0,0,.9)"></div>
+<sc-for list="{{spotDots}}" as="sp" hint-placeholder-count="0"><span style="position:absolute;left:{{sp.x}};top:{{sp.y}};width:{{sp.d}};height:{{sp.d}};transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.6);z-index:3;pointer-events:none"></span></sc-for>
+<sc-if value="{{clipOn}}" hint-placeholder-val="{{false}}">
+<div style="position:absolute;left:50%;top:44%;width:90px;height:70px;transform:translate(-50%,-50%);border-radius:50%;background:#FF2D2D;opacity:.8;z-index:2;pointer-events:none"></div>
+<div style="position:absolute;left:4%;bottom:3%;width:30%;height:9%;background:#2D6BFF;opacity:.8;z-index:2;pointer-events:none;border-radius:40% 60% 30% 50%"></div>
+<div style="position:absolute;right:6%;bottom:5%;width:18%;height:7%;background:#2D6BFF;opacity:.8;z-index:2;pointer-events:none;border-radius:50%"></div>
+</sc-if>
+<sc-if value="{{healOpen}}" hint-placeholder-val="{{false}}"><button onClick="{{addSpot}}" onWheel="{{zWheel}}" aria-label="Click the photo to heal a spot" style="position:absolute;inset:0;z-index:4;cursor:crosshair"></button></sc-if>
+<sc-if value="{{geoGrid}}" hint-placeholder-val="{{false}}"><div style="position:absolute;inset:0;pointer-events:none;z-index:2;background-image:linear-gradient(rgba(255,255,255,.28) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.28) 1px,transparent 1px);background-size:60px 60px"></div></sc-if>
+<sc-for list="{{maskLayers}}" as="m" hint-placeholder-count="0">
+<div style="position:absolute;inset:0;pointer-events:none;clip-path:{{m.clip}};-webkit-mask-image:{{m.mimg}};mask-image:{{m.mimg}};backdrop-filter:{{m.bf}};-webkit-backdrop-filter:{{m.bf}}">
+<div style="position:absolute;inset:0;background:{{m.tint}};mix-blend-mode:soft-light"></div>
+<div style="position:absolute;inset:0;background:rgba(255,50,50,.45);opacity:{{m.ov}}"></div>
+</div>
+</sc-for>
+<sc-for list="{{maskPins}}" as="pin" hint-placeholder-count="0">
+<button onClick="{{pin.pick}}" aria-label="Select {{pin.n}}" style="position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.6);z-index:3;left:{{pin.x}};top:{{pin.y}};background:{{pin.bg}}"></button>
+</sc-for>
+<sc-if value="{{cropOn}}" hint-placeholder-val="{{true}}">
+<div style="position:absolute;left:50%;top:50%;width:{{fw}};height:{{fh}};transform:translate(-50%,-50%);border:1px solid #EDEDEA;box-sizing:border-box;box-shadow:0 0 0 2000px rgba(0,0,0,.55)">
+<sc-if value="{{gLines}}" hint-placeholder-val="{{true}}">
+<div style="position:absolute;left:{{gA}};top:0;bottom:0;width:1px;background:rgba(237,237,234,.5)"></div>
+<div style="position:absolute;left:{{gB}};top:0;bottom:0;width:1px;background:rgba(237,237,234,.5)"></div>
+<div style="position:absolute;top:{{gA}};left:0;right:0;height:1px;background:rgba(237,237,234,.5)"></div>
+<div style="position:absolute;top:{{gB}};left:0;right:0;height:1px;background:rgba(237,237,234,.5)"></div>
+</sc-if>
+<sc-if value="{{gDiag}}" hint-placeholder-val="{{false}}"><svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;inset:0"><path d="M0 0L100 100M100 0L0 100" stroke="rgba(237,237,234,.5)" stroke-width="1" vector-effect="non-scaling-stroke" fill="none"></path></svg></sc-if>
+<sc-if value="{{gGrid}}" hint-placeholder-val="{{false}}"><div style="position:absolute;inset:0;background-image:linear-gradient(rgba(237,237,234,.3) 1px,transparent 1px),linear-gradient(90deg,rgba(237,237,234,.3) 1px,transparent 1px);background-size:10% 10%"></div></sc-if>
+<div style="position:absolute;left:-3px;top:-3px;width:20px;height:20px;border-left:4px solid #EDEDEA;border-top:4px solid #EDEDEA"></div>
+<div style="position:absolute;right:-3px;top:-3px;width:20px;height:20px;border-right:4px solid #EDEDEA;border-top:4px solid #EDEDEA"></div>
+<div style="position:absolute;left:-3px;bottom:-3px;width:20px;height:20px;border-left:4px solid #EDEDEA;border-bottom:4px solid #EDEDEA"></div>
+<div style="position:absolute;right:-3px;bottom:-3px;width:20px;height:20px;border-right:4px solid #EDEDEA;border-bottom:4px solid #EDEDEA"></div>
+</div>
+</sc-if>
+</div>
+<sc-if value="{{zOn}}" hint-placeholder-val="{{false}}">
+<button onClick="{{zNavClick}}" aria-label="Navigator: click to move the zoomed area" style="position:absolute;right:16px;bottom:12px;width:132px;height:84px;border-radius:5px;background:linear-gradient(180deg,#3E5566,#C99A6A 64%,#2B2A27 65%);box-shadow:0 0 0 1px #3A3A3E,0 6px 18px rgba(0,0,0,.55);overflow:hidden;z-index:5"><span style="position:absolute;left:{{zNavX}};top:{{zNavY}};width:{{zNavW}};height:{{zNavH}};transform:translate(-50%,-50%);border:1.5px solid #fff;box-shadow:0 0 0 2000px rgba(0,0,0,.45)"></span></button>
+<span class="mono" style="position:absolute;left:16px;bottom:12px;font-size:11px;background:rgba(0,0,0,.7);padding:4px 9px;border-radius:6px;z-index:5">{{zLabel}} · drag with Space held to move · Z to fit</span>
+</sc-if>
+<sc-if value="{{before}}" hint-placeholder-val="{{false}}"><span class="mono" style="position:absolute;top:16px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:4px 10px;border-radius:6px;font-size:11px">BEFORE</span></sc-if>
+</div>
+<div style="height:34px;display:flex;align-items:center;gap:16px;padding:0 16px;font-size:12px;color:#8E8E8A;flex:none">
+<span class="mono">{{caption}}</span><span style="flex:1"></span>
+<div style="display:flex;align-items:center;gap:2px;background:#141415;border-radius:7px;padding:2px" role="group" aria-label="Zoom">
+<button onClick="{{zOut}}" aria-label="Zoom out" style="width:24px;height:22px;border-radius:5px;color:#EDEDEA">−</button>
+<sc-for list="{{zChips}}" as="zc" hint-placeholder-count="4"><button onClick="{{zc.pick}}" style="padding:3px 8px;border-radius:5px;font-size:11px;background:{{zc.bg}};color:{{zc.fg}}">{{zc.n}}</button></sc-for>
+<button onClick="{{zIn}}" aria-label="Zoom in" style="width:24px;height:22px;border-radius:5px;color:#EDEDEA">+</button>
+</div>
+<button onClick="{{toggleBefore}}" style="padding:4px 10px;border-radius:6px;background:{{beforeBg}};color:{{beforeFg}}">{{beforeText}}</button>
+<div style="position:relative;display:flex">
+<button onClick="{{editIn}}" style="padding:4px 10px;border-radius:6px;background:{{editInBg}};color:{{editInFg}}">{{editInText}}</button>
+<sc-if value="{{eiOpen}}" hint-placeholder-val="{{false}}">
+<div role="menu" style="position:absolute;bottom:30px;left:0;width:250px;z-index:20;background:#2A2A2D;border:1px solid #3A3A3E;border-radius:10px;padding:5px;box-shadow:0 12px 30px rgba(0,0,0,.55);display:flex;flex-direction:column">
+<span style="font-size:10px;letter-spacing:1px;color:#8E8E8A;padding:4px 10px">OPEN A COPY IN</span>
+<sc-for list="{{eiApps}}" as="ea" hint-placeholder-count="3"><button role="menuitem" onClick="{{ea.run}}" style="display:flex;align-items:center;padding:6px 10px;border-radius:6px;text-align:left;font-size:12px;color:#EDEDEA"><span style="flex:1">{{ea.n}}</span><span class="mono" style="font-size:10px;color:#8E8E8A">{{ea.k}}</span></button></sc-for>
+<span style="height:1px;background:#3A3A3E;margin:4px 6px"></span>
+<button role="menuitem" onClick="{{eiRaw}}" style="padding:6px 10px;border-radius:6px;text-align:left;font-size:12px;color:#EDEDEA">Open RAW original in Photoshop</button>
+<button role="menuitem" onClick="{{eiChoose}}" style="padding:6px 10px;border-radius:6px;text-align:left;font-size:12px;color:#EDEDEA">Choose another app…</button>
+<a href="Shortcuts.dc.html" role="menuitem" style="padding:6px 10px;border-radius:6px;font-size:12px;color:#8E8E8A;text-decoration:none">External editor settings…</a>
+</div>
+</sc-if>
+</div>
+<button onClick="{{makeVc}}" style="padding:4px 10px;border-radius:6px;background:#2A2A2D;color:#EDEDEA">{{vcText}}</button>
+<button onClick="{{resetAll}}" style="padding:4px 10px;border-radius:6px;background:#2A2A2D;color:#EDEDEA">Reset all</button>
+</div>
+<div style="height:84px;border-top:1px solid #2C2C2F;display:flex;align-items:center;gap:6px;padding:0 12px;background:#1B1B1D;flex:none">
+<sc-for list="{{strip}}" as="t" hint-placeholder-count="10">
+<button onClick="{{t.pick}}" aria-label="Photo {{t.i}}" style="width:84px;height:56px;flex:none;border-radius:3px;background:{{t.bg}};outline:{{t.ol}};outline-offset:2px"></button>
+</sc-for>
+</div>
+</div>
+
+<aside aria-label="Pro adjustments" style="width:340px;background:#202022;border-left:1px solid #2C2C2F;display:flex;flex-direction:column;flex:none;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#3A3A3E transparent">
+<div role="img" aria-label="Histogram" style="margin:14px 16px 6px;height:60px;border-radius:6px;background:#141415;position:relative;overflow:hidden;flex:none">
+<div style="position:absolute;inset:0;opacity:{{hB}};background:rgba(120,170,255,.35);clip-path:polygon(0 100%,8% 80%,20% 45%,32% 30%,44% 50%,58% 35%,70% 60%,84% 78%,100% 92%,100% 100%)"></div>
+<div style="position:absolute;inset:0;opacity:{{hG}};background:rgba(120,230,140,.3);clip-path:polygon(0 100%,10% 70%,24% 30%,38% 22%,50% 40%,62% 30%,74% 55%,88% 85%,100% 100%)"></div>
+<div style="position:absolute;inset:0;opacity:{{hR}};background:rgba(255,120,110,.3);clip-path:polygon(0 100%,12% 85%,26% 55%,40% 45%,54% 28%,66% 40%,80% 70%,92% 88%,100% 100%)"></div>
+<button onClick="{{toggleClip}}" aria-label="Show shadow clipping" title="Show pure-black areas (J)" style="position:absolute;left:4px;top:4px;width:0;height:0;border-left:9px solid {{clipC}};border-bottom:9px solid transparent"></button>
+<button onClick="{{toggleClip}}" aria-label="Show highlight clipping" title="Show pure-white areas (J)" style="position:absolute;right:4px;top:4px;width:0;height:0;border-right:9px solid {{clipC}};border-bottom:9px solid transparent"></button>
+</div>
+<div style="display:flex;align-items:center;gap:6px;padding:0 16px 6px;flex:none">
+<div style="display:flex;background:#141415;border-radius:6px;padding:2px"><sc-for list="{{chans}}" as="chn" hint-placeholder-count="4"><button onClick="{{chn.pick}}" class="mono" style="padding:2px 7px;border-radius:4px;font-size:10px;background:{{chn.bg}};color:{{chn.fg}}">{{chn.n}}</button></sc-for></div>
+<span class="mono" style="flex:1;text-align:right;font-size:11px;color:{{rgbFg}}">{{rgbText}}</span><sc-if value="{{rgbOn}}" hint-placeholder-val="{{false}}"><span style="width:14px;height:14px;border-radius:3px;border:1px solid #3A3A3E;background:{{rgbSwatch}}"></span></sc-if>
+</div>
+<div class="mono" style="padding:0 16px 10px;font-size:11px;color:#8E8E8A;display:flex;justify-content:space-between;flex:none"><span>ISO 400</span><span>23 mm</span><span>f/2</span><span>1/250 s</span></div>
+
+<div style="display:flex;margin:0 16px 10px;background:#141415;border-radius:8px;padding:3px;flex:none">
+<sc-for list="{{tabs}}" as="tb" hint-placeholder-count="2"><button onClick="{{tb.pick}}" style="flex:1;padding:5px 0;border-radius:6px;font-size:12px;background:{{tb.bg}};color:{{tb.fg}};font-weight:{{tb.w}}">{{tb.n}}</button></sc-for>
+</div>
+<sc-if value="{{histTab}}" hint-placeholder-val="{{false}}">
+<div style="padding:0 16px 16px;display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:center"><span style="font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A;flex:1">SNAPSHOTS</span><button onClick="{{addShot}}" style="font-size:12px;color:#F2A33A">+ Save snapshot</button></div>
+<sc-for list="{{shots}}" as="sh" hint-placeholder-count="2"><button onClick="{{sh.pick}}" style="display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:8px;background:#141415;text-align:left"><span style="width:40px;height:27px;border-radius:3px;flex:none;background:linear-gradient(180deg,#3E5566,#C99A6A 64%,#2B2A27 65%);filter:{{sh.f}}"></span><span style="flex:1;font-size:12px">{{sh.n}}</span><span class="mono" style="font-size:10px;color:#8E8E8A">{{sh.t}}</span></button></sc-for>
+<div style="display:flex;align-items:center;margin-top:10px"><span style="font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A;flex:1">HISTORY</span><span class="mono" style="font-size:10px;color:#8E8E8A">click a step to go back</span></div>
+<div style="display:flex;flex-direction:column">
+<sc-for list="{{history}}" as="hs" hint-placeholder-count="8"><button onClick="{{hs.pick}}" style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;text-align:left;background:{{hs.bg}};opacity:{{hs.op}}"><span class="mono" style="width:16px;font-size:10px;color:#8E8E8A">{{hs.i}}</span><span style="flex:1;font-size:12px;color:{{hs.fg}}">{{hs.n}}</span><span class="mono" style="font-size:11px;color:#8E8E8A">{{hs.v}}</span></button></sc-for>
+</div>
+<span style="font-size:11px;color:#8E8E8A;line-height:1.4">{{histNote}}</span>
+</div>
+</sc-if>
+<sc-if value="{{adjTab}}" hint-placeholder-val="{{true}}">
+<sc-for list="{{sections}}" as="sec" hint-placeholder-count="8">
+<div style="border-top:1px solid #2C2C2F;flex:none">
+<div style="display:flex;align-items:center;padding-right:10px"><button onClick="{{sec.toggle}}" style="flex:1;min-width:0;padding:11px 8px 11px 16px;display:flex;align-items:center;text-align:left"><span style="font-weight:600;flex:1">{{sec.arrow}} {{sec.n}}</span><span style="font-size:12px;color:#8E8E8A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{sec.sum}}</span></button><sc-if value="{{sec.changed}}" hint-placeholder-val="{{false}}"><button onClick="{{sec.reset}}" aria-label="Reset {{sec.n}}" style="padding:4px 8px;border-radius:6px;font-size:11px;color:#F2A33A;background:#2E2A22">Reset</button></sc-if></div>
+<sc-if value="{{sec.open}}" hint-placeholder-val="{{false}}">
+<div style="padding:0 16px 14px;display:flex;flex-direction:column;gap:9px">
+
+<sc-if value="{{sec.isCrop}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;gap:4px">
+<sc-for list="{{sec.ratios}}" as="r" hint-placeholder-count="7">
+<button onClick="{{r.pick}}" style="flex:1;padding:5px 0;border-radius:6px;font-size:11px;background:{{r.bg}};color:{{r.fg}}">{{r.n}}</button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{sec.isHsl}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;gap:6px;justify-content:space-between">
+<sc-for list="{{sec.hues}}" as="h" hint-placeholder-count="8">
+<button onClick="{{h.pick}}" aria-label="{{h.n}}" style="width:26px;height:26px;border-radius:50%;background:{{h.c}};box-shadow:{{h.ring}}"></button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{sec.isCurve}}" hint-placeholder-val="{{false}}">
+<svg width="100%" height="110" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Tone curve" style="background:#141415;border-radius:6px"><path d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100" stroke="#2C2C2F" stroke-width=".6" fill="none"></path><path d="{{sec.curvePath}}" stroke="#EDEDEA" stroke-width="1.4" fill="none" vector-effect="non-scaling-stroke"></path></svg>
+<div style="display:flex;gap:4px">
+<sc-for list="{{sec.curves}}" as="c" hint-placeholder-count="4">
+<button onClick="{{c.pick}}" style="flex:1;padding:5px 0;border-radius:6px;font-size:11px;background:{{c.bg}};color:{{c.fg}}">{{c.n}}</button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{sec.isGrade}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;justify-content:space-between">
+<sc-for list="{{sec.wheels}}" as="w" hint-placeholder-count="3">
+<div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+<button onClick="{{w.set}}" aria-label="{{w.n}} color wheel" style="width:84px;height:84px;border-radius:50%;position:relative;background:radial-gradient(circle,#BDBDBD 0%,rgba(189,189,189,0) 70%),conic-gradient(from 90deg,#E85A5A,#E8D25A,#6AD86A,#5AD8D8,#5A6AE8,#D85AD8,#E85A5A)"><span style="position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#fff;border:2px solid #141415;left:{{w.x}};top:{{w.y}}"></span></button>
+<span style="font-size:11px;color:#8E8E8A">{{w.n}}</span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{sec.isGeo}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;align-items:center"><span style="font-size:11px;color:#8E8E8A;flex:1">Upright</span><button onClick="{{sec.toggleGrid}}" style="font-size:11px;padding:3px 8px;border-radius:6px;background:{{sec.gridBg}};color:{{sec.gridFg}}">Grid</button></div>
+<div style="display:flex;gap:4px">
+<sc-for list="{{sec.uprights}}" as="u" hint-placeholder-count="5">
+<button onClick="{{u.pick}}" style="flex:1;padding:5px 0;border-radius:6px;font-size:11px;background:{{u.bg}};color:{{u.fg}};font-weight:{{u.w}}">{{u.n}}</button>
+</sc-for>
+</div>
+<span style="font-size:11px;color:#8E8E8A">Straightens leaning buildings and horizons. Auto picks the best fix.</span>
+</sc-if>
+<sc-if value="{{sec.isMask}}" hint-placeholder-val="{{false}}">
+<span style="font-size:11px;color:#8E8E8A">Create new mask</span>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">
+<sc-for list="{{sec.maskTools}}" as="mt" hint-placeholder-count="8">
+<button onClick="{{mt.add}}" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 2px;border-radius:8px;background:#141415">
+<span class="mono" style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;background:#2A2A2D;color:#EDEDEA">{{mt.code}}</span>
+<span style="font-size:10px;color:#B5B5B0;text-align:center;line-height:1.15;white-space:pre-line">{{mt.n}}</span>
+</button>
+</sc-for>
+</div>
+<sc-if value="{{sec.hasMasks}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;align-items:center;margin-top:4px"><span style="font-size:11px;color:#8E8E8A;flex:1">Masks</span><button onClick="{{sec.toggleOverlay}}" style="font-size:11px;padding:3px 8px;border-radius:6px;background:{{sec.ovBg}};color:{{sec.ovFg}}">Show overlay</button></div>
+<div style="display:flex;flex-direction:column;gap:4px">
+<sc-for list="{{sec.maskList}}" as="ml" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:{{ml.bg}};border:{{ml.bd}}">
+<button onClick="{{ml.pick}}" style="flex:1;display:flex;align-items:center;gap:8px;text-align:left"><span class="mono" style="width:24px;height:24px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;background:#2A2A2D">{{ml.code}}</span><span style="font-size:12px;font-weight:{{ml.w}};color:{{ml.fg}}">{{ml.n}}</span><span style="font-size:10px;color:#8E8E8A">{{ml.sum}}</span></button>
+<button onClick="{{ml.invert}}" aria-label="Invert {{ml.n}}" style="font-size:10px;padding:2px 6px;border-radius:5px;background:{{ml.invBg}};color:{{ml.invFg}}">Invert</button>
+<button onClick="{{ml.hide}}" aria-label="Show or hide {{ml.n}}" style="font-size:12px;width:20px;color:{{ml.eyeFg}}">◉</button>
+<button onClick="{{ml.remove}}" aria-label="Delete {{ml.n}}" style="font-size:13px;width:18px;color:#8E8E8A">✕</button>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{sec.isBrush}}" hint-placeholder-val="{{false}}"><span style="font-size:11px;color:#8E8E8A">Brush: paint on the photo to add · hold Alt to erase</span></sc-if>
+<span style="font-size:11px;color:#8E8E8A;margin-top:2px">Adjust {{sec.selName}}</span>
+</sc-if>
+</sc-if>
+<sc-if value="{{sec.hasChips}}" hint-placeholder-val="{{false}}">
+<span style="font-size:11px;color:#8E8E8A">{{sec.chipLabel}}</span>
+<div style="display:flex;gap:4px">
+<sc-for list="{{sec.chips}}" as="ch" hint-placeholder-count="3"><button onClick="{{ch.pick}}" style="flex:1;padding:6px 0;border-radius:6px;font-size:11px;background:{{ch.bg}};color:{{ch.fg}};font-weight:{{ch.w}}">{{ch.n}}</button></sc-for>
+</div>
+</sc-if>
+<sc-for list="{{sec.toggles}}" as="tg" hint-placeholder-count="0">
+<button onClick="{{tg.flip}}" style="display:flex;align-items:center;gap:10px;text-align:left"><span style="flex:1;font-size:12px">{{tg.n}}<span style="display:block;font-size:11px;color:#8E8E8A">{{tg.sub}}</span></span><span style="width:30px;height:18px;border-radius:9px;position:relative;flex:none;background:{{tg.track}}"><span style="position:absolute;top:2px;width:14px;height:14px;border-radius:50%;left:{{tg.x}};background:{{tg.knob}}"></span></span></button>
+</sc-for>
+<sc-if value="{{sec.hasNote}}" hint-placeholder-val="{{false}}"><span style="font-size:11px;color:#8E8E8A;line-height:1.4">{{sec.note}}</span></sc-if>
+<sc-for list="{{sec.sliders}}" as="s" hint-placeholder-count="3">
+<div style="display:flex;align-items:center;gap:10px">
+<span style="width:72px;font-size:12px">{{s.n}}</span>
+<button onClick="{{s.set}}" onDoubleClick="{{s.reset}}" aria-label="{{s.n}}" style="flex:1;padding:7px 0"><span style="display:block;height:3px;position:relative;background:{{s.bg}}"><span style="position:absolute;left:{{s.zero}};top:-2px;width:1px;height:7px;background:#5A5A5E"></span><span style="position:absolute;top:-4px;width:11px;height:11px;margin-left:-5px;border-radius:50%;background:#EDEDEA;left:{{s.p}}"></span></span></button>
+<span class="mono" style="width:42px;text-align:right;font-size:12px;color:{{s.c}}">{{s.v}}</span><span style="width:18px;flex:none;display:flex;justify-content:center"><sc-if value="{{s.changed}}" hint-placeholder-val="{{false}}"><button onClick="{{s.reset}}" aria-label="Reset {{s.n}}" style="color:#8E8E8A;font-size:13px;line-height:1">↺</button></sc-if></span>
+</div>
+</sc-for>
+
+<sc-if value="{{sec.isCrop}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;gap:6px">
+<button onClick="{{sec.autoLevel}}" style="flex:1;padding:6px;border-radius:6px;background:#2A2A2D;font-size:12px">Auto level</button>
+<button onClick="{{sec.rotate}}" style="flex:1;padding:6px;border-radius:6px;background:#2A2A2D;font-size:12px">Rotate 90°</button>
+<button onClick="{{sec.flip}}" style="flex:1;padding:6px;border-radius:6px;background:{{sec.flipBg}};font-size:12px;color:{{sec.flipFg}}">Flip</button>
+</div>
+</sc-if>
+<div style="display:flex;align-items:center;gap:8px;margin-top:6px;padding-top:10px;border-top:1px solid #2C2C2F">
+<span style="flex:1;font-size:11px;color:{{sec.pendFg}}">{{sec.pendText}}</span>
+<button onClick="{{sec.cancel}}" aria-label="Cancel {{sec.n}} changes" style="padding:6px 14px;border-radius:7px;font-size:12px;background:#2A2A2D;color:#EDEDEA">Cancel</button>
+<button onClick="{{sec.done}}" aria-label="Confirm {{sec.n}}" style="padding:6px 16px;border-radius:7px;font-size:12px;font-weight:600;background:{{sec.doneBg}};color:{{sec.doneFg}};display:flex;align-items:center;gap:6px"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.6 2.5L10 3.2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Done</button>
+</div>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</sc-if>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+const st = this.fresh();
+st.snaps = { mask: this.snapOf(st), light: this.snapOf(st) };
+this.state = st;
+}
+snapOf(st) { return JSON.parse(JSON.stringify({ hslMode: st.hslMode, aiDn: st.aiDn, spots: st.spots, healTool: st.healTool, lensProf: st.lensProf, lensCA: st.lensCA, leak: st.leak, v: st.v, upright: st.upright, masks: st.masks, mSel: st.mSel, mNext: st.mNext, ratio: st.ratio, portrait: st.portrait, flip: st.flip, curve: st.curve, wheels: st.wheels })); }
+fresh() {
+return { ei: 0, eiOpen: false, eiApp: '', zoom: 0, zf: [50, 45], split: 0, splitX: 50, dragging: false, hover: null, chan: 0, guide: 0, hslMode: 0, aiDn: false, sec2: false, editIn: false, healTool: 0, spots: [{ x: 31, y: 27 }, { x: 72, y: 19 }], lensProf: true, lensCA: true, leak: 0, clip: false, tab: 0, histPos: 8, vc: false, shots: [['Warm version', { temp: 30, vib: 25 }, 'sepia(.3) saturate(1.3)'], ['B&W test', { sat: -100 }, 'grayscale(1)']],
+  upright: 1, geoGrid: true, masks: [{ id: 1, type: 'sky', inv: false, on: true, a: { exp: -0.4, contrast: 10, hl: -30, sh: 0, temp: -12, sat: 15, clar: 0 } }], mSel: 1, mNext: 2, overlay: false, open: { mask: true, light: true }, ratio: 4, portrait: false, flip: false, photo: 0, hue: 3, curve: 1, before: false,
+  v: { angle: -2.4, pv: -8, ph: 0, prot: 0, pasp: 0, pscale: 100, pox: 0, poy: 0, exp: 0.3, contrast: 12, hl: -40, sh: 25, wh: 0, bl: -8, temp: 6, tint: 0, vib: 15, sat: -5, hH: -12, hS: 0, hL: 0, blend: 50, vig: -10, glow: 0, glowR: 30, grain: 0, fade: 0, sharp: 20, nr: 10, clar: 0, tex: 0, hSize: 40, hFeather: 50, hOp: 100, lDist: 0, lVig: 0, gSize: 25, gRough: 50, hal: 0, leakAmt: 0, dust: 0, pHue: 0, pSat: 0, pLum: 0, pRange: 50, dn: 50 },
+  wheels: [[50, 50], [56, 44], [62, 38]] };
+}
+renderVals() {
+const st = this.state, v = st.v, set = o => this.setState(o), def = this.fresh();
+const N = { pv: 0, ph: 0, prot: 0, pasp: 0, pscale: 100, pox: 0, poy: 0, angle: 0, exp: 0, contrast: 0, hl: 0, sh: 0, wh: 0, bl: 0, temp: 0, tint: 0, vib: 0, sat: 0, hH: 0, hS: 0, hL: 0, blend: 50, vig: 0, glow: 0, glowR: 30, grain: 0, fade: 0, sharp: 0, nr: 0, clar: 0, tex: 0, hSize: 40, hFeather: 50, hOp: 100, lDist: 0, lVig: 0, gSize: 25, gRough: 50, hal: 0, leakAmt: 0, dust: 0, pHue: 0, pSat: 0, pLum: 0, pRange: 50, dn: 50 };
+const ratio = e => { const r = e.currentTarget.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+const num = (x, d) => { const s = d ? Math.abs(x).toFixed(d) : String(Math.abs(Math.round(x))); return x > 0 ? '+' + s : x < 0 ? '−' + s : (d ? (0).toFixed(d) : '0'); };
+const mk = (key, n, min, max, d, bg, unit) => { const x = v[key]; return { n, v: num(x, d) + (unit || ''), p: ((x - min) / (max - min) * 100) + '%', zero: ((0 - min) / (max - min) * 100) + '%', bg: bg || '#3A3A3E', c: x === N[key] ? '#8E8E8A' : '#F2A33A', changed: x !== N[key],
+  set: e => { let y = min + ratio(e) * (max - min); y = d ? Math.round(y * Math.pow(10, d)) / Math.pow(10, d) : Math.round(y); set({ v: Object.assign({}, v, { [key]: y }) }); },
+  reset: () => set({ v: Object.assign({}, v, { [key]: N[key] }) }) }; };
+const hueNames = ['Red','Orange','Yellow','Green','Aqua','Blue','Purple','Magenta'], hueCols = ['#D9534F','#E8913A','#E5C84A','#5FB35F','#4FC1C1','#4F7FD9','#8A5FD0','#D05FA8'];
+const hues = hueNames.map((n, i) => ({ n, c: hueCols[i], ring: i === st.hue ? '0 0 0 2px #202022,0 0 0 4px #EDEDEA' : 'none', pick: () => set({ hue: i }) }));
+const hn = hueNames[st.hue];
+const ratioNames = ['Free','Orig','1:1','4:5','3:2','16:9','6×7','6×4.5','65:24'], ratioVals = [1.4, 1.625, 1, 0.8, 1.5, 16 / 9, 1.2, 4 / 3, 65 / 24];
+const ratios = ratioNames.map((n, i) => ({ n, bg: i === st.ratio ? '#F2A33A' : '#141415', fg: i === st.ratio ? '#1A1206' : '#B5B5B0', pick: () => set({ ratio: i }) }));
+const curveNames = ['Linear','Soft S','Strong S','Faded'], curvePaths = ['M0 100L100 0','M0 100C30 100 35 70 50 50S70 0 100 0','M0 100C35 100 35 60 50 50S65 0 100 0','M0 82C30 70 40 55 50 48S75 20 100 10'];
+const curves = curveNames.map((n, i) => ({ n, bg: i === st.curve ? '#3A3A3E' : '#141415', fg: i === st.curve ? '#EDEDEA' : '#8E8E8A', pick: () => set({ curve: i }) }));
+const wheelNames = ['Shadows','Midtones','Highlights'];
+const wheels = wheelNames.map((n, i) => ({ n, x: st.wheels[i][0] + '%', y: st.wheels[i][1] + '%', set: e => { const r = e.currentTarget.getBoundingClientRect(); const w = st.wheels.slice(); w[i] = [Math.round((e.clientX - r.left) / r.width * 100), Math.round((e.clientY - r.top) / r.height * 100)]; set({ wheels: w }); } }));
+const S = (k, ...a) => mk(k, ...a);
+const extra = { ratios, hues, curves, wheels, curvePath: curvePaths[st.curve], autoLevel: () => set({ v: Object.assign({}, v, { angle: 0 }) }), rotate: () => set({ portrait: !st.portrait }), flip: () => set({ flip: !st.flip }), flipBg: st.flip ? '#F2A33A' : '#2A2A2D', flipFg: st.flip ? '#1A1206' : '#EDEDEA' };
+// ---------- perspective ----------
+const uprightPresets = [null, { pv: -8, ph: 0, prot: 0 }, { pv: 0, ph: 0, prot: 0, angleZero: true }, { pv: -14, ph: 0, prot: 0 }, { pv: -14, ph: 6, prot: 0, angleZero: true }];
+const geoExtra = { isGeo: true,
+  uprights: ['Off','Auto','Level','Vertical','Full'].map((n, i) => ({ n, bg: i === st.upright ? '#F2A33A' : '#141415', fg: i === st.upright ? '#1A1206' : '#B5B5B0', w: i === st.upright ? 600 : 400,
+    pick: () => { const p = uprightPresets[i]; const nv = Object.assign({}, v); if (p) { nv.pv = p.pv; nv.ph = p.ph; nv.prot = p.prot; if (p.angleZero) nv.angle = 0; } else { nv.pv = 0; nv.ph = 0; nv.prot = 0; } set({ upright: i, v: nv }); } })),
+  gridBg: st.geoGrid ? '#F2A33A' : '#2A2A2D', gridFg: st.geoGrid ? '#1A1206' : '#B5B5B0', toggleGrid: () => set({ geoGrid: !st.geoGrid }) };
+// ---------- masking ----------
+const mDefs = { subject: ['SUBJ','Select Subject','polygon(21% 59%,40% 22%,49% 18%,56% 22%,82% 59%)','none',['50%','42%']],
+  sky: ['SKY','Select Sky','polygon(0 0,100% 0,100% 59%,82% 59%,56% 22%,49% 18%,40% 22%,21% 59%,0 59%)','none',['22%','20%']],
+  bg: ['BG','Select Background','polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 59%,21% 59%,40% 22%,49% 18%,56% 22%,82% 59%,21% 59%,0 59%)','none',['85%','80%']],
+  brush: ['BRSH','Brush','ellipse(14% 16% at 30% 74%)','none',['30%','74%']],
+  linear: ['LIN','Linear Gradient','none','linear-gradient(to bottom,#000 0%,#000 25%,transparent 60%)',['50%','12%']],
+  radial: ['RAD','Radial Gradient','ellipse(26% 34% at 50% 44%)','none',['50%','44%']],
+  color: ['CLR','Color Range','polygon(0 0,100% 0,100% 59%,82% 59%,56% 22%,49% 18%,40% 22%,21% 59%,0 59%)','none',['70%','15%']],
+  lum: ['LUM','Luminance Range','inset(38% 0 34% 0)','none',['12%','52%']] };
+const invClip = c => c === 'none' ? 'none' : null;
+const MA0 = { exp: 0, contrast: 0, hl: 0, sh: 0, temp: 0, sat: 0, clar: 0 };
+const selMask = st.masks.find(m => m.id === st.mSel) || null;
+const mSet = (id, o) => set({ masks: st.masks.map(m => m.id === id ? Object.assign({}, m, o) : m) });
+const maskTools = Object.keys(mDefs).map(t => ({ code: mDefs[t][0], n: mDefs[t][1].replace('Select ', 'Select\n').replace(' Gradient', '\nGradient').replace(' Range', '\nRange'),
+  add: () => { const id = st.mNext; this.setState({ masks: st.masks.concat([{ id, type: t, inv: false, on: true, a: Object.assign({}, MA0, { exp: t === 'subject' ? 0.3 : 0 }) }]), mSel: id, mNext: id + 1, open: Object.assign({}, st.open, { mask: true }) }); } }));
+const maskName = m => 'Mask ' + m.id + ' · ' + mDefs[m.type][1].replace('Select ', '');
+const maskList = st.masks.map(m => { const sel = m.id === st.mSel, ch = Object.keys(MA0).filter(k => m.a[k] !== 0).length;
+  return { n: maskName(m), code: mDefs[m.type][0], sum: ch ? ch + ' adj' : '', bg: sel ? '#2E2A22' : '#141415', bd: sel ? '1px solid #6B5326' : '1px solid transparent', w: sel ? 600 : 400, fg: m.on ? (sel ? '#FFC06A' : '#EDEDEA') : '#6E6E6A',
+    invBg: m.inv ? '#F2A33A' : '#2A2A2D', invFg: m.inv ? '#1A1206' : '#B5B5B0', eyeFg: m.on ? '#EDEDEA' : '#5A5A5E',
+    pick: () => set({ mSel: m.id }), invert: () => mSet(m.id, { inv: !m.inv }), hide: () => mSet(m.id, { on: !m.on }),
+    remove: () => { const rest = st.masks.filter(x => x.id !== m.id); set({ masks: rest, mSel: rest.length ? rest[rest.length - 1].id : null }); } }; });
+const mkM = (key, n, mn, mx, d, bg) => { const x = selMask.a[key]; return { n, v: num(x, d), p: ((x - mn) / (mx - mn) * 100) + '%', zero: ((0 - mn) / (mx - mn) * 100) + '%', bg: bg || '#3A3A3E', c: x === 0 ? '#8E8E8A' : '#F2A33A', changed: x !== 0,
+  set: e => { let y = mn + ratio(e) * (mx - mn); y = d ? Math.round(y * Math.pow(10, d)) / Math.pow(10, d) : Math.round(y); mSet(selMask.id, { a: Object.assign({}, selMask.a, { [key]: y }) }); },
+  reset: () => mSet(selMask.id, { a: Object.assign({}, selMask.a, { [key]: 0 }) }) }; };
+const maskSliders = selMask ? [mkM('exp','Exposure',-4,4,2), mkM('contrast','Contrast',-100,100), mkM('hl','Highlights',-100,100), mkM('sh','Shadows',-100,100), mkM('temp','Temp',-100,100,0,'linear-gradient(90deg,#4F8FD8,#E8C25A)'), mkM('sat','Saturation',-100,100), mkM('clar','Clarity',-100,100)] : [];
+const maskLayers = st.before ? [] : st.masks.filter(m => m.on).map(m => { const d = mDefs[m.type], a = m.a;
+  let clip = d[2], mimg = d[3];
+  if (m.inv) { if (mimg !== 'none') mimg = mimg.replace('to bottom', 'to top'); else if (m.type === 'subject') clip = mDefs.bg[2]; else if (m.type === 'bg') clip = mDefs.subject[2]; else if (m.type === 'sky' || m.type === 'color') clip = 'polygon(0 59%,21% 59%,40% 22%,49% 18%,56% 22%,82% 59%,100% 59%,100% 100%,0 100%)'; else { mimg = 'radial-gradient(' + (m.type === 'radial' ? 'ellipse 26% 34% at 50% 44%' : 'ellipse 14% 16% at 30% 74%') + ',transparent 98%,#000 100%)'; clip = 'none'; } }
+  return { clip, mimg, bf: 'brightness(' + (1 + a.exp * 0.22 + a.sh / 500 - a.hl / 800).toFixed(3) + ') contrast(' + (1 + a.contrast / 160 + a.clar / 300).toFixed(3) + ') saturate(' + Math.max(0, 1 + a.sat / 100).toFixed(3) + ')',
+    tint: a.temp >= 0 ? 'rgba(255,170,60,' + (a.temp / 120).toFixed(2) + ')' : 'rgba(60,120,255,' + (-a.temp / 120).toFixed(2) + ')', ov: st.overlay && m.id === st.mSel ? 1 : 0 }; });
+const maskPins = st.before ? [] : st.masks.map(m => ({ n: maskName(m), x: mDefs[m.type][4][0], y: mDefs[m.type][4][1], bg: m.id === st.mSel ? '#F2A33A' : 'rgba(30,30,30,.6)', pick: () => set({ mSel: m.id }) }));
+const maskExtra = { isMask: true, maskTools, maskList, hasMasks: st.masks.length > 0 && !!selMask, isBrush: !!selMask && selMask.type === 'brush', selName: selMask ? maskName(selMask) : '',
+  toggleOverlay: () => set({ overlay: !st.overlay }), ovBg: st.overlay ? '#F2A33A' : '#2A2A2D', ovFg: st.overlay ? '#1A1206' : '#B5B5B0' };
+const chipsOf = (names, cur, key) => names.map((n, i) => ({ n, bg: i === cur ? '#F2A33A' : '#141415', fg: i === cur ? '#1A1206' : '#B5B5B0', w: i === cur ? 600 : 400, pick: () => set({ [key]: i }) }));
+const tog = (n, sub, key) => { const on = st[key]; return { n, sub, track: on ? '#F2A33A' : '#3A3A3E', knob: on ? '#1A1206' : '#8E8E8A', x: on ? '14px' : '2px', flip: () => set({ [key]: !on }) }; };
+const healNotes = ['Click a spot on the photo — Lumora picks clean skin or sky nearby to cover it.', 'Click where to fix, then drag the second circle to choose what to copy from.', 'Brush over an object (a person, a sign, a wire) and AI fills it in. Runs offline with the built-in LaMa model.'];
+const autoFix = () => set({ v: Object.assign({}, v, { exp: 0.45, contrast: 8, hl: -55, sh: 35, wh: 12, bl: -10, temp: 4, vib: 12 }) });
+const genExtra = {
+  crop: { hasChips: true, chipLabel: 'Guide overlay  (O cycles)', chips: chipsOf(['Thirds','Golden','Diagonal','Grid','None'], st.guide, 'guide'), toggles: [], hasNote: false },
+  light: { hasChips: true, chipLabel: 'One click', chips: [{ n: '✦ Auto', bg: '#2A2A2D', fg: '#EDEDEA', w: 600, pick: autoFix }, { n: 'Auto WB', bg: '#2A2A2D', fg: '#EDEDEA', w: 400, pick: () => set({ v: Object.assign({}, v, { temp: 2, tint: -1 }) }) }], toggles: [], hasNote: true, note: 'Auto sets a good starting exposure, contrast and white balance — then fine-tune. Ctrl+U' },
+  hsl: { hasChips: true, chipLabel: 'Mode', chips: chipsOf(['Color Mixer','Point Color'], st.hslMode, 'hslMode'), toggles: [], hasNote: !!st.hslMode, note: 'Click the eyedropper, then click any color on the photo (e.g. the sky). Only that exact color changes — Range sets how close a color must be.' },
+  detail: { hasChips: false, toggles: [tog('AI Denoise (RAW)', st.aiDn ? 'Ready · about a minute for a 40 MP photo on this PC · your original is kept' : 'Removes high-ISO noise far better than the slider. Built in (NAFNet), runs offline.', 'aiDn')], hasNote: false },
+  heal: { hasChips: true, chipLabel: 'Tool', chips: chipsOf(['Heal','Clone','AI Erase'], st.healTool, 'healTool'), toggles: [], hasNote: true, note: healNotes[st.healTool] + (st.spots.length ? '  ·  ' + st.spots.length + ' fixed — Delete removes the last one.' : '') },
+  lens: { hasChips: false, toggles: [tog('Use lens profile', 'Found: Fujifilm XF 23mm f/2 (from the photo)', 'lensProf'), tog('Remove chromatic aberration', 'Cleans purple/green edges on high-contrast lines', 'lensCA')], hasNote: false },
+  fx: { hasChips: true, chipLabel: 'Light leak style', chips: chipsOf(['Warm edge','Red flare','Rainbow'], st.leak, 'leak'), toggles: [], hasNote: false } };
+const secs = [
+ ['crop','Crop & Straighten', ratioNames[st.ratio] + ' · ' + num(v.angle, 1) + '°', [S('angle','Straighten',-45,45,1,null,'°')]],
+ ['geo','Perspective (Geometry)', ['Upright off','Auto','Level','Vertical','Full'][st.upright] + ' · V ' + num(v.pv) + ' H ' + num(v.ph), [S('pv','Vertical',-100,100), S('ph','Horizontal',-100,100), S('prot','Rotate',-100,100), S('pasp','Aspect',-100,100), S('pscale','Scale',50,150), S('pox','Offset X',-100,100), S('poy','Offset Y',-100,100)]],
+ ['mask','Masking (Selection)', st.masks.length ? st.masks.length + ' mask' + (st.masks.length > 1 ? 's' : '') : 'None', maskSliders],
+ ['heal','Healing (Spot Removal)', st.spots.length ? st.spots.length + ' spot' + (st.spots.length > 1 ? 's' : '') : 'None', [S('hSize','Size',5,100), S('hFeather','Feather',0,100), S('hOp','Opacity',0,100)]],
+ ['lens','Lens Corrections', st.lensProf ? 'XF 23mm f/2 profile' : 'Off', [S('lDist','Distortion',-100,100), S('lVig','Vignetting',-100,100)]],
+ ['light','Light', 'Exp ' + num(v.exp, 2), [S('exp','Exposure',-5,5,2), S('contrast','Contrast',-100,100), S('hl','Highlights',-100,100), S('sh','Shadows',-100,100), S('wh','Whites',-100,100), S('bl','Blacks',-100,100)]],
+ ['color','Color', 'Temp ' + num(v.temp) + ' · Vib ' + num(v.vib), [S('temp','Temp',-100,100,0,'linear-gradient(90deg,#4F8FD8,#E8C25A)'), S('tint','Tint',-100,100,0,'linear-gradient(90deg,#5FC06A,#D46BC9)'), S('vib','Vibrance',-100,100), S('sat','Saturation',-100,100)]],
+ ['hsl','Color Mixer (HSL)', st.hslMode ? 'Point Color' : hn, st.hslMode ? [S('pHue','Hue shift',-100,100), S('pSat','Sat shift',-100,100), S('pLum','Lum shift',-100,100), S('pRange','Range',0,100)] : [S('hH', hn + ' hue',-100,100), S('hS', hn + ' sat',-100,100), S('hL', hn + ' lum',-100,100)]],
+ ['curve','Tone Curve', curveNames[st.curve], []],
+ ['grade','Color Grading', 'Blend ' + v.blend, [S('blend','Blending',0,100)]],
+ ['fx','Effects', 'Glow ' + v.glow + ' · Vig ' + num(v.vig), [S('glow','Glow',0,100), S('glowR','Glow size',0,100), S('hal','Halation',0,100), S('vig','Vignette',-100,100), S('grain','Grain',0,100), S('gSize','Grain size',0,100), S('gRough','Roughness',0,100), S('fade','Fade',0,100), S('leakAmt','Light leak',0,100), S('dust','Dust & scratch',0,100)]],
+ ['detail','Detail', 'Sharpen ' + v.sharp, [S('sharp','Sharpening',0,150), S('nr','Noise red.',0,100), S('clar','Clarity',-100,100), S('tex','Texture',-100,100)].concat(st.aiDn ? [S('dn','AI Denoise',0,100)] : [])]
+];
+const secKeys = { geo: ['pv','ph','prot','pasp','pscale','pox','poy'], mask: [], crop: ['angle'], light: ['exp','contrast','hl','sh','wh','bl'], color: ['temp','tint','vib','sat'], hsl: ['hH','hS','hL','pHue','pSat','pLum','pRange'], curve: [], grade: ['blend'], fx: ['glow','glowR','hal','vig','grain','gSize','gRough','fade','leakAmt','dust'], heal: ['hSize','hFeather','hOp'], lens: ['lDist','lVig'], detail: ['sharp','nr','clar','tex','dn'] };
+const secExtraChanged = { hsl: st.hslMode !== 0, detail: st.aiDn, heal: st.spots.length > 0, lens: !st.lensProf || !st.lensCA, fx: st.leak !== 0, geo: st.upright !== 0, mask: st.masks.length > 0, crop: st.ratio !== 1 || st.portrait || st.flip, curve: st.curve !== 0, grade: st.wheels.some(w => w[0] !== 50 || w[1] !== 50) };
+const secExtraKeys = { crop: ['ratio','portrait','flip','guide'], hsl: ['hslMode'], detail: ['aiDn'], heal: ['spots','healTool'], lens: ['lensProf','lensCA'], fx: ['leak'], geo: ['upright'], mask: ['masks','mSel','mNext'], curve: ['curve'], grade: ['wheels'] };
+const secExtraReset = { hsl: { hslMode: 0 }, detail: { aiDn: false }, heal: { spots: [] }, lens: { lensProf: true, lensCA: true }, fx: { leak: 0 }, geo: { upright: 0 }, mask: { masks: [], mSel: null }, crop: { ratio: 1, portrait: false, flip: false }, curve: { curve: 0 }, grade: { wheels: [[50, 50], [50, 50], [50, 50]] } };
+const sections = secs.map(([id, n, sum, sliders]) => { const open = !!st.open[id]; const keys = secKeys[id];
+  const changed = keys.some(k => v[k] !== N[k]) || !!secExtraChanged[id];
+  const reset = () => { const nv = Object.assign({}, v); keys.forEach(k => { nv[k] = N[k]; }); this.setState(Object.assign({ v: nv }, secExtraReset[id] || {})); };
+  // Confirm: changes in an open section are tried live; Done keeps them, Cancel puts back what it was when opened.
+  const snap = (st.snaps || {})[id] || this.snapOf(st), xk = secExtraKeys[id] || [];
+  const pending = keys.some(k => v[k] !== snap.v[k]) || xk.some(k => JSON.stringify(st[k]) !== JSON.stringify(snap[k]));
+  const close = extraState => { const sn = Object.assign({}, st.snaps); delete sn[id]; this.setState(Object.assign({ open: Object.assign({}, st.open, { [id]: false }), snaps: sn }, extraState || {})); };
+  const done = () => close();
+  const cancel = () => { const nv = Object.assign({}, v); keys.forEach(k => { nv[k] = snap.v[k]; }); const back = { v: nv }; xk.forEach(k => { back[k] = JSON.parse(JSON.stringify(snap[k])); }); close(back); };
+  const toggle = () => open ? done() : this.setState({ open: Object.assign({}, st.open, { [id]: true }), snaps: Object.assign({}, st.snaps, { [id]: this.snapOf(st) }) });
+  const gx = genExtra[id] || { hasChips: false, toggles: [], hasNote: false };
+  return { ...extra, ...gx, ...(id === 'mask' ? maskExtra : { isMask: false }), ...(id === 'geo' ? geoExtra : { isGeo: false }), changed, reset, n, sum: open ? '' : sum, open, arrow: open ? '▾' : '▸', sliders, isCrop: id === 'crop', isHsl: id === 'hsl' && !st.hslMode, isCurve: id === 'curve', isGrade: id === 'grade', toggle,
+    done, cancel, pendText: pending ? 'Not confirmed yet' : 'No new changes', pendFg: pending ? '#F2A33A' : '#8E8E8A', doneBg: pending ? '#F2A33A' : '#3A3A3E', doneFg: pending ? '#1A1206' : '#EDEDEA' }; });
+let r = ratioVals[st.ratio]; if (st.portrait && st.ratio > 1) r = 1 / r;
+const maxW = 700, maxH = 430; let fw, fh; if (r > maxW / maxH) { fw = maxW; fh = maxW / r; } else { fh = maxH; fw = maxH * r; }
+ const zs = [1, 2.5, 5, 10], zn = ['Fit','50%','100%','200%'], zi = st.zoom || 0, zz = zs[zi], zf = st.zf || [50, 45];
+ const zpos = (e, el) => { const r = el.getBoundingClientRect(); return [Math.max(0, Math.min(100, Math.round((e.clientX - r.left) / r.width * 100))), Math.max(0, Math.min(100, Math.round((e.clientY - r.top) / r.height * 100)))]; };
+ const zv = { zScale: zz, zOrigin: zf[0] + '% ' + zf[1] + '%', zOn: zi > 0, zCursor: zi ? 'zoom-out' : 'zoom-in', zLabel: zn[zi],
+  zClick: e => st.split === 1 ? null : this.setState(zi ? { zoom: 0 } : { zoom: 2, zf: zpos(e, e.currentTarget) }),
+  zWheel: e => { const d = e.deltaY < 0 ? 1 : -1, n = Math.max(0, Math.min(3, zi + d)); if (n !== zi) this.setState(zi === 0 && n > 0 ? { zoom: n, zf: zpos(e, e.currentTarget) } : { zoom: n }); },
+  zNavClick: e => this.setState({ zf: zpos(e, e.currentTarget) }), zNavX: zf[0] + '%', zNavY: zf[1] + '%', zNavW: Math.round(132 / zz) + 'px', zNavH: Math.round(84 / zz) + 'px',
+  zIn: () => this.setState({ zoom: Math.min(3, zi + 1) }), zOut: () => this.setState({ zoom: Math.max(0, zi - 1) }),
+  zChips: zn.map((n, i) => ({ n, bg: i === zi ? '#F2A33A' : 'transparent', fg: i === zi ? '#1A1206' : '#B5B5B0', pick: () => this.setState({ zoom: i }) })) };
+const b = st.before;
+const rgb = (() => { if (!st.hover) return null; const [x, y] = st.hover; const mix = (a, c, t) => a.map((v0, i) => Math.round(v0 + (c[i] - v0) * t));
+  let c; if (y > 0.62) c = [43, 42, 39]; else if (y > 0.2 && Math.abs(x - 0.5) < (y - 0.18) * 0.75) c = (y < 0.3 && Math.abs(x - 0.5) < 0.04) ? [244, 231, 207] : [74, 79, 87]; else c = y < 0.48 ? mix([62, 85, 102], [140, 133, 119], y / 0.48) : mix([140, 133, 119], [201, 154, 106], (y - 0.48) / 0.16);
+  const k = 1 + (b ? 0 : v.exp * 0.18); return c.map(q => Math.max(0, Math.min(255, Math.round(q * k)))); })();
+const histSteps = [['Opened','',{}],['Film: Classic Chrome','',{}],['Exposure','+0.30',{ exp: 0.3 }],['Highlights','−40',{ hl: -40 }],['Shadows','+25',{ sh: 25 }],['Contrast','+12',{ contrast: 12 }],['Straighten','−2.4°',{ angle: -2.4, pv: -8 }],['Mask 1 · Sky','',{ bl: -8 }],['Vibrance','+15',{ vib: 15, temp: 6, sat: -5, hH: -12, vig: -10, sharp: 20, nr: 10 }]];
+const filter = b ? 'none' : 'hue-rotate(' + Math.round(v.pHue / 6) + 'deg) brightness(' + (1 + v.exp * 0.22 + v.sh / 600 - v.hl / 900 + (v.wh - v.bl) / 800).toFixed(3) + ') contrast(' + (1 + v.contrast / 160 + v.clar / 300 + (st.curve === 2 ? 0.15 : st.curve === 1 ? 0.07 : st.curve === 3 ? -0.12 : 0)).toFixed(3) + ') saturate(' + Math.max(0, 1 + (v.sat + v.vib * 0.6) / 100).toFixed(3) + ') hue-rotate(' + Math.round(v.hH / 8) + 'deg)';
+const tint = b ? 'transparent' : (v.temp >= 0 ? 'rgba(255,170,60,' + (v.temp / 140).toFixed(2) + ')' : 'rgba(60,120,255,' + (-v.temp / 140).toFixed(2) + ')');
+const sb = ['linear-gradient(180deg,#3E5566,#C99A6A 64%,#2B2A27 65%)','linear-gradient(160deg,#6F7A6B,#2F3A2E)','linear-gradient(200deg,#B88E6A,#3B2E25)','linear-gradient(180deg,#9CA6AE,#4C5359)','linear-gradient(170deg,#D7B98C,#6E5236)','linear-gradient(190deg,#555,#1E1E1E)','linear-gradient(150deg,#7E8F9C,#2D3842)','linear-gradient(180deg,#F0B05C,#7A3B2A 60%,#1C1512)','linear-gradient(140deg,#A7B39A,#4A5642)','linear-gradient(200deg,#C4C0B8,#5F5A52)'];
+return {
+...zv, sections, maskLayers, maskPins,
+tabs: ['Adjust','History & Snapshots'].map((n, i) => ({ n, bg: i === st.tab ? '#3A3A3E' : 'transparent', fg: i === st.tab ? '#EDEDEA' : '#8E8E8A', w: i === st.tab ? 600 : 400, pick: () => set({ tab: i }) })),
+adjTab: st.tab === 0, histTab: st.tab === 1,
+history: histSteps.map((h, i) => ({ i: i + 1, n: h[0], v: h[1], bg: i === st.histPos ? '#2E2A22' : 'transparent', fg: i === st.histPos ? '#FFC06A' : '#EDEDEA', op: i > st.histPos ? 0.4 : 1, pick: () => { let nv = Object.assign({}, N, { pscale: 100 }); for (let j = 1; j <= i; j++) Object.assign(nv, histSteps[j][2]); this.setState({ v: Object.assign({}, v, nv), histPos: i }); } })).reverse(),
+histNote: st.histPos < histSteps.length - 1 ? 'Showing step ' + (st.histPos + 1) + '. A new edit replaces the greyed steps — or click the top step to come back.' : 'Every change is listed here. Ctrl+Z / Ctrl+Y also step through it.',
+shots: st.shots.map(sh => ({ n: sh[0], t: sh[3] || 'Today', f: sh[2], pick: () => set({ v: Object.assign({}, v, sh[1]) }) })),
+addShot: () => set({ shots: st.shots.concat([['Snapshot ' + (st.shots.length + 1), { exp: v.exp, contrast: v.contrast, temp: v.temp, sat: v.sat, vib: v.vib }, 'none', 'now']]) }),
+clipOn: st.clip && !b, toggleClip: () => set({ clip: !st.clip }), clipC: st.clip ? '#F2A33A' : '#5A5A5E',
+healOpen: !!st.open.heal && !b, addSpot: e => { const r = e.currentTarget.getBoundingClientRect(); set({ spots: st.spots.concat([{ x: Math.round((e.clientX - r.left) / r.width * 100), y: Math.round((e.clientY - r.top) / r.height * 100) }]) }); },
+spotDots: b ? [] : st.spots.map(p => ({ x: p.x + '%', y: p.y + '%', d: Math.round(8 + v.hSize * 0.4) + 'px' })),
+editIn: () => { if (st.ei === 1) return; set({ eiOpen: !st.eiOpen }); },
+eiOpen: !!st.eiOpen && !st.ei,
+eiApps: [['Adobe Photoshop 2026','Ctrl+E'],['Affinity Photo 2',''],['GIMP 3.0','']].map(([n, k]) => ({ n, k, run: () => { this.setState({ eiOpen: false, ei: 1, eiApp: n }); clearTimeout(this.eiT); this.eiT = setTimeout(() => this.setState({ ei: 2 }), 1800); } })),
+eiRaw: () => { this.setState({ eiOpen: false, ei: 1, eiApp: 'Photoshop (RAW)' }); clearTimeout(this.eiT); this.eiT = setTimeout(() => this.setState({ ei: 2 }), 1800); },
+eiChoose: () => this.setState({ eiOpen: false }),
+editInText: st.ei === 1 ? 'Editing in ' + (st.eiApp || 'Photoshop').replace('Adobe ', '').replace(' 2026', '') + '… save there to bring it back' : st.ei === 2 ? '✓ DSCF4821-Edit.tif added · stacked' : 'Edit in… ▾',
+editInBg: st.ei === 2 ? '#2E2A22' : st.ei === 1 ? '#33435C' : '#2A2A2D', editInFg: st.ei === 2 ? '#FFC06A' : '#EDEDEA',
+second: () => set({ sec2: !st.sec2 }), secondText: st.sec2 ? '✓ Photo on 2nd screen' : '⧉ 2nd screen', secondBg: st.sec2 ? '#F2A33A' : '#2A2A2D', secondFg: st.sec2 ? '#1A1206' : '#EDEDEA',
+makeVc: () => set({ vc: true }), vcText: st.vc ? '✓ Virtual copy made' : 'Virtual copy',
+grainPx: Math.round(2 + v.gSize / 20) + 'px', halOp: b ? 0 : (v.hal / 100).toFixed(2), leakOp: b ? 0 : (v.leakAmt / 110).toFixed(2), dustOp: b ? 0 : (v.dust / 100).toFixed(2),
+leakBg: ['linear-gradient(90deg,rgba(255,150,40,.9),transparent 45%)','radial-gradient(circle at 92% 10%,rgba(255,40,30,.95),transparent 50%)','linear-gradient(110deg,rgba(255,60,60,.7),rgba(255,200,60,.5) 20%,rgba(80,200,255,.4) 38%,transparent 55%)'][st.leak],
+lensVigPx: b || !st.lensProf ? '0px' : Math.max(0, 60 - v.lVig * 0.6) + 'px', ratios, hues, curves, wheels, curvePath: curvePaths[st.curve],
+cropOn: !!st.open.crop && !b, fw: Math.round(fw) + 'px', fh: Math.round(fh) + 'px',
+imgTransform: b ? 'none' : 'perspective(900px) translate(' + v.pox * 1.5 + 'px,' + (-v.poy * 1.5) + 'px) rotateX(' + (v.pv * 0.22).toFixed(2) + 'deg) rotateY(' + (v.ph * 0.22).toFixed(2) + 'deg) rotate(' + (v.angle + v.prot / 10).toFixed(2) + 'deg) scaleX(' + ((st.flip ? -1 : 1) * (1 + v.pasp / 400)).toFixed(3) + ') scaleY(' + (1 - v.pasp / 400).toFixed(3) + ') scale(' + ((v.pscale / 100) * (1 + Math.abs(v.angle) / 60 + Math.abs(v.pv) / 400 + Math.abs(v.ph) / 400)).toFixed(3) + ')', geoGrid: !b && !!st.open.geo && st.geoGrid,
+photoFilter: filter, tint, fadeOp: b ? 0 : (v.fade / 250).toFixed(2), vigOp: b ? 0 : Math.max(0, -v.vig / 100).toFixed(2), grainOp: b ? 0 : (v.grain / 250 * (st.aiDn ? 0.3 : 1)).toFixed(2), glowOp: b ? 0 : (v.glow / 120).toFixed(2), glowBlur: Math.round(4 + v.glowR / 3) + 'px',
+before: b && st.split !== 1, toggleBefore: () => { const n = (st.split + 1) % 3; set({ split: n, before: n === 2 }); }, beforeText: ['Before / After','◧ Split view','Before (full)'][st.split],
+splitOn: st.split === 1, splitAt: st.splitX + '%', splitRest: (100 - st.splitX) + '%',
+photoCursor: st.split === 1 ? 'ew-resize' : (st.zoom ? 'zoom-out' : 'zoom-in'),
+splitDown: e => { if (st.split !== 1) return; const r = e.currentTarget.getBoundingClientRect(); this.setState({ dragging: true, splitX: Math.max(2, Math.min(98, Math.round((e.clientX - r.left) / r.width * 100))) }); },
+splitUp: () => { if (st.dragging) this.setState({ dragging: false }); },
+hoverMove: e => { const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height; const o = { hover: [x, y] }; if (st.split === 1 && st.dragging) o.splitX = Math.max(2, Math.min(98, Math.round(x * 100))); this.setState(o); },
+hoverLeave: () => this.setState({ hover: null, dragging: false }),
+chans: ['RGB','R','G','B'].map((n, i) => ({ n, bg: i === st.chan ? '#3A3A3E' : 'transparent', fg: i === st.chan ? '#EDEDEA' : '#8E8E8A', pick: () => set({ chan: i }) })),
+hR: st.chan === 0 || st.chan === 1 ? 1 : 0.06, hG: st.chan === 0 || st.chan === 2 ? 1 : 0.06, hB: st.chan === 0 || st.chan === 3 ? 1 : 0.06,
+rgbOn: !!st.hover, rgbText: rgb ? 'R ' + rgb[0] + '  G ' + rgb[1] + '  B ' + rgb[2] : 'Point at the photo for RGB', rgbFg: rgb ? '#EDEDEA' : '#6E6E6A', rgbSwatch: rgb ? 'rgb(' + rgb.join(',') + ')' : 'transparent',
+gLines: st.guide < 2, gA: st.guide === 1 ? '38.2%' : '33.3%', gB: st.guide === 1 ? '61.8%' : '66.6%', gDiag: st.guide === 2, gGrid: st.guide === 3, beforeBg: b ? '#F2A33A' : '#2A2A2D', beforeFg: b ? '#1A1206' : '#EDEDEA',
+resetAll: () => { const f = this.fresh(); f.snaps = { mask: this.snapOf(f), light: this.snapOf(f) }; this.setState(f); },
+autoLevel: () => set({ v: Object.assign({}, v, { angle: 0 }) }), rotate: () => set({ portrait: !st.portrait }), flip: () => set({ flip: !st.flip }),
+flipBg: st.flip ? '#F2A33A' : '#2A2A2D', flipFg: st.flip ? '#1A1206' : '#EDEDEA',
+caption: 'DSCF48' + (21 + st.photo) + '.RAF · ' + ratioNames[st.ratio] + (st.portrait ? ' (portrait)' : '') + ' · ' + num(v.angle, 1) + '°',
+strip: sb.map((bg, i) => ({ bg, i: i + 1, ol: i === st.photo ? '2px solid #F2A33A' : 'none', pick: () => set({ photo: i }) }))
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lumora Film Export</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+a{color:#F2A33A}a:hover{color:#FFC06A}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+</style>
+</helmet>
+<div style="width:1280px;height:800px;background:#1B1B1D;color:#EDEDEA;display:flex;flex-direction:column;overflow:hidden;font-size:13px">
+
+<div style="height:32px;display:flex;align-items:center;background:#141415;padding-left:12px;flex:none">
+<span style="font-size:12px;color:#8E8E8A;flex:1">Lumora Film</span>
+<button aria-label="Minimise" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center"><svg width="10" height="10" aria-hidden="true"><path d="M0 5h10" stroke="#8E8E8A"/></svg></button>
+<button aria-label="Maximise" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center"><svg width="10" height="10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="#8E8E8A"/></svg></button>
+<button aria-label="Close" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center"><svg width="10" height="10" aria-hidden="true"><path d="M0 0l10 10M10 0L0 10" stroke="#8E8E8A"/></svg></button>
+</div>
+
+<div style="height:56px;display:flex;align-items:center;padding:0 20px;background:#141415;border-bottom:1px solid #2C2C2F;flex:none">
+<div style="display:flex;align-items:center;gap:10px;width:260px">
+<img src="/_blob/9f315bf76ea736652fc7b9a5ed49754f" alt="" width="28" height="28" style="display:block;border-radius:7px">
+<span style="font-weight:700;font-size:15px">Lumora Film</span>
+</div>
+<nav aria-label="Modules" style="flex:1;display:flex;justify-content:center;gap:34px;font-size:15px">
+<a href="Main.dc.html" style="color:#8E8E8A;text-decoration:none;padding:17px 0">Import</a>
+<a href="QMenu.dc.html" style="color:#8E8E8A;text-decoration:none;padding:17px 0">Q Menu</a>
+<a href="ProEdit.dc.html" style="color:#8E8E8A;text-decoration:none;padding:17px 0">Pro Edit</a>
+<a href="Export.dc.html" style="color:#EDEDEA;text-decoration:none;font-weight:600;padding:17px 0 15px;border-bottom:2px solid #F2A33A">Export</a>
+</nav>
+<div style="width:260px;text-align:right" class="mono"><span style="font-size:11px;color:#8E8E8A">Studio · 36 photos</span></div>
+</div>
+
+<div style="flex:1;display:flex;min-height:0">
+
+<aside aria-label="Presets" style="width:240px;background:#202022;border-right:1px solid #2C2C2F;padding:16px;display:flex;flex-direction:column;gap:4px;flex:none">
+<div style="font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A;margin-bottom:6px">PRESETS</div>
+<sc-for list="{{presets}}" as="p" hint-placeholder-count="4">
+<button onClick="{{p.pick}}" style="text-align:left;padding:9px 10px;border-radius:8px;background:{{p.bg}};color:{{p.fg}};font-weight:{{p.w}}">{{p.n}}</button>
+</sc-for>
+<div style="font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A;margin:18px 0 6px">EXPORTING</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+<span style="height:48px;border-radius:3px;background:linear-gradient(180deg,#3E5566,#C99A6A 64%,#2B2A27 65%)"></span>
+<span style="height:48px;border-radius:3px;background:linear-gradient(160deg,#6F7A6B,#2F3A2E)"></span>
+<span style="height:48px;border-radius:3px;background:linear-gradient(200deg,#B88E6A,#3B2E25)"></span>
+</div>
+<span class="mono" style="font-size:11px;color:#8E8E8A;margin-top:6px">3 photos selected</span>
+</aside>
+
+<div style="flex:1;display:flex;flex-direction:column;min-width:0">
+<div style="flex:1;padding:16px 18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-content:start;overflow-y:auto">
+
+<div style="display:flex;flex-direction:column;gap:14px">
+<section style="background:#202022;border:1px solid #2C2C2F;border-radius:10px;padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+<button onClick="{{tg.loc}}" style="font-weight:600;text-align:left;display:flex"><span style="flex:1">{{ar.loc}} Export Location</span><span style="font-weight:400;color:#8E8E8A">{{sum.loc}}</span></button>
+<sc-if value="{{op.loc}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;align-items:center;gap:10px"><span style="width:96px;color:#8E8E8A">Export to</span><button onClick="{{cy.dest}}" style="flex:1;background:#141415;border-radius:8px;padding:7px 10px;text-align:left">{{val.dest}} ▾</button></div>
+<div style="display:flex;align-items:center;gap:10px"><span style="width:96px;color:#8E8E8A">Folder</span><span class="mono" style="flex:1;font-size:12px">Pictures\Lumora Film</span><button style="color:#F2A33A;font-size:12px">Choose…</button></div>
+<div style="display:flex;align-items:center;gap:10px"><span style="width:96px;color:#8E8E8A">If file exists</span><button onClick="{{cy.exists}}" style="flex:1;background:#141415;border-radius:8px;padding:7px 10px;text-align:left">{{val.exists}} ▾</button></div>
+<button onClick="{{ck.sub.flip}}" style="display:flex;align-items:center;gap:8px;text-align:left"><span style="width:14px;height:14px;border-radius:3px;background:{{ck.sub.bg}};border:{{ck.sub.bd}};box-sizing:border-box"></span>Put in subfolder <span class="mono" style="font-size:12px;color:#8E8E8A">2026-12-01</span></button>
+</sc-if>
+</section>
+
+<section style="background:#202022;border:1px solid #2C2C2F;border-radius:10px;padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+<button onClick="{{tg.name}}" style="font-weight:600;text-align:left;display:flex"><span style="flex:1">{{ar.name}} File Naming</span><span style="font-weight:400;color:#8E8E8A">{{sum.name}}</span></button>
+<sc-if value="{{op.name}}" hint-placeholder-val="{{true}}">
+<span style="color:#8E8E8A;font-size:12px">Batch rename — click parts to build the name</span>
+<div style="display:flex;flex-wrap:wrap;gap:6px">
+<sc-for list="{{tokens}}" as="tk" hint-placeholder-count="6">
+<button onClick="{{tk.flip}}" style="padding:5px 10px;border-radius:14px;font-size:12px;background:{{tk.bg}};color:{{tk.fg}};border:{{tk.bd}}">{{tk.n}}</button>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:10px"><label for="ct" style="width:96px;color:#8E8E8A">Custom text</label><input id="ct" value="{{customText}}" onChange="{{setText}}" style="flex:1;min-width:0;background:transparent;border:1px solid #3A3A3E;border-radius:8px;padding:6px 10px;color:#EDEDEA;font:inherit"></div>
+<div style="display:flex;align-items:center;gap:10px"><span style="width:96px;color:#8E8E8A">Separator</span><button onClick="{{cy.sep}}" style="background:#141415;border-radius:8px;padding:5px 10px">{{val.sep}} ▾</button><span style="color:#8E8E8A;margin-left:auto">Start at</span><button onClick="{{cy.start}}" style="background:#141415;border-radius:8px;padding:5px 10px">{{val.start}} ▾</button></div>
+<div class="mono" style="font-size:11px;color:#8E8E8A">Example: {{example}} · {{example2}} · …</div>
+</sc-if>
+</section>
+
+<section style="background:#202022;border:1px solid #2C2C2F;border-radius:10px;padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+<button onClick="{{tg.file}}" style="font-weight:600;text-align:left;display:flex"><span style="flex:1">{{ar.file}} File Settings</span><span style="font-weight:400;color:#8E8E8A">{{sum.file}}</span></button>
+<sc-if value="{{op.file}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;align-items:center;gap:10px"><span style="width:96px;color:#8E8E8A">Format</span><button onClick="{{cy.fmt}}" style="flex:1;background:#141415;border-radius:8px;padding:7px 10px;text-align:left">{{val.fmt}} ▾</button><span style="color:#8E8E8A">Color space</span><button onClick="{{cy.cs}}" style="flex:1;background:#141415;border-radius:8px;padding:7px 10px;text-align:left">{{val.cs}} ▾</button></div>
+<sc-if value="{{isJpeg}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;align-items:center;gap:10px"><span style="width:96px;color:#8E8E8A">Quality</span><button onClick="{{setQ}}" aria-label="Quality" style="flex:1;padding:7px 0"><span style="display:block;height:3px;background:#3A3A3E;position:relative"><span style="position:absolute;left:0;top:0;bottom:0;width:{{qPct}};background:#F2A33A"></span><span style="position:absolute;top:-4px;width:11px;height:11px;margin-left:-5px;border-radius:50%;background:#EDEDEA;left:{{qPct}}"></span></span></button><span class="mono" style="width:28px;text-align:right;color:#F2A33A">{{quality}}</span></div>
+</sc-if>
+<button onClick="{{ck.limit.flip}}" style="display:flex;align-items:center;gap:8px;text-align:left"><span style="width:14px;height:14px;border-radius:3px;background:{{ck.limit.bg}};border:{{ck.limit.bd}};box-sizing:border-box"></span>Limit file size to <span style="border:1px solid #3A3A3E;border-radius:6px;padding:3px 8px;color:{{limitFg}}">5000</span> KB</button>
+</sc-if>
+</section>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:14px">
+<section style="background:#202022;border:1px solid #2C2C2F;border-radius:10px;padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+<button onClick="{{tg.size}}" style="font-weight:600;text-align:left;display:flex"><span style="flex:1">{{ar.size}} Image Sizing</span><span style="font-weight:400;color:#8E8E8A">{{sum.size}}</span></button>
+<sc-if value="{{op.size}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;align-items:center;gap:8px"><button onClick="{{ck.resize.flip}}" style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:14px;border-radius:3px;background:{{ck.resize.bg}};border:{{ck.resize.bd}};box-sizing:border-box"></span>Resize to fit</button><button onClick="{{cy.edge}}" style="background:#141415;border-radius:8px;padding:5px 10px">{{val.edge}} ▾</button></div>
+<div style="display:flex;align-items:center;gap:8px;opacity:{{sizeOp}}"><button onClick="{{cy.px}}" style="border:1px solid #3A3A3E;border-radius:8px;padding:6px 10px">{{val.px}}</button><span style="color:#8E8E8A">pixels</span><span style="margin-left:auto;color:#8E8E8A">Resolution</span><button onClick="{{cy.ppi}}" style="border:1px solid #3A3A3E;border-radius:8px;padding:6px 10px">{{val.ppi}}</button><span style="color:#8E8E8A">ppi</span></div>
+</sc-if>
+</section>
+
+<section style="background:#202022;border:1px solid #2C2C2F;border-radius:10px;padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+<button onClick="{{tg.sharp}}" style="font-weight:600;text-align:left;display:flex"><span style="flex:1">{{ar.sharp}} Output Sharpening</span><span style="font-weight:400;color:#8E8E8A">{{sum.sharp}}</span></button>
+<sc-if value="{{op.sharp}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;align-items:center;gap:8px"><button onClick="{{ck.sharp.flip}}" style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:14px;border-radius:3px;background:{{ck.sharp.bg}};border:{{ck.sharp.bd}};box-sizing:border-box"></span>Sharpen for</button><button onClick="{{cy.sfor}}" style="flex:1;background:#141415;border-radius:8px;padding:7px 10px;text-align:left">{{val.sfor}} ▾</button><button onClick="{{cy.amt}}" style="background:#141415;border-radius:8px;padding:7px 10px">{{val.amt}} ▾</button></div>
+</sc-if>
+</section>
+
+<section style="background:#202022;border:1px solid #2C2C2F;border-radius:10px;padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+<button onClick="{{tg.meta}}" style="font-weight:600;text-align:left;display:flex"><span style="flex:1">{{ar.meta}} Metadata</span><span style="font-weight:400;color:#8E8E8A">{{sum.meta}}</span></button>
+<sc-if value="{{op.meta}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;align-items:center;gap:10px"><span style="width:70px;color:#8E8E8A">Include</span><button onClick="{{cy.meta}}" style="flex:1;background:#141415;border-radius:8px;padding:7px 10px;text-align:left">{{val.meta}} ▾</button></div>
+<div style="display:flex;gap:18px">
+<button onClick="{{ck.recipe.flip}}" style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:14px;border-radius:3px;background:{{ck.recipe.bg}};border:{{ck.recipe.bd}};box-sizing:border-box"></span>Embed Lumora recipe</button>
+<button onClick="{{ck.gps.flip}}" style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:14px;border-radius:3px;background:{{ck.gps.bg}};border:{{ck.gps.bd}};box-sizing:border-box"></span>Remove location</button>
+</div>
+</sc-if>
+</section>
+
+<section style="background:#202022;border:1px solid #2C2C2F;border-radius:10px;padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+<button onClick="{{tg.wm}}" style="font-weight:600;text-align:left;display:flex"><span style="flex:1">{{ar.wm}} Border &amp; Watermark</span><span style="font-weight:400;color:#8E8E8A">{{sum.wm}}</span></button>
+<sc-if value="{{op.wm}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;gap:18px;align-items:center">
+<button onClick="{{ck.border.flip}}" style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:14px;border-radius:3px;background:{{ck.border.bg}};border:{{ck.border.bd}};box-sizing:border-box"></span>Border</button>
+<button onClick="{{ck.wm.flip}}" style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:14px;border-radius:3px;background:{{ck.wm.bg}};border:{{ck.wm.bd}};box-sizing:border-box"></span>Watermark</button>
+</div>
+<sc-if value="{{infoOn}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;gap:14px;align-items:flex-start">
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;min-width:0">
+<span style="font-size:12px;color:#B5B5B0;line-height:1.45">Lumora border: thin white edge with the camera logo, model and settings underneath. Read from each photo.</span>
+<div style="display:flex;align-items:center;gap:8px;background:#141415;border-radius:8px;padding:7px 10px"><span style="flex:1;font-size:12px;min-width:0">Camera logos <span style="color:#8E8E8A">· {{lsLogoNote}}</span></span><button onClick="{{lsAddLogos}}" style="color:#F2A33A;font-size:12px;white-space:nowrap">Add logo files…</button></div>
+</div>
+<div style="width:196px;height:176px;flex:none;display:flex;align-items:center;justify-content:center;background:#141415;border-radius:6px">
+<div role="img" aria-label="Border preview" style="width:{{lsW}};height:{{lsH}};background:{{lsBg}};box-sizing:border-box;padding:{{lsPadT}} {{lsPad}} 0;display:flex;flex-direction:column;box-shadow:0 2px 10px rgba(0,0,0,.5)">
+<div style="height:{{lsPhotoH}};flex:none;background:linear-gradient(180deg,#3E5566,#C99A6A 64%,#2B2A27 65%)"></div>
+<div style="height:{{lsBar}};display:flex;align-items:center;gap:5px">
+<span style="display:flex;flex-direction:column;gap:1px;flex:none">
+<sc-if value="{{lsCamRow}}" hint-placeholder-val="{{true}}"><span style="display:flex;align-items:center;gap:3px"><sc-if value="{{lsLogo}}" hint-placeholder-val="{{true}}"><span title="Your camera brand logo file" style="height:6px;padding:0 2px;border:0.5px dashed {{lsSoft}};border-radius:1px;display:flex;align-items:center;font-size:2.8px;letter-spacing:.06em;color:{{lsSoft}};white-space:nowrap">LOGO</span></sc-if><sc-if value="{{lsCam}}" hint-placeholder-val="{{true}}"><span style="font-size:6.5px;font-weight:700;color:{{lsInk}}">X100VI</span></sc-if></span></sc-if>
+<sc-if value="{{lsEdited}}" hint-placeholder-val="{{true}}"><span style="display:flex;align-items:center;gap:2px"><img src="/_blob/9f315bf76ea736652fc7b9a5ed49754f" alt="" width="4" height="4" style="display:block;border-radius:1px"><span style="font-size:3px;letter-spacing:.16em;color:{{lsSoft}}">EDITED IN LUMORA</span></span></sc-if>
+</span>
+<sc-if value="{{lsDots}}" hint-placeholder-val="{{false}}"><span style="display:flex;gap:2px;margin-left:3px"><sc-for list="{{lsPalette}}" as="pc" hint-placeholder-count="5"><span style="width:6px;height:6px;border-radius:50%;background:{{pc.c}}"></span></sc-for></span></sc-if>
+<span style="flex:1"></span>
+<sc-for list="{{lsSpecs}}" as="sp" hint-placeholder-count="4"><span style="display:flex;flex-direction:column;gap:1px;padding-left:4px;border-left:0.5px solid {{lsLine}}"><span style="font-size:2.8px;letter-spacing:.16em;color:{{lsSoft}}">{{sp.k}}</span><span class="mono" style="font-size:5px;font-weight:700;color:{{lsInk}};white-space:nowrap">{{sp.v}}</span></span></sc-for>
+</div>
+</div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{wmOn}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;gap:12px;align-items:flex-start">
+<div style="flex:1;display:flex;flex-direction:column;gap:8px;min-width:0">
+<div style="display:flex;background:#141415;border-radius:8px;padding:3px">
+<sc-for list="{{wmTypes}}" as="wt" hint-placeholder-count="2">
+<button onClick="{{wt.pick}}" style="flex:1;padding:5px;border-radius:6px;font-size:12px;background:{{wt.bg}};color:{{wt.fg}}">{{wt.n}}</button>
+</sc-for>
+</div>
+<sc-if value="{{wmText}}" hint-placeholder-val="{{true}}"><div style="display:flex;align-items:center;gap:8px"><label for="wmt" style="width:44px;color:#8E8E8A">Text</label><input id="wmt" value="{{wmValue}}" onChange="{{setWm}}" style="flex:1;min-width:0;background:transparent;border:1px solid #3A3A3E;border-radius:8px;padding:5px 8px;color:#EDEDEA;font:inherit"></div></sc-if>
+<sc-if value="{{wmLogo}}" hint-placeholder-val="{{false}}"><div style="display:flex;align-items:center;gap:8px"><span style="width:44px;color:#8E8E8A">Logo</span><span class="mono" style="flex:1;font-size:12px">logo.png</span><button style="color:#F2A33A;font-size:12px">Choose…</button></div></sc-if>
+<sc-for list="{{wmSliders}}" as="ws" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:8px"><span style="width:44px;color:#8E8E8A">{{ws.n}}</span><button onClick="{{ws.set}}" aria-label="{{ws.n}}" style="flex:1;padding:6px 0"><span style="display:block;height:3px;background:#3A3A3E;position:relative"><span style="position:absolute;left:0;top:0;bottom:0;width:{{ws.p}};background:#F2A33A"></span><span style="position:absolute;top:-4px;width:11px;height:11px;margin-left:-5px;border-radius:50%;background:#EDEDEA;left:{{ws.p}}"></span></span></button><span class="mono" style="width:34px;text-align:right;font-size:12px">{{ws.v}}</span></div>
+</sc-for>
+<div style="display:flex;align-items:center;gap:8px"><span style="width:44px;color:#8E8E8A">Place</span><button onClick="{{cy.pos}}" style="flex:1;background:#141415;border-radius:8px;padding:5px 10px;text-align:left">{{val.pos}} ▾</button></div>
+</div>
+<div role="img" aria-label="Watermark preview" style="width:120px;height:80px;flex:none;border-radius:4px;position:relative;overflow:hidden;background:linear-gradient(180deg,#3E5566,#C99A6A 64%,#2B2A27 65%)"><span style="position:absolute;left:{{wmL}};top:{{wmT}};right:{{wmR}};bottom:{{wmB}};transform:{{wmTf}};font-size:{{wmPx}};font-weight:600;color:#fff;opacity:{{wmOpacity}};white-space:nowrap">{{wmShown}}</span></div>
+</div>
+</sc-if>
+</sc-if>
+</section>
+
+<section style="background:#202022;border:1px solid #2C2C2F;border-radius:10px;padding:12px 16px;display:flex;align-items:center">
+<span style="font-weight:600;flex:1">After Export</span><button onClick="{{cy.after}}" style="color:#8E8E8A">{{val.after}} ▾</button>
+</section>
+</div>
+</div>
+
+<div style="height:64px;display:flex;align-items:center;gap:10px;padding:0 18px;border-top:1px solid #2C2C2F;flex:none">
+<span class="mono" style="font-size:12px;color:#8E8E8A;flex:1">{{summary}}</span>
+<button onClick="{{cancel}}" style="padding:10px 20px;border-radius:10px;border:1px solid #3A3A3E">Cancel</button>
+<button onClick="{{doExport}}" style="padding:11px 28px;border-radius:10px;background:#F2A33A;color:#1A1206;font-weight:700;font-size:14px;min-width:190px">{{exportText}}</button>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = this.fresh();
+}
+fresh() {
+return { preset: 0, quality: 92, text: 'Fuji-dusk', done: 0,
+  open: { loc: true, name: true, file: true, size: true, sharp: true, meta: true, wm: true },
+  c: { dest: 0, exists: 0, naming: 0, sep: 0, start: 0, fmt: 0, cs: 0, edge: 0, px: 0, ppi: 0, sfor: 0, amt: 1, meta: 1, pos: 3, after: 0 },
+  k: { sub: true, limit: false, resize: true, sharp: true, recipe: true, gps: true, border: true, wm: false },
+  tok: { text: true, date: true, orig: false, film: false, camera: false, seq: true }, lsCol: 0, lsSize: 0, lsP: { logo: true, cam: true, edited: true, focal: true, ap: true, sh: true, iso: true, film: false, dots: false }, bCol: 0, bSize: 0, bP: { cam: true, edited: true, settings: true, lens: true, recipe: true, date: true, handle: false }, bStyle: 0, bHandle: '@yourname', wmType: 0, wmVal: '© julian-ymo', wmSize: 30, wmOp: 70 };
+}
+componentWillUnmount() { clearTimeout(this.t); }
+renderVals() {
+const st = this.state, set = o => this.setState(Object.assign({ done: 0 }, o));
+const opts = { dest: ['Specific folder','Same as original','Ask every time'], exists: ['Choose a new name','Overwrite','Skip'], naming: ['Custom'], sep: ['_  underscore','-  dash','space'], start: ['1','101','1001'],
+  fmt: ['JPEG','PNG'], cs: ['sRGB','Display P3','Adobe RGB'], edge: ['Long edge','Short edge','Width','Height','Megapixels'], px: ['4096','2048','1080','6000'], ppi: ['300','240','72'],
+  sfor: ['Screen','Matte paper','Glossy paper'], amt: ['Low','Standard','High'], meta: ['All','All except location','Copyright only','None'], pos: ['Top left','Top right','Bottom left','Bottom right','Centre'], after: ['Show in folder','Do nothing','Open in viewer'] };
+const val = {}, cy = {};
+Object.keys(opts).forEach(k => { val[k] = opts[k][st.c[k]]; cy[k] = () => set({ c: Object.assign({}, st.c, { [k]: (st.c[k] + 1) % opts[k].length }) }); });
+const ck = {};
+Object.keys(st.k).forEach(k => { const on = st.k[k]; ck[k] = { bg: on ? '#F2A33A' : 'transparent', bd: on ? 'none' : '1px solid #8E8E8A', flip: () => set({ k: Object.assign({}, st.k, { [k]: !on }) }) }; });
+const op = st.open, tg = {}, ar = {};
+Object.keys(op).forEach(k => { tg[k] = () => this.setState({ open: Object.assign({}, op, { [k]: !op[k] }) }); ar[k] = op[k] ? '▾' : '▸'; });
+const pdefs = [['JPG Full', 0, 92, false], ['JPG Small', 0, 80, true, 1], ['Instagram', 0, 90, true, 2], ['PNG Full', 1, 92, false]];
+const presets = pdefs.map((p, i) => ({ n: p[0], bg: i === st.preset ? '#2E2A22' : 'transparent', fg: i === st.preset ? '#FFC06A' : '#EDEDEA', w: i === st.preset ? 600 : 400,
+  pick: () => set({ preset: i, quality: p[2], c: Object.assign({}, st.c, { fmt: p[1], px: p[4] || 0 }), k: Object.assign({}, st.k, { resize: p[3] }) }) }));
+const isJpeg = st.c.fmt === 0, ext = isJpeg ? 'jpg' : 'png';
+const tokDefs = [['text','Custom text'],['date','Date'],['orig','Original name'],['camera','Camera'],['film','Film sim'],['seq','Sequence']];
+const sepCh = ['_','-',' '][st.c.sep], start = Number(val.start);
+const nameOf = n => { const parts = []; const t = st.tok; if (t.text) parts.push(st.text || 'Photo'); if (t.date) parts.push('2026-12-01'); if (t.orig) parts.push('DSCF48' + (21 + n)); if (t.camera) parts.push('X100VI'); if (t.film) parts.push('ClassicChrome'); if (t.seq) parts.push(String(start + n).padStart(3, '0')); return (parts.join(sepCh) || 'DSCF48' + (21 + n)) + '.' + ext; };
+const nm = nameOf(0);
+const tokens = tokDefs.map(([k, n]) => { const on = st.tok[k]; return { n: (on ? '✓ ' : '+ ') + n, bg: on ? '#2E2A22' : 'transparent', fg: on ? '#FFC06A' : '#B5B5B0', bd: on ? '1px solid #6B5326' : '1px solid #3A3A3E', flip: () => set({ tok: Object.assign({}, st.tok, { [k]: !on }) }) }; });
+const wmTypes = ['Text','Logo'].map((n, i) => ({ n, bg: i === st.wmType ? '#3A3A3E' : 'transparent', fg: i === st.wmType ? '#EDEDEA' : '#8E8E8A', pick: () => set({ wmType: i }) }));
+const wsl = (key, n) => ({ n, p: st[key] + '%', v: st[key] + '%', set: e => { const r = e.currentTarget.getBoundingClientRect(); set({ [key]: Math.max(5, Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 100)) }); } });
+const A = 'auto', posCss = [['6px','5px',A,A,'none'],[A,'5px','6px',A,'none'],['6px',A,A,'5px','none'],[A,A,'6px','5px','none'],['50%','50%',A,A,'translate(-50%,-50%)']][st.c.pos];
+const sizeTxt = st.k.resize ? val.px + ' px ' + val.edge.toLowerCase() : 'full size';
+const mb = Math.round((isJpeg ? (st.quality / 100) * 6 : 18) * (st.k.resize ? (Number(val.px) / 6240) * (Number(val.px) / 6240) * 1.8 + 0.3 : 1) * 3 * 10) / 10;
+const sum = { loc: val.dest, name: nm, file: isJpeg ? 'JPEG ' + st.quality + ' · ' + val.cs : 'PNG · ' + val.cs, size: sizeTxt, sharp: st.k.sharp ? val.sfor + ', ' + val.amt : 'Off', meta: val.meta, wm: [st.k.border ? 'Border' : '', st.k.wm ? 'Watermark' : ''].filter(Boolean).join(' + ') || 'None' };
+const doneTxt = ['Export 3 photos', 'Exporting… 2 of 3', '✓ Exported — ' + val.after.toLowerCase()];
+return {
+presets, val, cy, ck, op, tg, ar, sum, isJpeg, quality: st.quality, qPct: st.quality + '%',
+setQ: e => { const r = e.currentTarget.getBoundingClientRect(); set({ quality: Math.max(10, Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 100)) }); },
+customText: st.text, setText: e => set({ text: e.target.value }), example: nm, example2: nameOf(1), tokens,
+infoOn: st.k.border,
+...(() => { const P = st.lsP, cols = [['White','#FFFFFF'],['Black','#141414'],['Cream','#F3EFE6'],['Grey','#2A2A2A'],['Red','#E0322A']], d = st.lsCol === 1 || st.lsCol === 3 || st.lsCol === 4;
+  const pw = 170, ph = 113, m = Math.min(pw, ph), pad = Math.round(m * 0.05), bar = Math.round(m * 0.19);
+  const iw = pw + pad * 2, ih = ph + pad + bar; let ow = iw, oh = ih; if (st.lsSize === 1) { ow = oh = Math.max(iw, ih); } else if (st.lsSize === 2) { ow = Math.max(iw, Math.round(ih * 0.8)); oh = Math.round(ow * 1.25); }
+  const k = Math.min(1, 168 / Math.max(ow, oh)), px = v2 => Math.round(v2 * k) + 'px';
+  const specs = [['focal','FOCAL','23mm'],['ap','APERTURE','f/2'],['sh','SHUTTER','1/250'],['iso','ISO','400'],['film','FILM','Classic Chrome']].filter(x => P[x[0]]).map(x => ({ k: x[1], v: x[2] }));
+  return { lsColors: cols.map(([n, c], i) => ({ n, c, ring: i === st.lsCol ? '0 0 0 2px #202022,0 0 0 4px #F2A33A' : '0 0 0 1px #3A3A3E', pick: () => set({ lsCol: i }) })),
+    lsSizes: ['Original','1:1','4:5'].map((n, i) => ({ n, bg: i === st.lsSize ? '#3A3A3E' : 'transparent', fg: i === st.lsSize ? '#EDEDEA' : '#8E8E8A', pick: () => set({ lsSize: i }) })),
+    lsParts: [['logo','Camera logo'],['cam','Camera model'],['edited','Edited in Lumora'],['focal','Focal'],['ap','Aperture'],['sh','Shutter'],['iso','ISO'],['film','Film sim'],['dots','Colour dots']].map(([k2, n]) => { const on = P[k2]; return { n: (on ? '✓ ' : '+ ') + n, bg: on ? '#2E2A22' : 'transparent', fg: on ? '#FFC06A' : '#B5B5B0', bd: on ? '1px solid #6B5326' : '1px solid #3A3A3E', flip: () => set({ lsP: Object.assign({}, P, { [k2]: !on }) }) }; }),
+    lsW: px(ow), lsH: px(oh), lsPad: px(pad + (ow - iw) / 2), lsPadT: px(pad + (oh - ih) / 2), lsPhotoH: px(ph), lsBar: px(bar), lsBg: cols[st.lsCol][1],
+    lsInk: d ? '#F2F2F2' : '#141414', lsSoft: d ? 'rgba(242,242,242,.55)' : 'rgba(20,20,20,.5)', lsLine: d ? '#444' : '#E0E0E0',
+    lsCam: P.cam, lsLogo: P.logo, lsCamRow: P.cam || P.logo, lsLogoNote: st.lsLogos ? 'Fujifilm, Sony, Canon added · matched to each photo’s camera' : 'add each brand’s logo once · matched to each photo’s camera', lsAddLogos: () => set({ lsLogos: true }), lsEdited: P.edited, lsDots: P.dots, lsPalette: ['#3E5566','#8C8577','#C99A6A','#4A4F57','#2B2A27'].map(c => ({ c })), lsSpecs: specs }; })(),
+bColors: [['White','#FFFFFF'],['Black','#0A0A0A'],['Cream','#F2EBDD'],['Grey','#2A2A2A'],['Red','#E0322A']].map(([n, c], i) => ({ n, c, ring: i === st.bCol ? '0 0 0 2px #202022,0 0 0 4px #F2A33A' : '0 0 0 1px #3A3A3E', pick: () => set({ bCol: i }) })),
+bSizes: ['Original','1:1','4:5'].map((n, i) => ({ n, bg: i === st.bSize ? '#3A3A3E' : 'transparent', fg: i === st.bSize ? '#EDEDEA' : '#8E8E8A', pick: () => set({ bSize: i }) })),
+bParts: [['cam','Camera logo + model'],['edited','Edited in Lumora'],['settings','Settings'],['lens','Lens'],['recipe','Film sim'],['date','Date'],['handle','@handle']].map(([k2, n]) => { const on = st.bP[k2]; return { n: (on ? '✓ ' : '+ ') + n, bg: on ? '#2E2A22' : 'transparent', fg: on ? '#FFC06A' : '#B5B5B0', bd: on ? '1px solid #6B5326' : '1px solid #3A3A3E', flip: () => set({ bP: Object.assign({}, st.bP, { [k2]: !on }) }) }; }),
+bLogoFiles: st.bLogos ? 'Fujifilm, Sony, Canon added · matched by each photo’s camera' : 'none added yet · brand name shows as text until you add its logo', addLogos: () => set({ bLogos: true }),
+bStyles: ['Classic bar','Gallery','Polaroid','Magazine','Overlay'].map((n, i) => ({ n, bg: i === st.bStyle ? '#F2A33A' : '#141415', fg: i === st.bStyle ? '#1A1206' : '#B5B5B0', pick: () => set({ bStyle: i }) })),
+bHandleOn: st.bP.handle, bHandle: st.bHandle, setBHandle: e => set({ bHandle: e.target.value }),
+...(() => { const col = ['#FFFFFF','#0A0A0A','#F2EBDD','#2A2A2A','#E0322A'][st.bCol], dark = st.bCol === 1 || st.bCol === 3 || st.bCol === 4, P = st.bP, sty = st.bStyle;
+  // 0 Classic bar · 1 Gallery (even edge + bar) · 2 Polaroid · 3 Magazine · 4 Overlay
+  const pw = 150, ph = 100, m = Math.min(pw, ph);
+  const side = [0, Math.round(m * 0.04), Math.round(m * 0.06), Math.round(m * 0.05), 0][sty], top = [0, Math.round(m * 0.04), Math.round(m * 0.06), 0, 0][sty];
+  const topBar = sty === 3 ? Math.round(m * 0.13) : 0, bar = [Math.round(m * 0.15), Math.round(m * 0.13), Math.round(m * 0.26), Math.round(m * 0.13), 0][sty];
+  const iw = pw + side * 2, ih = ph + top + topBar + bar + (sty === 4 ? 0 : 0);
+  let ow = iw, oh = ih; if (st.bSize === 1) { ow = oh = Math.max(iw, ih); } else if (st.bSize === 2) { ow = Math.max(iw, Math.round(ih * 0.8)); oh = Math.round(ow * 1.25); }
+  const k = Math.min(1, 160 / Math.max(ow, oh)), px = v2 => Math.round(v2 * k) + 'px';
+  const settings = P.settings ? '23mm  f/2  1/250s  ISO400' : '';
+  const sub = [P.lens ? 'XF 23mm F2' : '', P.recipe ? 'Classic Chrome' : '', P.date ? '2026.12.01 17:42' : ''].filter(Boolean).join('  ·  ');
+  return { bColor: col, bInk: dark ? '#F2F2F2' : '#141414', bSoft: dark ? 'rgba(242,242,242,.7)' : 'rgba(20,20,20,.55)',
+    bOuterW: px(ow), bOuterH: px(oh), bPadT: px(top + (oh - ih) / 2), bPadS: px(side), bPhotoW: px(pw), bPhotoH: px(ph), bStrip: px(bar), bTopH: px(topBar), bBarW: px(sty === 0 ? pw : pw),
+    bBarPad: sty === 0 ? px(6) : '0px', bTopBar: sty === 3 && P.cam, bBottomBar: sty !== 4, bOverlay: sty === 4, bSplit: sty === 0 || sty === 1 || sty === 3, bCentered: sty === 2, bJustify: sty === 2 ? 'center' : 'flex-start',
+    bCam: P.cam, bEdited: P.edited, bCamModel: 'X100VI', bSettings: settings, bSub: sub, bEditedText: P.edited ? 'EDITED IN LUMORA' : '', bHandleShown: P.handle ? (st.bHandle || '') : '' }; })(),
+wmOn: st.k.wm, wmTypes, wmText: st.wmType === 0, wmLogo: st.wmType === 1, wmValue: st.wmVal, setWm: e => set({ wmVal: e.target.value }), wmSliders: [wsl('wmSize','Size'), wsl('wmOp','Opacity')], wmL: posCss[0], wmT: posCss[1], wmR: posCss[2], wmB: posCss[3], wmTf: posCss[4], wmPx: Math.round(6 + st.wmSize / 6) + 'px', wmOpacity: (st.wmOp / 100).toFixed(2), wmShown: st.wmType === 0 ? st.wmVal : '◆ LOGO',
+sizeOp: st.k.resize ? 1 : 0.4, limitFg: st.k.limit ? '#EDEDEA' : '#8E8E8A',
+summary: '3 photos · ' + (isJpeg ? 'JPEG ' + st.quality : 'PNG') + ' · ' + sizeTxt + ' · ' + val.cs + ' · ≈ ' + mb + ' MB',
+exportText: doneTxt[st.done],
+doExport: () => { if (st.done) return; this.setState({ done: 1 }); clearTimeout(this.t); this.t = setTimeout(() => this.setState({ done: 2 }), 1200); },
+cancel: () => { clearTimeout(this.t); this.setState(this.fresh()); }
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lumora Film Import</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+a{color:#F2A33A}a:hover{color:#FFC06A}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+</style>
+</helmet>
+<div style="width:1280px;height:800px;background:#1B1B1D;color:#EDEDEA;display:flex;flex-direction:column;overflow:hidden;font-size:13px">
+
+<div style="height:32px;display:flex;align-items:center;background:#141415;padding-left:12px;flex:none">
+<span style="font-size:12px;color:#8E8E8A;flex:1">Lumora Film</span>
+<button aria-label="Minimise" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center"><svg width="10" height="10" aria-hidden="true"><path d="M0 5h10" stroke="#8E8E8A"/></svg></button>
+<button aria-label="Maximise" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center"><svg width="10" height="10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="#8E8E8A"/></svg></button>
+<button aria-label="Close" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center"><svg width="10" height="10" aria-hidden="true"><path d="M0 0l10 10M10 0L0 10" stroke="#8E8E8A"/></svg></button>
+</div>
+
+<div style="height:56px;display:flex;align-items:center;padding:0 20px;background:#141415;border-bottom:1px solid #2C2C2F;flex:none">
+<div style="display:flex;align-items:center;gap:10px;width:260px">
+<img src="/_blob/9f315bf76ea736652fc7b9a5ed49754f" alt="" width="28" height="28" style="display:block;border-radius:7px">
+<span style="font-weight:700;font-size:15px">Lumora Film</span>
+</div>
+<nav aria-label="Modules" style="flex:1;display:flex;justify-content:center;gap:34px;font-size:15px">
+<a href="Main.dc.html" style="color:#EDEDEA;text-decoration:none;font-weight:600;padding:17px 0 15px;border-bottom:2px solid #F2A33A">Import</a>
+<a href="QMenu.dc.html" style="color:#8E8E8A;text-decoration:none;padding:17px 0">Q Menu</a>
+<a href="ProEdit.dc.html" style="color:#8E8E8A;text-decoration:none;padding:17px 0">Pro Edit</a>
+<a href="Export.dc.html" style="color:#8E8E8A;text-decoration:none;padding:17px 0">Export</a>
+</nav>
+<div style="width:260px;display:flex;align-items:center;justify-content:flex-end;gap:14px"><span class="mono" style="font-size:11px;color:#8E8E8A">Library · 214 photos</span><a href="Shortcuts.dc.html" aria-label="Settings and keyboard shortcuts" title="Settings · Keyboard shortcuts (Ctrl+,)" style="display:flex;color:#8E8E8A"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2"/></svg></a></div>
+</div>
+
+<div style="flex:1;display:flex;min-height:0">
+
+<aside aria-label="Source" style="width:240px;background:#202022;border-right:1px solid #2C2C2F;padding:16px;display:flex;flex-direction:column;gap:4px;flex:none;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#3A3A3E transparent">
+<div style="font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A;margin-bottom:4px">LIBRARY</div>
+<button onClick="{{goLibrary}}" style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;text-align:left;background:{{libBg}};color:{{libFg}};font-weight:{{libW}}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="2"/></svg><span style="flex:1">All photos</span><span class="mono" style="font-size:11px;color:#8E8E8A">{{libCount}}</span></button>
+<sc-for list="{{colGroups}}" as="cg" hint-placeholder-count="3">
+<div style="display:flex;align-items:center;margin:10px 0 2px"><span style="font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A;flex:1">{{cg.n}}</span><button onClick="{{cg.add}}" aria-label="{{cg.addLabel}}" title="{{cg.addLabel}}" style="color:#8E8E8A;font-size:15px;width:18px">+</button></div>
+<sc-for list="{{cg.items}}" as="ci" hint-placeholder-count="3">
+<button onClick="{{ci.pick}}" style="display:flex;align-items:center;gap:8px;padding:6px 10px 6px {{ci.pad}};border-radius:8px;text-align:left;background:{{ci.bg}};color:{{ci.fg}};font-weight:{{ci.w}};font-size:12px"><span style="width:14px;color:#8E8E8A;font-size:11px">{{ci.icon}}</span><span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ci.n}}</span><span class="mono" style="font-size:10px;color:#8E8E8A">{{ci.c}}</span></button>
+</sc-for>
+</sc-for>
+<div style="font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A;margin:12px 0 4px">IMPORT FROM</div>
+<sc-for list="{{sources}}" as="s" hint-placeholder-count="5">
+<button onClick="{{s.pick}}" style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;text-align:left;background:{{s.bg}};color:{{s.fg}};font-weight:{{s.w}}">
+<sc-if value="{{s.dev}}" hint-placeholder-val="{{false}}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 6v3M12 6v3M15 6v3" stroke="currentColor" stroke-width="2"/></svg></sc-if>
+<sc-if value="{{s.folder}}" hint-placeholder-val="{{true}}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z" fill="none" stroke="currentColor" stroke-width="2"/></svg></sc-if>
+<span style="flex:1">{{s.n}}</span><sc-if value="{{s.dev}}" hint-placeholder-val="{{false}}"><span class="mono" style="font-size:10px;color:#8E8E8A">EJECT</span></sc-if></button>
+</sc-for>
+<button style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;text-align:left;color:#8E8E8A"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="#8E8E8A" stroke-width="2"/></svg>Choose folder…</button>
+<div style="margin-top:12px;border:1.5px dashed #3A3A3E;border-radius:10px;padding:12px;flex:none;text-align:center;color:#8E8E8A;line-height:1.5;font-size:12px">Or drop photos and RAW files anywhere in this window</div>
+</aside>
+
+<div style="flex:1;display:flex;flex-direction:column;min-width:0">
+<div style="height:48px;display:flex;align-items:center;gap:12px;padding:0 18px;border-bottom:1px solid #2C2C2F;flex:none">
+<button onClick="{{toggleAll}}" style="white-space:nowrap;display:flex;align-items:center;gap:8px"><span style="width:16px;height:16px;border-radius:4px;border:1.5px solid #EDEDEA;background:{{allBg}};display:flex;align-items:center;justify-content:center"><sc-if value="{{allOn}}" hint-placeholder-val="{{true}}"><svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6" fill="none" stroke="#1A1206" stroke-width="4"/></svg></sc-if></span>Select all</button>
+<span class="mono" style="font-size:12px;color:#8E8E8A;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">{{headText}}</span>
+<sc-if value="{{isLib}}" hint-placeholder-val="{{false}}">
+<button onClick="{{copyEdits}}" style="white-space:nowrap;padding:6px 12px;border-radius:8px;background:#2A2A2D;font-size:12px">Copy edits</button>
+<button onClick="{{pasteEdits}}" style="white-space:nowrap;padding:6px 12px;border-radius:8px;font-size:12px;background:{{pasteBg}};color:{{pasteFg}}">Paste edits</button>
+<button onClick="{{resetEdits}}" style="white-space:nowrap;padding:6px 12px;border-radius:8px;background:#2A2A2D;font-size:12px">Reset</button>
+<button onClick="{{runCull}}" style="white-space:nowrap;padding:6px 12px;border-radius:8px;font-size:12px;background:{{cullBg}};color:{{cullFg}}">{{cullBtn}}</button>
+<a href="Loupe.dc.html" title="Full view (E)" style="white-space:nowrap;padding:6px 12px;border-radius:8px;background:#2A2A2D;font-size:12px;color:#EDEDEA;text-decoration:none;white-space:nowrap">View</a>
+<a href="Loupe.dc.html" title="Compare (C)" style="white-space:nowrap;padding:6px 12px;border-radius:8px;background:#2A2A2D;font-size:12px;color:#EDEDEA;text-decoration:none;white-space:nowrap">Compare</a>
+</sc-if>
+<sc-if value="{{isImport}}" hint-placeholder-val="{{true}}">
+<button onClick="{{cycleSort}}" style="white-space:nowrap;padding:6px 12px;border-radius:8px;background:#2A2A2D;font-size:12px">{{sortName}} ▾</button>
+<button onClick="{{cycleType}}" style="white-space:nowrap;padding:6px 12px;border-radius:8px;background:#2A2A2D;font-size:12px">{{typeName}} ▾</button>
+</sc-if>
+</div>
+<sc-if value="{{isLib}}" hint-placeholder-val="{{false}}">
+<div style="height:44px;display:flex;align-items:center;gap:14px;padding:0 18px;border-bottom:1px solid #2C2C2F;flex:none;font-size:12px">
+<span style="color:#8E8E8A">Filter</span>
+<div style="display:flex;align-items:center;gap:1px" role="group" aria-label="Minimum rating">
+<sc-for list="{{fStars}}" as="fs" hint-placeholder-count="5"><button onClick="{{fs.pick}}" aria-label="{{fs.n}}" style="font-size:15px;width:16px;color:{{fs.c}}">★</button></sc-for>
+<span style="color:#8E8E8A;margin-left:4px;white-space:nowrap">{{fStarText}}</span>
+</div>
+<div style="display:flex;background:#141415;border-radius:8px;padding:2px">
+<sc-for list="{{fFlags}}" as="ff" hint-placeholder-count="3"><button onClick="{{ff.pick}}" style="white-space:nowrap;padding:4px 9px;border-radius:6px;background:{{ff.bg}};color:{{ff.fg}}">{{ff.n}}</button></sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:5px" role="group" aria-label="Color label">
+<sc-for list="{{fLabels}}" as="fl" hint-placeholder-count="5"><button onClick="{{fl.pick}}" aria-label="{{fl.n}} label" style="width:14px;height:14px;border-radius:50%;background:{{fl.c}};box-shadow:{{fl.ring}}"></button></sc-for>
+</div>
+<div style="display:flex;background:#141415;border-radius:8px;padding:2px"><sc-for list="{{lviews}}" as="lv" hint-placeholder-count="2"><button onClick="{{lv.pick}}" style="white-space:nowrap;padding:4px 9px;border-radius:6px;background:{{lv.bg}};color:{{lv.fg}}">{{lv.n}}</button></sc-for></div>
+<button onClick="{{toggleStacks}}" style="white-space:nowrap;padding:4px 9px;border-radius:6px;background:#141415;color:#B5B5B0">{{stackBtn}}</button>
+<div style="flex:1"></div>
+<label for="q" style="position:absolute;left:-9999px">Search</label>
+<input id="q" value="{{search}}" onChange="{{setSearch}}" placeholder="Search keyword, camera, lens, date…" style="width:180px;min-width:0;background:#141415;border:1px solid #2C2C2F;border-radius:8px;padding:6px 10px;color:#EDEDEA;font:inherit">
+<sc-if value="{{filtered}}" hint-placeholder-val="{{false}}"><button onClick="{{clearFilter}}" style="color:#F2A33A">Clear</button></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{cullShow}}" hint-placeholder-val="{{false}}">
+<div role="status" style="margin:10px 18px 0;padding:9px 12px;border-radius:10px;background:#1F2530;border:1px solid #33435C;display:flex;align-items:center;gap:10px;flex:none;font-size:12px">
+<span style="font-weight:600">AI Cull</span><span style="flex:1;color:#B5C4DA">{{cullText}}</span>
+<button onClick="{{rejectBlurry}}" style="padding:5px 10px;border-radius:7px;background:#2A2A2D">Reject blurry &amp; eyes closed</button>
+<button onClick="{{pickBest}}" style="padding:5px 10px;border-radius:7px;background:#2A2A2D">Pick best of each group</button>
+<button onClick="{{clearCull}}" aria-label="Close AI Cull" style="color:#8E8E8A">✕</button>
+</div>
+</sc-if>
+<sc-if value="{{colTitleOn}}" hint-placeholder-val="{{false}}"><div style="margin:10px 18px 0;display:flex;align-items:center;gap:10px;flex:none"><span style="font-weight:600;font-size:14px">{{colTitle}}</span><span style="font-size:12px;color:#8E8E8A">{{colSub}}</span><button onClick="{{clearCol}}" style="color:#F2A33A;font-size:12px">Show all photos</button></div></sc-if>
+<div style="flex:1;padding:14px 18px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-content:start;overflow:hidden;position:relative">
+<sc-for list="{{photos}}" as="p" hint-placeholder-count="15">
+<button onClick="{{p.toggle}}" onContextMenu="{{p.menu}}" aria-label="Select photo {{p.t}} (right-click for more)" style="height:120px;position:relative;border-radius:4px;background:{{p.bg}};opacity:{{p.op}};outline:{{p.ol}};outline-offset:2px;filter:{{p.f}}">
+<span style="position:absolute;left:7px;top:7px;width:18px;height:18px;border-radius:5px;background:{{p.cb}};border:1.5px solid #EDEDEA;display:flex;align-items:center;justify-content:center"><sc-if value="{{p.on}}" hint-placeholder-val="{{true}}"><svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6" fill="none" stroke="#1A1206" stroke-width="4"/></svg></sc-if></span>
+<sc-if value="{{p.edited}}" hint-placeholder-val="{{false}}"><span class="mono" style="position:absolute;left:7px;bottom:7px;font-size:10px;background:#F2A33A;color:#1A1206;font-weight:700;padding:2px 5px;border-radius:3px">{{p.edit}}</span></sc-if>
+<sc-if value="{{p.isSrc}}" hint-placeholder-val="{{false}}"><span class="mono" style="position:absolute;right:7px;top:7px;font-size:10px;background:#EDEDEA;color:#1A1206;font-weight:700;padding:2px 5px;border-radius:3px">COPIED</span></sc-if>
+<span class="mono" style="position:absolute;right:7px;bottom:7px;font-size:10px;background:rgba(0,0,0,.6);padding:2px 5px;border-radius:3px">{{p.t}}</span>
+<sc-if value="{{p.lib}}" hint-placeholder-val="{{false}}">
+<span style="position:absolute;left:50%;bottom:8px;transform:translateX(-50%);font-size:10px;letter-spacing:-1px;color:#FFC06A;text-shadow:0 1px 2px #000">{{p.stars}}</span>
+<span style="position:absolute;left:0;right:0;bottom:0;height:3px;background:{{p.label}}"></span>
+<sc-if value="{{p.flagged}}" hint-placeholder-val="{{false}}"><span class="mono" style="position:absolute;right:7px;top:{{p.flagTop}};font-size:10px;font-weight:700;padding:2px 5px;border-radius:3px;background:{{p.flagBg}};color:{{p.flagFg}}">{{p.flag}}</span></sc-if>
+<sc-if value="{{p.stacked}}" hint-placeholder-val="{{false}}"><span class="mono" style="position:absolute;left:7px;top:30px;font-size:10px;font-weight:700;padding:2px 5px;border-radius:3px;background:#3A3A3E;color:#EDEDEA">▣ {{p.stackN}}</span></sc-if>
+<sc-if value="{{p.culled}}" hint-placeholder-val="{{false}}"><span class="mono" style="position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font-size:10px;font-weight:700;padding:3px 7px;border-radius:4px;background:{{p.cullBg}};color:#fff;white-space:nowrap">{{p.cull}}</span></sc-if>
+<sc-if value="{{p.missing}}" hint-placeholder-val="{{false}}"><span style="position:absolute;inset:0;background:rgba(20,20,21,.75);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;color:#EDEDEA"><span style="width:22px;height:22px;border-radius:50%;background:#D9534F;display:flex;align-items:center;justify-content:center;font-weight:700">!</span>Photo missing</span></sc-if>
+<sc-if value="{{p.vc}}" hint-placeholder-val="{{false}}"><span class="mono" style="position:absolute;left:30px;top:7px;font-size:10px;font-weight:700;padding:2px 5px;border-radius:3px;background:#4F7FD9;color:#fff">COPY {{p.vcN}}</span></sc-if>
+</sc-if>
+</button>
+</sc-for>
+<sc-if value="{{calOn}}" hint-placeholder-val="{{false}}">
+<div style="position:absolute;inset:0;z-index:7;background:#1B1B1D;padding:14px 18px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:12px"><button onClick="{{calPrev}}" aria-label="Previous month" style="width:28px;height:28px;border-radius:7px;background:#2A2A2D">‹</button><span style="font-weight:700;font-size:16px;min-width:150px;text-align:center">{{calTitle}}</span><button onClick="{{calNext}}" aria-label="Next month" style="width:28px;height:28px;border-radius:7px;background:#2A2A2D">›</button><span style="font-size:12px;color:#8E8E8A">{{calSum}}</span></div>
+<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;font-size:11px;color:#8E8E8A;text-align:center"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+<div style="flex:1;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:6px">
+<sc-for list="{{calDays}}" as="cd" hint-placeholder-count="35">
+<button onClick="{{cd.pick}}" aria-label="{{cd.label}}" style="position:relative;border-radius:8px;overflow:hidden;background:{{cd.bg}};opacity:{{cd.op}};text-align:left;padding:6px 8px;display:flex;flex-direction:column;justify-content:space-between;border:{{cd.bd}}"><span style="font-size:12px;font-weight:{{cd.w}};color:{{cd.fg}};text-shadow:0 1px 2px rgba(0,0,0,.7)">{{cd.d}}</span><sc-if value="{{cd.has}}" hint-placeholder-val="{{false}}"><span class="mono" style="align-self:flex-end;font-size:10px;font-weight:700;background:rgba(0,0,0,.65);padding:2px 6px;border-radius:4px;color:#FFC06A">{{cd.n}}</span></sc-if></button>
+</sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{menuOn}}" hint-placeholder-val="{{false}}">
+<button onClick="{{closeMenu}}" aria-label="Close menu" style="position:absolute;inset:0;z-index:8;cursor:default"></button>
+<div role="menu" style="position:absolute;left:{{menuX}};top:{{menuY}};width:236px;z-index:9;background:#2A2A2D;border:1px solid #3A3A3E;border-radius:10px;padding:5px;box-shadow:0 12px 30px rgba(0,0,0,.55);display:flex;flex-direction:column">
+<sc-for list="{{menuItems}}" as="mi" hint-placeholder-count="10">
+<sc-if value="{{mi.sep}}" hint-placeholder-val="{{false}}"><span style="height:1px;background:#3A3A3E;margin:4px 6px"></span></sc-if>
+<sc-if value="{{mi.item}}" hint-placeholder-val="{{true}}"><button role="menuitem" onClick="{{mi.run}}" style="display:flex;align-items:center;padding:6px 10px;border-radius:6px;text-align:left;font-size:12px;color:{{mi.fg}}"><span style="flex:1">{{mi.n}}</span><span class="mono" style="font-size:10px;color:#8E8E8A">{{mi.k}}</span></button></sc-if>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{smartOn}}" hint-placeholder-val="{{false}}">
+<div style="position:absolute;inset:0;z-index:10;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding-top:40px">
+<div role="dialog" aria-label="New smart album" style="width:420px;background:#202022;border:1px solid #3A3A3E;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,.6)">
+<span style="font-weight:700;font-size:15px">New smart album</span>
+<span style="font-size:12px;color:#8E8E8A;margin-top:-6px">Fills itself with every photo that matches — now and in the future.</span>
+<div style="display:flex;align-items:center;gap:10px"><label for="san" style="width:90px;color:#8E8E8A">Name</label><input id="san" value="{{smName}}" onChange="{{setSmName}}" style="flex:1;background:#141415;border:1px solid #3A3A3E;border-radius:8px;padding:6px 10px;color:#EDEDEA;font:inherit"></div>
+<div style="display:flex;align-items:center;gap:10px"><span style="width:90px;color:#8E8E8A">Rating at least</span><sc-for list="{{smStars}}" as="ss" hint-placeholder-count="5"><button onClick="{{ss.pick}}" aria-label="{{ss.n}}" style="font-size:18px;color:{{ss.c}}">★</button></sc-for></div>
+<div style="display:flex;align-items:center;gap:10px"><span style="width:90px;color:#8E8E8A">Film sim</span><button onClick="{{smFilmCycle}}" style="flex:1;background:#141415;border-radius:8px;padding:7px 10px;text-align:left">{{smFilm}} ▾</button></div>
+<div style="display:flex;align-items:center;gap:10px"><span style="width:90px;color:#8E8E8A">Flag</span><button onClick="{{smFlagCycle}}" style="flex:1;background:#141415;border-radius:8px;padding:7px 10px;text-align:left">{{smFlag}} ▾</button></div>
+<div style="display:flex;align-items:center;gap:10px"><span style="width:90px;color:#8E8E8A">Taken</span><button onClick="{{smDateCycle}}" style="flex:1;background:#141415;border-radius:8px;padding:7px 10px;text-align:left">{{smDate}} ▾</button></div>
+<span class="mono" style="font-size:11px;color:#B5B5B0">{{smCount}}</span>
+<div style="display:flex;gap:8px;justify-content:flex-end"><button onClick="{{smCancel}}" style="padding:8px 16px;border-radius:9px;border:1px solid #3A3A3E">Cancel</button><button onClick="{{smCreate}}" style="padding:8px 18px;border-radius:9px;background:#F2A33A;color:#1A1206;font-weight:700">Create</button></div>
+</div>
+</div>
+</sc-if>
+
+</div>
+<sc-if value="{{toast}}" hint-placeholder-val="{{false}}">
+<div role="status" style="margin:0 18px 14px;align-self:center;background:#EDEDEA;color:#141415;border-radius:20px;padding:6px 6px 6px 16px;font-size:13px;flex:none;display:flex;align-items:center;gap:12px;min-height:22px"><span>{{toast}}</span><sc-if value="{{canUndo}}" hint-placeholder-val="{{false}}"><button onClick="{{undo}}" style="padding:5px 12px;border-radius:14px;background:#141415;color:#EDEDEA;font-size:12px;font-weight:600">Undo</button></sc-if></div>
+</sc-if>
+</div>
+
+<sc-if value="{{isImport}}" hint-placeholder-val="{{true}}">
+<aside aria-label="Import options" style="width:300px;background:#202022;border-left:1px solid #2C2C2F;display:flex;flex-direction:column;flex:none">
+<div style="flex:1;min-height:0;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin;scrollbar-color:#3A3A3E transparent">
+<div style="font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A">IMPORT OPTIONS</div>
+<div style="display:flex;background:#141415;border-radius:9px;padding:3px">
+<sc-for list="{{modes}}" as="m" hint-placeholder-count="2">
+<button onClick="{{m.pick}}" style="flex:1;padding:7px;border-radius:7px;font-size:12px;background:{{m.bg}};color:{{m.fg}};font-weight:{{m.w}}">{{m.n}}</button>
+</sc-for>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px;opacity:{{destOp}}">
+<span style="color:#8E8E8A;font-size:12px">Destination</span>
+<div style="display:flex;align-items:center;gap:8px;background:#141415;border-radius:8px;padding:9px 10px"><span class="mono" style="flex:1;font-size:12px">Pictures\Lumora Film\2026-12-01</span><button style="color:#F2A33A;font-size:12px">Change</button></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<span style="color:#8E8E8A;font-size:12px">Apply while importing</span>
+<button onClick="{{cycleRecipe}}" style="background:#141415;border-radius:8px;padding:9px 10px;text-align:left">{{recipe}} ▾</button>
+</div>
+<div style="height:1px;background:#2C2C2F"></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<span style="color:#8E8E8A;font-size:12px">Rename files</span>
+<button onClick="{{cycleRename}}" style="background:#141415;border-radius:8px;padding:9px 10px;text-align:left">{{renameName}} ▾</button>
+<sc-if value="{{renameCustom}}" hint-placeholder-val="{{false}}"><input aria-label="Name for renamed files" value="{{renameText}}" onChange="{{setRenameText}}" style="background:transparent;border:1px solid #3A3A3E;border-radius:8px;padding:6px 10px;color:#EDEDEA;font:inherit"></sc-if>
+<span class="mono" style="font-size:11px;color:#8E8E8A">{{renameExample}}</span>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<span style="color:#8E8E8A;font-size:12px">Add keywords to every photo</span>
+<div style="display:flex;flex-wrap:wrap;gap:5px"><sc-for list="{{impKw}}" as="ik" hint-placeholder-count="2"><span style="display:flex;align-items:center;gap:4px;padding:3px 4px 3px 9px;border-radius:12px;background:#2E2A22;color:#FFC06A;font-size:12px">{{ik.n}}<button onClick="{{ik.remove}}" aria-label="Remove keyword {{ik.n}}" style="color:#B58A4A;font-size:11px;width:16px">✕</button></span></sc-for></div>
+<input aria-label="Add a keyword for this import" value="{{impKwIn}}" onChange="{{setImpKw}}" onKeyDown="{{impKwKey}}" placeholder="Type a keyword, press Enter" style="background:#141415;border:1px solid #2C2C2F;border-radius:8px;padding:6px 10px;color:#EDEDEA;font:inherit;font-size:12px">
+</div>
+<div style="height:1px;background:#2C2C2F"></div>
+<button onClick="{{flipBackup}}" style="display:flex;align-items:center;gap:10px;text-align:left"><span style="flex:1">Backup copy to a second drive<span style="display:block;font-size:11px;color:#8E8E8A">Your originals are in two places straight away</span></span><span style="width:34px;height:20px;border-radius:10px;position:relative;flex:none;background:{{bkTrack}}"><span style="position:absolute;top:2px;width:16px;height:16px;border-radius:50%;left:{{bkX}};background:{{bkKnob}}"></span></span></button>
+<sc-if value="{{backupOn}}" hint-placeholder-val="{{true}}"><div style="display:flex;align-items:center;gap:8px;background:#141415;border-radius:8px;padding:9px 10px"><span class="mono" style="flex:1;font-size:12px">{{backupPath}}</span><button onClick="{{cycleBackup}}" style="color:#F2A33A;font-size:12px">Change</button></div></sc-if>
+<div style="height:1px;background:#2C2C2F"></div>
+<sc-for list="{{toggles}}" as="t" hint-placeholder-count="3">
+<button onClick="{{t.flip}}" style="display:flex;align-items:center;gap:10px;text-align:left"><span style="flex:1">{{t.n}}</span><span style="width:34px;height:20px;border-radius:10px;position:relative;background:{{t.track}}"><span style="position:absolute;top:2px;width:16px;height:16px;border-radius:50%;left:{{t.x}};background:{{t.knob}}"></span></span></button>
+</sc-for>
+</div>
+<div style="padding:12px 18px 16px;border-top:1px solid #2C2C2F;display:flex;flex-direction:column;gap:6px;flex:none">
+<span class="mono" style="font-size:11px;color:#8E8E8A">{{importSum}}</span>
+<button onClick="{{doImport}}" style="padding:13px;border-radius:10px;background:{{btnBg}};color:#1A1206;font-weight:700;font-size:14px">{{btnText}}</button>
+</div>
+</aside>
+</sc-if>
+
+<sc-if value="{{isLib}}" hint-placeholder-val="{{false}}">
+<aside aria-label="Selected photos" style="width:300px;background:#202022;border-left:1px solid #2C2C2F;padding:16px 18px;display:flex;flex-direction:column;gap:12px;flex:none;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#3A3A3E transparent">
+<div style="display:flex;align-items:center"><span style="font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A;flex:1">PHOTO INFO</span><button onClick="{{toggleInfo}}" style="font-size:11px;color:#8E8E8A">{{infoArrow}}</button></div>
+<sc-if value="{{infoOpen}}" hint-placeholder-val="{{true}}">
+<div style="background:#141415;border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:70px minmax(0,1fr);row-gap:5px;font-size:12px;flex:none">
+<sc-for list="{{info}}" as="in" hint-placeholder-count="6"><span style="color:#8E8E8A">{{in.k}}</span><span class="mono" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{in.v}}</span></sc-for>
+</div>
+</sc-if>
+<div style="font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A">RATE &amp; LABEL <span style="font-weight:400;letter-spacing:0">· {{lsCountText}}</span></div>
+<div style="display:flex;align-items:center;gap:2px">
+<sc-for list="{{rateStars}}" as="rs" hint-placeholder-count="5"><button onClick="{{rs.pick}}" aria-label="{{rs.n}}" style="font-size:20px;width:24px;color:{{rs.c}}">★</button></sc-for>
+<span class="mono" style="font-size:10px;color:#8E8E8A;margin-left:6px">keys 1–5 · 0 clears</span>
+</div>
+<div style="display:flex;gap:6px">
+<button onClick="{{pick}}" style="flex:1;padding:7px 0;border-radius:8px;background:#2A2A2D;font-size:12px">⚑ Pick <span class="mono" style="color:#8E8E8A">P</span></button>
+<button onClick="{{reject}}" style="flex:1;padding:7px 0;border-radius:8px;background:#2A2A2D;font-size:12px">✕ Reject <span class="mono" style="color:#8E8E8A">X</span></button>
+<button onClick="{{unflag}}" style="flex:1;padding:7px 0;border-radius:8px;background:#2A2A2D;font-size:12px">Unflag <span class="mono" style="color:#8E8E8A">U</span></button>
+</div>
+<div style="display:flex;align-items:center;gap:8px">
+<sc-for list="{{setLabels}}" as="sl" hint-placeholder-count="5"><button onClick="{{sl.pick}}" aria-label="{{sl.n}} label" style="width:22px;height:22px;border-radius:50%;background:{{sl.c}};border:{{sl.bd}};box-sizing:border-box"></button></sc-for>
+<span class="mono" style="font-size:10px;color:#8E8E8A">keys 6–9</span>
+</div>
+<button onClick="{{makeVc}}" style="padding:8px;border-radius:8px;border:1px solid #3A3A3E;font-size:12px">Make virtual copy <span class="mono" style="color:#8E8E8A">Ctrl+'</span></button>
+<span style="font-size:11px;color:#8E8E8A;line-height:1.4;margin-top:-4px">A second edit of the same photo — no extra file on disk.</span>
+<sc-if value="{{focusMissing}}" hint-placeholder-val="{{false}}">
+<div style="background:#2E1F1F;border:1px solid #7A3A36;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:12px"><span><b>This photo was moved or deleted.</b> It was at <span class="mono" style="font-size:11px">D:\Photos\2026-11\DSCF4834.RAF</span></span><div style="display:flex;gap:6px"><button onClick="{{relink}}" style="flex:1;padding:6px;border-radius:7px;background:#F2A33A;color:#1A1206;font-weight:600">Find it… (Relink)</button><button onClick="{{relinkAuto}}" style="flex:1;padding:6px;border-radius:7px;background:#2A2A2D">Search my drives</button></div></div>
+</sc-if>
+<div style="height:1px;background:#2C2C2F;margin:4px 0"></div>
+<div style="font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A">KEYWORDS</div>
+<div style="display:flex;flex-wrap:wrap;gap:5px">
+<sc-for list="{{kwChips}}" as="kc" hint-placeholder-count="3"><span style="display:flex;align-items:center;gap:5px;padding:3px 4px 3px 9px;border-radius:12px;background:#2E2A22;color:#FFC06A;font-size:12px">{{kc.n}}<button onClick="{{kc.remove}}" aria-label="Remove keyword {{kc.n}}" style="color:#B58A4A;font-size:11px;width:16px">✕</button></span></sc-for>
+</div>
+<label for="kwi" style="position:absolute;left:-9999px">Add keyword</label>
+<input id="kwi" value="{{kwInput}}" onChange="{{setKw}}" onKeyDown="{{kwKey}}" placeholder="Add keyword, press Enter" style="background:#141415;border:1px solid #2C2C2F;border-radius:8px;padding:6px 10px;color:#EDEDEA;font:inherit;font-size:12px">
+<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center"><span style="font-size:11px;color:#8E8E8A">Suggested:</span><sc-for list="{{kwSuggest}}" as="ks" hint-placeholder-count="4"><button onClick="{{ks.add}}" style="padding:2px 8px;border-radius:10px;border:1px solid #3A3A3E;font-size:11px;color:#B5B5B0">+ {{ks.n}}</button></sc-for></div>
+<div style="height:1px;background:#2C2C2F;margin:4px 0"></div>
+<div style="font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A">COPY &amp; PASTE EDITS <span style="font-weight:400;letter-spacing:0">· or right-click a photo</span></div>
+<div style="display:flex;align-items:center;gap:10px;background:#141415;border-radius:10px;padding:8px">
+<span style="width:56px;height:38px;border-radius:3px;flex:none;background:{{srcBg}}"></span>
+<div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:12px;color:#8E8E8A">Copied from</span><span class="mono" style="font-size:12px">{{srcName}}</span></div>
+</div>
+<span style="font-size:12px;color:#8E8E8A">Paste these parts</span>
+<sc-for list="{{parts}}" as="pt" hint-placeholder-count="5">
+<button onClick="{{pt.flip}}" style="display:flex;align-items:center;gap:10px;text-align:left"><span style="width:16px;height:16px;border-radius:4px;flex:none;background:{{pt.bg}};border:{{pt.bd}};box-sizing:border-box;display:flex;align-items:center;justify-content:center"><sc-if value="{{pt.on}}" hint-placeholder-val="{{true}}"><svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6" fill="none" stroke="#1A1206" stroke-width="4"/></svg></sc-if></span><span style="flex:1">{{pt.n}}</span><span class="mono" style="font-size:11px;color:#8E8E8A">{{pt.v}}</span></button>
+</sc-for>
+<div style="display:flex;gap:8px"><button onClick="{{pasteEdits}}" style="flex:1;padding:10px;border-radius:10px;font-weight:600;background:{{pasteBg}};color:{{pasteFg}}">{{pasteText}}</button><button onClick="{{resetEdits}}" style="padding:10px 14px;border-radius:10px;border:1px solid #3A3A3E;font-weight:600">Reset</button></div>
+<span style="font-size:11px;color:#8E8E8A;line-height:1.4;margin-top:-4px">Reset puts the selected photos back to the original — the parts ticked above.</span>
+
+<div style="height:1px;background:#2C2C2F;margin:4px 0"></div>
+<div style="font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A">EXPORT SELECTED</div>
+<div style="display:flex;gap:4px;flex-wrap:wrap">
+<sc-for list="{{quick}}" as="qp" hint-placeholder-count="4">
+<button onClick="{{qp.pick}}" style="flex:1 0 auto;padding:6px 8px;border-radius:6px;font-size:11px;background:{{qp.bg}};color:{{qp.fg}};font-weight:{{qp.w}}">{{qp.n}}</button>
+</sc-for>
+</div>
+<span class="mono" style="font-size:11px;color:#8E8E8A">{{quickSum}}</span>
+<div style="display:flex;flex-direction:column;gap:8px;flex:none">
+<a href="Export.dc.html" style="text-align:center;padding:9px;border-radius:10px;border:1px solid #3A3A3E;color:#EDEDEA;text-decoration:none;font-size:13px">More export settings…</a>
+<button onClick="{{doExport}}" style="padding:13px;border-radius:10px;background:{{expBg}};color:#1A1206;font-weight:700;font-size:14px">{{expText}}</button>
+</div>
+</aside>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { view: 'import', sel: [true,true,true,false,true,true,true,true,true,false,true,true,true,false,true], src: 0, mode: 0, sort: 0, type: 0, recipe: 1, tg: [true, true, false], done: false,
+  lsel: [false,true,true,false,false,true,false,false,false,false,false,false,false,false,false], edits: ['NC','VEL',null,'ACR',null,null,'CC',null,null,'NN',null,null,null,null,null], copy: 0,
+  parts: { film: true, q: true, pro: true, crop: false, wb: true }, quick: 0, exp: 0, toast: '',
+  rating: [4,5,3,0,2,4,5,0,3,1,0,4,2,0,3], flag: [1,1,0,-1,0,1,1,0,0,-1,0,1,0,0,0], label: ['red',null,'green',null,null,'blue',null,'yellow',null,null,null,'red',null,null,'purple'],
+  vcs: [], fMin: 0, fFlag: 0, fLabel: null, search: '', infoOpen: true,
+  col: null, albums: [['Tokyo trip', [0,1,2,5,6,7]], ['Portfolio', [1,6,11]]], smarts: [['5★ photos', { min: 5, film: 0, flag: 0, date: 0 }], ['All Acros', { min: 0, film: 3, flag: 0, date: 0 }], ['Picks', { min: 0, film: 0, flag: 1, date: 0 }]],
+  stacks: [[5,6,7],[8,9]], stackOpen: false, cull: false, relinked: false, menu: null, sm: null,
+  kw: { 0: ['Fuji','dusk','landscape'], 1: ['Fuji','dusk'], 2: ['Tokyo','street'], 6: ['Tokyo','night'], 11: ['portrait'] }, kwIn: '', ren: 0, renText: 'Tokyo', impKw: ['Tokyo','street'], impKwIn: '', backup: true, bkPath: 0, lview: 0, calMonth: 0 };
+}
+componentWillUnmount() { clearTimeout(this.t); clearTimeout(this.t2); }
+say(msg, undoEdits) { this.setState({ toast: msg, undoEdits: undoEdits || null }); clearTimeout(this.t2); this.t2 = setTimeout(() => this.setState({ toast: '', undoEdits: null }), undoEdits ? 6000 : 2600); }
+renderVals() {
+const st = this.state, set = o => this.setState(Object.assign({ done: false, exp: 0 }, o));
+const isLib = st.view === 'library';
+const bgs = ['linear-gradient(180deg,#3E5566,#C99A6A 64%,#2B2A27 65%)','linear-gradient(160deg,#6F7A6B,#2F3A2E)','linear-gradient(200deg,#B88E6A,#3B2E25)','linear-gradient(180deg,#9CA6AE,#4C5359)','linear-gradient(170deg,#D7B98C,#6E5236)','linear-gradient(190deg,#555,#1E1E1E)','linear-gradient(150deg,#7E8F9C,#2D3842)','linear-gradient(180deg,#F0B05C,#7A3B2A 60%,#1C1512)','linear-gradient(140deg,#A7B39A,#4A5642)','linear-gradient(200deg,#C4C0B8,#5F5A52)','linear-gradient(170deg,#6B7E8E,#232B33)','linear-gradient(180deg,#8A6E5A,#2A211B)','linear-gradient(165deg,#9A8F7E,#3A342C)','linear-gradient(185deg,#5E6E7C,#1F262D)','linear-gradient(175deg,#C9A27A,#4E3A2A)'];
+const labelCols = { red: '#D9534F', yellow: '#E5C84A', green: '#5FB35F', blue: '#4F7FD9', purple: '#8A5FD0' };
+const types = ['RAF','JPG','JPG','RAF','JPG','RAF','JPG','JPG','RAF','JPG','JPG','RAF','JPG','JPG','HEIC'];
+const fx = { NC: 'contrast(1.1) saturate(.85)', VEL: 'saturate(1.5) contrast(1.08)', ACR: 'grayscale(1) contrast(1.15)', CC: 'saturate(.7) contrast(1.12)', NN: 'sepia(.25) saturate(1.1)' };
+const typeNames = ['All types','RAW only','JPG only'];
+const N = st.vcs.length, base = k => k < 15 ? k : st.vcs[k - 15];
+const cams = ['X100VI','X-T5','X100VI','X-T5','X100VI','X-T5','X100VI','X100VI','X-T5','X100VI','X-T5','X-T5','X100VI','X-T5','iPhone 15 Pro'];
+const lenses = ['23mm f/2','XF 33mm f/1.4','23mm f/2','XF 16-55mm f/2.8','23mm f/2','XF 56mm f/1.2','23mm f/2','23mm f/2','XF 33mm f/1.4','23mm f/2','XF 16-55mm f/2.8','XF 56mm f/1.2','23mm f/2','XF 33mm f/1.4','24mm f/1.8'];
+const ext = arr => { const a = arr.slice(); while (a.length < 15 + N) a.push(null); return a; };
+const lsel = ext(st.lsel).map(Boolean), edits = ext(st.edits), rating = ext(st.rating).map(x => x || 0), flag = ext(st.flag).map(x => x || 0), label = ext(st.label);
+let idx = [];
+if (isLib) { for (let i = 0; i < 15; i++) { idx.push(i); st.vcs.forEach((b, j) => { if (b === i) idx.push(15 + j); }); } }
+else idx = bgs.map((_, i) => i);
+if (!isLib) { if (st.type === 1) idx = idx.filter(i => types[i] === 'RAF'); if (st.type === 2) idx = idx.filter(i => types[i] !== 'RAF'); if (st.sort === 1) idx = idx.slice().reverse(); }
+const q = (st.search || '').trim().toLowerCase();
+if (isLib) idx = idx.filter(k => rating[k] >= st.fMin && (st.fFlag === 0 || (st.fFlag === 1 ? flag[k] === 1 : flag[k] !== -1)) && (!st.fLabel || label[k] === st.fLabel)
+  && (!q || ['dscf48' + (21 + base(k)), types[base(k)], cams[base(k)], lenses[base(k)], '2026-12-0' + (1 + base(k) % 3), edits[k] || '', (st.kw[base(k)] || []).join(' ')].join(' ').toLowerCase().includes(q)));
+const filmCodes = [null, 'CC', 'VEL', 'ACR', 'NC', 'NN'], filmNames = ['Any film sim','Classic Chrome','Velvia','Acros','Classic Neg','Nostalgic Neg'], flagNames = ['Any flag','Picks only','Not rejected'], dateNames = ['Any time','Last 30 days','This year'];
+const smartTest = r => k => rating[k] >= r.min && (!r.film || edits[k] === filmCodes[r.film]) && (!r.flag || (r.flag === 1 ? flag[k] === 1 : flag[k] !== -1)) && (r.date !== 1 || base(k) % 4 !== 3);
+const folderDefs = [['Pictures', '', k => true], ['Lumora Film', '18px', k => true], ['2026-12-01', '30px', k => base(k) % 3 === 0], ['2026-12-02', '30px', k => base(k) % 3 === 1], ['2026-12-03', '30px', k => base(k) % 3 === 2], ['Originals', '30px', k => types[base(k)] === 'RAF']];
+const colTest = c => !c ? null : c.t === 'f' ? folderDefs[c.i][2] : c.t === 'a' ? (k => (st.albums[c.i] || [,[]])[1].includes(base(k))) : smartTest((st.smarts[c.i] || [,{min:0}])[1]);
+const ct = colTest(st.col);
+const allLib = []; for (let i = 0; i < 15; i++) { allLib.push(i); st.vcs.forEach((b, j) => { if (b === i) allLib.push(15 + j); }); }
+if (isLib && ct) idx = idx.filter(ct);
+const stackOf = k => st.stacks.find(sk => sk.includes(base(k)) && k < 15);
+if (isLib && !st.stackOpen) idx = idx.filter(k => { const sk = stackOf(k); return !sk || sk[0] === k; });
+const missingB = st.relinked ? -1 : 13;
+const cullTags = { 3: ['BLURRY','#C2552B'], 9: ['BLURRY','#C2552B'], 12: ['EYES CLOSED','#C2552B'], 5: ['★ BEST OF 3','#2F7A45'], 6: ['SIMILAR','#4A5A73'], 7: ['SIMILAR','#4A5A73'], 8: ['★ BEST OF 2','#2F7A45'], 10: ['SIMILAR','#4A5A73'] };
+const selArr = isLib ? lsel : st.sel, selKey = isLib ? 'lsel' : 'sel';
+const photos = idx.map(i => { const b = base(i), on = selArr[i], e = isLib ? edits[i] : null;
+  return { bg: bgs[b], t: types[b], on, edited: !!e, edit: e || '', isSrc: isLib && st.copy === i, f: e ? fx[e] || 'contrast(1.05)' : 'none',
+    cb: on ? '#F2A33A' : 'rgba(0,0,0,.35)', op: on || isLib ? (isLib && flag[i] === -1 ? 0.45 : 1) : 0.5, ol: on ? '2px solid rgba(242,163,58,.6)' : 'none',
+    lib: isLib, stars: rating[i] ? '★'.repeat(rating[i]) : '', label: label[i] ? labelCols[label[i]] : 'transparent',
+    flagged: isLib && flag[i] !== 0, flag: flag[i] === 1 ? '⚑ PICK' : '✕ REJ', flagBg: flag[i] === 1 ? '#EDEDEA' : '#D9534F', flagFg: flag[i] === 1 ? '#141415' : '#fff', flagTop: isLib && st.copy === i ? '28px' : '7px',
+    vc: i >= 15, vcN: String(i - 14),
+    stacked: isLib && !st.stackOpen && !!stackOf(i), stackN: stackOf(i) ? String(stackOf(i).length) : '',
+    culled: isLib && st.cull && !!cullTags[b], cull: cullTags[b] ? cullTags[b][0] : '', cullBg: cullTags[b] ? cullTags[b][1] : 'transparent',
+    missing: isLib && b === missingB,
+    menu: e => { if (!isLib) return; e.preventDefault(); const el = e.currentTarget, r = el.getBoundingClientRect(); const x = el.offsetLeft + (e.clientX - r.left), y = el.offsetTop + (e.clientY - r.top); const s2 = lsel.slice(); if (!s2[i]) { s2.fill(false); s2[i] = true; } this.setState({ lsel: s2, menu: { i, x: Math.min(x, 700), y: Math.min(y, 360) } }); },
+    toggle: () => { const s2 = selArr.slice(); s2[i] = !s2[i]; set({ [selKey]: s2 }); } }; });
+const count = idx.filter(i => selArr[i]).length, allOn = count === idx.length;
+const srcNames = ['SD card (E:)','USB drive (F:)','Pictures','Downloads','Desktop'], srcDev = [true,true,false,false,false];
+const sources = srcNames.map((n, i) => { const on = !isLib && i === st.src; return { n, dev: srcDev[i], folder: !srcDev[i], bg: on ? '#2E2A22' : 'transparent', fg: on ? '#FFC06A' : '#EDEDEA', w: on ? 600 : 400, pick: () => set({ src: i, view: 'import' }) }; });
+const modes = ['Copy to library','Use in place'].map((n, i) => ({ n, bg: i === st.mode ? '#3A3A3E' : 'transparent', fg: i === st.mode ? '#EDEDEA' : '#8E8E8A', w: i === st.mode ? 600 : 400, pick: () => set({ mode: i }) }));
+const recipes = ['No recipe','Recipe: Catnip','Recipe: Classic Neg street','Recipe: Velvia landscape','Recipe: Acros mono'];
+const tNames = ['Skip photos already imported','Keep RAW + JPG pairs together','Eject card when done'];
+const toggles = tNames.map((n, i) => { const on = st.tg[i]; return { n, track: on ? '#F2A33A' : '#3A3A3E', knob: on ? '#1A1206' : '#8E8E8A', x: on ? '16px' : '2px', flip: () => { const t = st.tg.slice(); t[i] = !t[i]; set({ tg: t }); } }; });
+// copy / paste
+const srcEdit = edits[st.copy];
+const partDefs = [['film','Film simulation', srcEdit || 'none'],['q','Q Menu settings','DR200 · H−1 S+1'],['wb','White balance','Daylight R+2 B−1'],['pro','Pro edits','Light · Color · Fx'],['crop','Crop & straighten','3:2 · −2.4°']];
+const parts = partDefs.map(([k, n, v]) => { const on = st.parts[k]; return { n, v, on, bg: on ? '#F2A33A' : 'transparent', bd: on ? 'none' : '1.5px solid #8E8E8A', flip: () => this.setState({ parts: Object.assign({}, st.parts, { [k]: !on }) }) }; });
+const targets = idx.filter(i => lsel[i] && i !== st.copy).length;
+const canPaste = isLib && targets > 0 && !!srcEdit;
+const quickNames = ['JPG Full','JPG Small','Instagram','PNG Full'], quickSums = ['JPEG 92 · full size · sRGB','JPEG 80 · 2048 px long edge','JPEG 90 · 1080 px · 4:5','PNG · full size · sRGB'];
+const quick = quickNames.map((n, i) => ({ n, bg: i === st.quick ? '#F2A33A' : '#141415', fg: i === st.quick ? '#1A1206' : '#B5B5B0', w: i === st.quick ? 600 : 400, pick: () => set({ quick: i }) }));
+const lsCount = lsel.filter(Boolean).length;
+const selIds = lsel.map((v, k) => v ? k : -1).filter(k => k >= 0);
+const setFor = (key, arr, val) => { if (!selIds.length) { this.say('Select photos first'); return; } const a = arr.slice(); selIds.forEach(k => { a[k] = val; }); this.setState({ [key]: a }); };
+const focus = selIds.length ? selIds[0] : 0, fb = base(focus);
+const shut = ['1/250 s','1/125 s','1/500 s','1/60 s','1/1000 s'][fb % 5], ap = ['f/2','f/2.8','f/4','f/5.6','f/1.4'][fb % 5], iso = ['ISO 400','ISO 160','ISO 800','ISO 1600','ISO 125'][fb % 5];
+const info = [['File', 'DSCF48' + (21 + fb) + '.' + types[fb] + (focus >= 15 ? ' (copy ' + (focus - 14) + ')' : '')], ['Camera', cams[fb]], ['Lens', lenses[fb]], ['Settings', shut + ' · ' + ap + ' · ' + iso], ['Taken', '2026-12-0' + (1 + fb % 3) + ' · 17:' + String(10 + fb * 3).padStart(2, '0')], ['Size', types[fb] === 'RAF' ? '7728 × 5152 · 52 MB' : '7728 × 5152 · 14 MB']].map(([k, v]) => ({ k, v }));
+const avgR = selIds.length ? rating[selIds[0]] : 0;
+const lblNames = ['red','yellow','green','blue','purple'];
+return {
+isLib, isImport: !isLib, sources, photos, modes, toggles, parts, quick, toast: st.toast,
+libBg: isLib ? '#2E2A22' : 'transparent', libFg: isLib ? '#FFC06A' : '#EDEDEA', libW: isLib ? 600 : 400, libCount: String(214 + N), goLibrary: () => set({ view: 'library' }),
+headText: isLib ? count + ' of ' + idx.length + ' selected' : count + ' of ' + idx.length + ' selected · from ' + srcNames[st.src],
+allOn, allBg: allOn ? '#F2A33A' : 'transparent',
+toggleAll: () => { const s2 = selArr.slice(); idx.forEach(i => { s2[i] = !allOn; }); set({ [selKey]: s2 }); },
+colGroups: (() => { const onC = (t, i) => st.col && st.col.t === t && st.col.i === i; const item = (t, i, n, icon, pad, test) => ({ n, icon, pad: pad || '10px', c: String(allLib.filter(test).length), bg: onC(t, i) ? '#2E2A22' : 'transparent', fg: onC(t, i) ? '#FFC06A' : '#EDEDEA', w: onC(t, i) ? 600 : 400, pick: () => set({ view: 'library', col: { t, i } }) });
+  return [{ n: 'FOLDERS', addLabel: 'Add a folder', add: () => this.say('Choose a folder to add to the Library'), items: folderDefs.map((f, i) => item('f', i, f[0], '▸', f[1] ? 'calc(10px + ' + f[1] + ')' : '', f[2])) },
+    { n: 'ALBUMS', addLabel: 'New album from selected', add: () => { const ids = lsel.map((v, k) => v ? base(k) : -1).filter(k => k >= 0); this.setState({ albums: st.albums.concat([['New album ' + (st.albums.length + 1), ids]]), col: { t: 'a', i: st.albums.length }, view: 'library' }); this.say('Album made from ' + ids.length + ' selected photos'); }, items: st.albums.map((a, i) => item('a', i, a[0], '▤', '', k => a[1].includes(base(k)))) },
+    { n: 'SMART ALBUMS', addLabel: 'New smart album', add: () => this.setState({ view: 'library', sm: { name: 'My smart album', min: 4, film: 0, flag: 0, date: 1 } }), items: st.smarts.map((a, i) => item('s', i, a[0], '⚙', '', smartTest(a[1]))) }]; })(),
+colTitleOn: isLib && !!st.col, colTitle: st.col ? (st.col.t === 'f' ? folderDefs[st.col.i][0] : st.col.t === 'a' ? (st.albums[st.col.i] || [''])[0] : (st.smarts[st.col.i] || [''])[0]) : '',
+colSub: st.col ? (st.col.t === 's' ? 'Smart album · updates itself' : st.col.t === 'a' ? 'Album · drag photos here to add' : 'Folder on disk') : '', clearCol: () => set({ col: null }),
+runCull: () => this.setState({ cull: true }), cullBtn: st.cull ? '✓ AI Cull' : 'AI Cull', cullBg: st.cull ? '#33435C' : '#2A2A2D', cullFg: st.cull ? '#DCE6F5' : '#EDEDEA',
+cullShow: isLib && st.cull, cullText: '2 blurry · 1 eyes closed · 3 groups of similar shots — best of each marked ★. Nothing changes until you choose.',
+rejectBlurry: () => { const f2 = flag.slice(); [3, 9, 12].forEach(k => { f2[k] = -1; }); this.setState({ flag: f2 }); this.say('Rejected 3 photos — they stay in the Library, dimmed', null); },
+pickBest: () => { const f2 = flag.slice(); [5, 8].forEach(k => { f2[k] = 1; }); this.setState({ flag: f2 }); this.say('Flagged the best of each group as Pick'); },
+clearCull: () => this.setState({ cull: false }),
+stackBtn: st.stackOpen ? 'Stacks: open ▾' : 'Stacks: closed ▾', toggleStacks: () => this.setState({ stackOpen: !st.stackOpen }),
+focusMissing: isLib && selIds.length === 1 && base(selIds[0]) === missingB, relink: () => { this.setState({ relinked: true }); this.say('Found it — DSCF4834.RAF is linked again'); }, relinkAuto: () => { this.setState({ relinked: true }); this.say('Searched your drives: found DSCF4834.RAF in E:\\Backup'); },
+kwChips: (st.kw[fb] || []).map(n => ({ n, remove: () => this.setState({ kw: Object.assign({}, st.kw, { [fb]: (st.kw[fb] || []).filter(x => x !== n) }) }) })),
+kwInput: st.kwIn, setKw: e => this.setState({ kwIn: e.target.value }),
+kwKey: e => { if (e.key !== 'Enter') return; const v2 = (st.kwIn || '').trim(); if (!v2 || !selIds.length) return; const kw = Object.assign({}, st.kw); selIds.forEach(k => { const bb = base(k); kw[bb] = (kw[bb] || []).filter(x => x !== v2).concat([v2]); }); this.setState({ kw, kwIn: '' }); },
+kwSuggest: ['street','night','family','travel'].filter(n => !(st.kw[fb] || []).includes(n)).map(n => ({ n, add: () => { const kw = Object.assign({}, st.kw); (selIds.length ? selIds : [focus]).forEach(k => { const bb = base(k); kw[bb] = (kw[bb] || []).concat([n]); }); this.setState({ kw }); } })),
+menuOn: isLib && !!st.menu, menuX: st.menu ? st.menu.x + 'px' : '0px', menuY: st.menu ? st.menu.y + 'px' : '0px', closeMenu: () => this.setState({ menu: null }),
+menuItems: (() => { if (!st.menu) return []; const m = st.menu.i, close = f => () => { this.setState({ menu: null }); f(); }; const it = (n, k, f, fg) => ({ item: true, sep: false, n, k: k || '', fg: fg || '#EDEDEA', run: close(f) }), sep = { item: false, sep: true, n: '', k: '', fg: '', run: () => {} };
+  const nSel = Math.max(1, selIds.length);
+  return [it('Copy edits', 'Ctrl+Shift+C', () => { if (!edits[m]) { this.say('This photo has no edits to copy'); return; } this.setState({ copy: m }); this.say('Copied edits from DSCF48' + (21 + base(m))); }),
+    it(nSel > 1 ? 'Paste edits to ' + nSel + ' photos' : 'Paste edits', 'Ctrl+Shift+V', () => { const src = edits[st.copy]; if (!src) { this.say('Copy edits from a photo first'); return; } const e2 = edits.slice(); (selIds.length ? selIds : [m]).forEach(k => { if (k !== st.copy) e2[k] = src; }); this.setState({ edits: e2 }); this.say('Pasted edits from DSCF48' + (21 + base(st.copy)), edits.slice()); }),
+    it('Paste only some parts…', '', () => this.say('Pick the parts in “Copy & paste edits” on the right, then paste')),
+    it('Reset edits', 'Ctrl+Shift+R', () => { const e2 = edits.slice(); (selIds.length ? selIds : [m]).forEach(k => { e2[k] = null; }); this.setState({ edits: e2 }); this.say('Reset to original', edits.slice()); }), sep,
+    it('Make virtual copy', "Ctrl+'", () => this.say('Virtual copy made')),
+    it('Add to album “Tokyo trip”', '', () => { const al = st.albums.map((a, i) => i === 0 ? [a[0], Array.from(new Set(a[1].concat(selIds.map(base))))] : a); this.setState({ albums: al }); this.say('Added to Tokyo trip'); }),
+    it(stackOf(m) ? 'Unstack' : 'Stack selected', 'Ctrl+G', () => this.say(stackOf(m) ? 'Unstacked' : 'Stacked ' + nSel + ' photos')), sep,
+    it('Edit in Photoshop…', 'Ctrl+E', () => this.say('Opened in Photoshop — save there and the result comes back here as DSCF48' + (21 + base(m)) + '-Edit.tif')),
+    it('Edit in other app…', '', () => this.say('Choose an app: GIMP, Affinity Photo, Photoshop…')),
+    it('Show in folder', '', () => this.say('Opened the folder in ' + 'Explorer')), sep,
+    it('Remove from Library', 'Delete', () => this.say('Removed — the file stays on your disk', edits.slice()), '#FF8A80')]; })(),
+smartOn: isLib && !!st.sm, smName: st.sm ? st.sm.name : '', setSmName: e => this.setState({ sm: Object.assign({}, st.sm, { name: e.target.value }) }),
+smStars: [1,2,3,4,5].map(n => ({ n: 'At least ' + n + ' stars', c: st.sm && n <= st.sm.min ? '#FFC06A' : '#4A4A4E', pick: () => this.setState({ sm: Object.assign({}, st.sm, { min: st.sm.min === n ? 0 : n }) }) })),
+smFilm: st.sm ? filmNames[st.sm.film] : '', smFilmCycle: () => this.setState({ sm: Object.assign({}, st.sm, { film: (st.sm.film + 1) % filmNames.length }) }),
+smFlag: st.sm ? flagNames[st.sm.flag] : '', smFlagCycle: () => this.setState({ sm: Object.assign({}, st.sm, { flag: (st.sm.flag + 1) % 3 }) }),
+smDate: st.sm ? dateNames[st.sm.date] : '', smDateCycle: () => this.setState({ sm: Object.assign({}, st.sm, { date: (st.sm.date + 1) % 3 }) }),
+smCount: st.sm ? allLib.filter(smartTest(st.sm)).length + ' photos match right now' : '', smCancel: () => this.setState({ sm: null }),
+smCreate: () => { const r = { min: st.sm.min, film: st.sm.film, flag: st.sm.flag, date: st.sm.date }; this.setState({ smarts: st.smarts.concat([[st.sm.name || 'Smart album', r]]), sm: null, col: { t: 's', i: st.smarts.length } }); },
+cycleRename: () => this.setState({ ren: (st.ren + 1) % 4 }), renameName: ['Keep camera names','Date + sequence','Custom name + sequence','Date + original name'][st.ren], renameCustom: st.ren === 2,
+renameText: st.renText, setRenameText: e => this.setState({ renText: e.target.value }),
+renameExample: 'e.g. ' + ['DSCF4821.RAF','2026-12-01_001.RAF',(st.renText || 'Photo') + '_001.RAF','2026-12-01_DSCF4821.RAF'][st.ren],
+impKw: st.impKw.map(n => ({ n, remove: () => this.setState({ impKw: st.impKw.filter(x => x !== n) }) })), impKwIn: st.impKwIn, setImpKw: e => this.setState({ impKwIn: e.target.value }),
+impKwKey: e => { if (e.key !== 'Enter') return; const v2 = (st.impKwIn || '').trim(); if (v2 && !st.impKw.includes(v2)) this.setState({ impKw: st.impKw.concat([v2]), impKwIn: '' }); },
+flipBackup: () => this.setState({ backup: !st.backup }), backupOn: st.backup, bkTrack: st.backup ? '#F2A33A' : '#3A3A3E', bkKnob: st.backup ? '#1A1206' : '#8E8E8A', bkX: st.backup ? '16px' : '2px',
+backupPath: ['F:\\Backup\\Photos\\2026-12-01', 'D:\\Photo Backup\\2026-12-01'][st.bkPath], cycleBackup: () => this.setState({ bkPath: 1 - st.bkPath }),
+importSum: count + ' photos' + (st.mode === 0 ? ' → Pictures\\Lumora Film' : ' · used in place') + (st.backup ? ' + backup copy' : '') + (st.impKw.length ? ' · ' + st.impKw.length + ' keywords' : ''),
+lviews: ['Grid','Calendar'].map((n, i) => ({ n, bg: i === st.lview ? '#3A3A3E' : 'transparent', fg: i === st.lview ? '#EDEDEA' : '#8E8E8A', pick: () => this.setState({ lview: i }) })),
+calOn: isLib && st.lview === 1,
+calTitle: ['December 2026','November 2026'][st.calMonth], calPrev: () => this.setState({ calMonth: 1 }), calNext: () => this.setState({ calMonth: 0 }),
+calSum: st.calMonth === 0 ? '6 days with photos · 214 photos' : '4 days with photos · 96 photos',
+calDays: (() => { const dec = st.calMonth === 0, first = dec ? 1 : 6, days = dec ? 31 : 30; const shot = dec ? { 1: [5, 0], 2: [5, 1], 3: [5, 2], 6: [38, 7], 13: [61, 4], 20: [100, 10] } : { 2: [22, 8], 9: [31, 3], 21: [18, 11], 28: [25, 6] };
+  const out = []; for (let k = 0; k < 35; k++) { const d = k - first + 1, inM = d >= 1 && d <= days, sh = inM ? shot[d] : null, future = dec && d > 3;
+    out.push({ d: inM ? String(d) : '', has: !!sh, n: sh ? sh[0] + ' photos' : '', label: inM ? (sh ? d + ' — ' + sh[0] + ' photos' : String(d)) : 'empty', bg: sh ? bgs[sh[1]] : (inM ? '#202022' : 'transparent'), op: inM ? (future && !sh ? 0.45 : 1) : 0, bd: dec && d === 3 ? '2px solid #F2A33A' : '1px solid #2C2C2F', w: sh ? 700 : 400, fg: sh ? '#fff' : '#8E8E8A',
+      pick: () => { if (!sh) return; if (dec && d <= 3) this.setState({ lview: 0, col: { t: 'f', i: 1 + d } }); else this.say(sh[0] + ' photos from ' + d + (dec ? ' December' : ' November') + ' (sample data)'); } }); }
+  return out; })(),
+fStars: [1,2,3,4,5].map(n => ({ n: n + ' stars and up', c: n <= st.fMin ? '#FFC06A' : '#4A4A4E', pick: () => this.setState({ fMin: st.fMin === n ? 0 : n }) })), fStarText: st.fMin ? st.fMin + '★ and up' : 'Any rating',
+fFlags: ['All','Picks','Hide rejects'].map((n, i) => ({ n, bg: i === st.fFlag ? '#3A3A3E' : 'transparent', fg: i === st.fFlag ? '#EDEDEA' : '#8E8E8A', pick: () => this.setState({ fFlag: i }) })),
+fLabels: lblNames.map(n => ({ n, c: labelCols[n], ring: st.fLabel === n ? '0 0 0 2px #1B1B1D,0 0 0 3px #EDEDEA' : 'none', pick: () => this.setState({ fLabel: st.fLabel === n ? null : n }) })),
+search: st.search, setSearch: e => this.setState({ search: e.target.value }), filtered: !!(st.fMin || st.fFlag || st.fLabel || q), clearFilter: () => this.setState({ fMin: 0, fFlag: 0, fLabel: null, search: '' }),
+info, infoOpen: st.infoOpen, infoArrow: st.infoOpen ? 'Hide' : 'Show', toggleInfo: () => this.setState({ infoOpen: !st.infoOpen }), lsCountText: selIds.length ? selIds.length + ' selected' : 'select photos',
+rateStars: [1,2,3,4,5].map(n => ({ n: 'Rate ' + n, c: n <= avgR ? '#FFC06A' : '#4A4A4E', pick: () => setFor('rating', rating, avgR === n && selIds.length === 1 ? 0 : n) })),
+pick: () => setFor('flag', flag, 1), reject: () => setFor('flag', flag, -1), unflag: () => setFor('flag', flag, 0),
+setLabels: lblNames.map(n => { const on = selIds.length && label[selIds[0]] === n; return { n, c: labelCols[n], bd: on ? '2px solid #EDEDEA' : 'none', pick: () => setFor('label', label, on ? null : n) }; }),
+makeVc: () => { if (!selIds.length) { this.say('Select a photo first'); return; } const b0 = base(selIds[0]), nl = lsel.map(() => false); nl.push(true); const ne = edits.slice(); ne.push(null); this.setState({ vcs: st.vcs.concat([b0]), lsel: nl, edits: ne, rating: rating.concat([0]), flag: flag.concat([0]), label: label.concat([null]) }); this.say('Virtual copy of DSCF48' + (21 + b0) + ' made — edit it separately'); },
+sortName: st.sort ? 'Oldest first' : 'Newest first', cycleSort: () => set({ sort: 1 - st.sort }),
+typeName: typeNames[st.type], cycleType: () => set({ type: (st.type + 1) % 3 }),
+recipe: recipes[st.recipe], cycleRecipe: () => set({ recipe: (st.recipe + 1) % recipes.length }),
+destOp: st.mode === 0 ? 1 : 0.35,
+btnText: st.done ? '✓ Imported — see Library' : (count ? 'Import ' + count + ' photos' : 'Select photos to import'), btnBg: count ? '#F2A33A' : '#5A4A33',
+doImport: () => { if (!count) return; this.setState({ done: true }); clearTimeout(this.t); this.t = setTimeout(() => this.setState({ view: 'library', done: false }), 900); },
+srcBg: bgs[base(st.copy)], srcName: 'DSCF48' + (21 + base(st.copy)) + '.' + types[base(st.copy)].toLowerCase() + ' · ' + (srcEdit || 'no edits'),
+copyEdits: () => { const first = idx.find(i => lsel[i] && edits[i]); if (first === undefined) { this.say('Select an edited photo to copy from'); return; } this.setState({ copy: first }); this.say('Copied edits from DSCF48' + (21 + first)); },
+pasteEdits: () => { if (!canPaste) { this.say(srcEdit ? 'Select photos to paste onto' : 'Copy edits from an edited photo first'); return; } const e = edits.slice(); idx.forEach(i => { if (lsel[i] && i !== st.copy && st.parts.film) e[i] = srcEdit; else if (lsel[i] && i !== st.copy && !e[i]) e[i] = 'EDIT'; }); this.setState({ edits: e }); this.say('Pasted edits onto ' + targets + ' photo' + (targets > 1 ? 's' : ''), edits.slice()); },
+resetEdits: () => { const sel = idx.filter(i => lsel[i]); if (!sel.length) { this.say('Select photos to reset'); return; } const prev = edits.slice(), e = edits.slice(); sel.forEach(i => { e[i] = null; }); this.setState({ edits: e }); this.say('Reset ' + sel.length + ' photo' + (sel.length > 1 ? 's' : '') + ' to original', prev); },
+canUndo: !!st.undoEdits, undo: () => { clearTimeout(this.t2); this.setState({ edits: st.undoEdits, toast: 'Undone', undoEdits: null }); this.t2 = setTimeout(() => this.setState({ toast: '' }), 1500); },
+pasteBg: canPaste ? '#F2A33A' : '#2A2A2D', pasteFg: canPaste ? '#1A1206' : '#8E8E8A', pasteText: canPaste ? 'Paste onto ' + targets + ' selected' : 'Paste onto selected',
+quickSum: quickSums[st.quick] + ' → Pictures\\Lumora Film',
+expBg: lsCount ? '#F2A33A' : '#5A4A33',
+expText: st.exp === 1 ? 'Exporting… ' + Math.max(1, Math.ceil(lsCount / 2)) + ' of ' + lsCount : st.exp === 2 ? '✓ Exported ' + lsCount + ' — Show in folder' : (lsCount ? 'Export ' + lsCount + ' photos' : 'Select photos to export'),
+doExport: () => { if (!lsCount || st.exp) return; this.setState({ exp: 1 }); clearTimeout(this.t); this.t = setTimeout(() => this.setState({ exp: 2 }), 1300); }
+};
+}
+}
+</script>
+</body>
+</html>

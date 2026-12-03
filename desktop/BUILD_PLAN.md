@@ -1,3 +1,7 @@
+> **SUPERSEDED FOR NEW WORK (3 Dec 2026): follow `desktop/BUILD_PLAN_V2.md`.** This v1 file is still the code map (§2) and
+> working method (§3), but its checklist is finished — do NOT notify the owner or disable the scheduled task because of
+> v1. Only BUILD_PLAN_V2.md's checklist decides when the work is 100% done.
+
 # Lumora Film for Windows & Mac — build plan and checklist
 
 This file is the single source of truth for building the desktop app. Scheduled sessions read it,
@@ -156,7 +160,7 @@ Bottom bar: summary (count · format · size · ≈MB) · Cancel · **Export N p
    (REST only; GraphQL is blocked). If the Mac job is *cancelled* (GitHub capacity), re-run:
    `gh api -X POST repos/julian-ymo/Film-Desk/actions/runs/<id>/rerun-failed-jobs`.
 6. Tick the boxes below, update "Progress log", commit + push.
-7. If everything is ticked: send the owner a push notification "Lumora Film desktop is 100% built" with
+7. (v1, done — see BUILD_PLAN_V2.md instead) If everything is ticked: send the owner a push notification "Lumora Film desktop is 100% built" with
    https://github.com/julian-ymo/Film-Desk/releases/tag/desktop-preview and the list of what's included, then
    disable the repeating scheduled task "Lumora desktop build" (list_triggers → update/delete).
    Otherwise end with a short summary (what was built, what's next).

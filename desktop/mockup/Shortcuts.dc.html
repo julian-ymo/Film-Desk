@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lumora Film Keyboard Shortcuts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+a{color:#F2A33A}a:hover{color:#FFC06A}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+</style>
+</helmet>
+<div style="width:1280px;height:800px;background:#1B1B1D;color:#EDEDEA;display:flex;flex-direction:column;overflow:hidden;font-size:13px">
+
+<div style="height:32px;display:flex;align-items:center;background:#141415;padding-left:12px;flex:none">
+<span style="font-size:12px;color:#8E8E8A;flex:1">Lumora Film — Settings</span>
+<button aria-label="Minimise" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center"><svg width="10" height="10" aria-hidden="true"><path d="M0 5h10" stroke="#8E8E8A"/></svg></button>
+<button aria-label="Maximise" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center"><svg width="10" height="10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="#8E8E8A"/></svg></button>
+<button aria-label="Close" style="width:46px;height:32px;display:flex;align-items:center;justify-content:center"><svg width="10" height="10" aria-hidden="true"><path d="M0 0l10 10M10 0L0 10" stroke="#8E8E8A"/></svg></button>
+</div>
+
+<div style="flex:1;display:flex;min-height:0">
+
+<aside aria-label="Settings sections" style="width:220px;background:#202022;border-right:1px solid #2C2C2F;padding:16px 12px;display:flex;flex-direction:column;gap:2px;flex:none">
+<a href="Main.dc.html" style="display:flex;align-items:center;gap:6px;color:#8E8E8A;text-decoration:none;font-size:12px;padding:0 8px 14px"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>Back to Lumora</a>
+<div style="font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A;padding:0 8px 6px">SETTINGS</div>
+<sc-for list="{{nav}}" as="nv" hint-placeholder-count="6"><button onClick="{{nv.pick}}" style="padding:8px 10px;border-radius:8px;text-align:left;background:{{nv.bg}};color:{{nv.fg}};font-weight:{{nv.w}}">{{nv.n}}</button></sc-for>
+<div style="margin-top:auto;font-size:11px;color:#8E8E8A;line-height:1.5;padding:0 8px">Open this screen any time with <span class="mono" style="color:#EDEDEA">{{settingsKey}}</span>. Press <span class="mono" style="color:#EDEDEA">{{cheatKey}}</span> anywhere for a cheat sheet.</div>
+</aside>
+
+<div style="flex:1;display:flex;flex-direction:column;min-width:0">
+<sc-if value="{{isKeys}}" hint-placeholder-val="{{true}}">
+<div style="flex:1;display:flex;flex-direction:column;min-height:0">
+<div style="padding:18px 22px 12px;display:flex;flex-direction:column;gap:12px;border-bottom:1px solid #2C2C2F;flex:none">
+<div style="display:flex;align-items:center;gap:12px">
+<h1 style="margin:0;font-size:20px;font-weight:700;flex:1">Keyboard Shortcuts</h1>
+<button onClick="{{importMap}}" style="padding:7px 12px;border-radius:8px;background:#2A2A2D;font-size:12px">Import map…</button>
+<button onClick="{{exportMap}}" style="padding:7px 12px;border-radius:8px;background:#2A2A2D;font-size:12px">Export map…</button>
+<button onClick="{{resetAll}}" style="padding:7px 12px;border-radius:8px;border:1px solid #3A3A3E;font-size:12px">Reset all</button>
+</div>
+<div style="display:flex;align-items:center;gap:14px">
+<span style="font-size:12px;color:#8E8E8A">Start from</span>
+<div style="display:flex;background:#141415;border-radius:9px;padding:3px">
+<sc-for list="{{presets}}" as="ps" hint-placeholder-count="3"><button onClick="{{ps.pick}}" style="padding:6px 12px;border-radius:7px;font-size:12px;background:{{ps.bg}};color:{{ps.fg}};font-weight:{{ps.w}}">{{ps.n}}</button></sc-for>
+</div>
+<span style="font-size:12px;color:#8E8E8A;margin-left:8px">Show keys for</span>
+<div style="display:flex;background:#141415;border-radius:9px;padding:3px">
+<sc-for list="{{oses}}" as="os" hint-placeholder-count="2"><button onClick="{{os.pick}}" style="padding:6px 12px;border-radius:7px;font-size:12px;background:{{os.bg}};color:{{os.fg}}">{{os.n}}</button></sc-for>
+</div>
+<div style="flex:1"></div>
+<label for="sq" style="position:absolute;left:-9999px">Search shortcuts</label>
+<input id="sq" value="{{search}}" onChange="{{setSearch}}" placeholder="Search actions or keys…" style="width:240px;background:#141415;border:1px solid #2C2C2F;border-radius:8px;padding:7px 10px;color:#EDEDEA;font:inherit">
+</div>
+<div style="display:flex;gap:6px;flex-wrap:wrap">
+<sc-for list="{{cats}}" as="ct" hint-placeholder-count="7"><button onClick="{{ct.pick}}" style="padding:5px 12px;border-radius:14px;font-size:12px;background:{{ct.bg}};color:{{ct.fg}};border:{{ct.bd}}">{{ct.n}} <span class="mono" style="opacity:.6">{{ct.c}}</span></button></sc-for>
+</div>
+</div>
+
+<sc-if value="{{hasBanner}}" hint-placeholder-val="{{false}}">
+<div role="status" style="margin:12px 22px 0;padding:10px 14px;border-radius:10px;display:flex;align-items:center;gap:12px;background:{{bannerBg}};border:{{bannerBd}};flex:none">
+<span style="flex:1;font-size:13px">{{banner}}</span>
+<sc-if value="{{isConflict}}" hint-placeholder-val="{{false}}">
+<button onClick="{{replaceConflict}}" style="padding:6px 12px;border-radius:7px;background:#F2A33A;color:#1A1206;font-weight:600;font-size:12px">Use it here instead</button>
+<button onClick="{{cancelRec}}" style="padding:6px 12px;border-radius:7px;background:#2A2A2D;font-size:12px">Keep the old one</button>
+</sc-if>
+<sc-if value="{{isNote}}" hint-placeholder-val="{{false}}"><button onClick="{{clearNote}}" aria-label="Dismiss" style="color:#8E8E8A">✕</button></sc-if>
+</div>
+</sc-if>
+
+<div style="flex:1;overflow-y:auto;padding:10px 22px 18px;scrollbar-width:thin;scrollbar-color:#3A3A3E transparent">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 300px 70px;column-gap:16px;font-size:11px;font-weight:600;letter-spacing:1px;color:#8E8E8A;padding:6px 10px">
+<span>ACTION</span><span>SHORTCUT — click to change</span><span></span>
+</div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="12">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 300px 70px;column-gap:16px;align-items:center;padding:7px 10px;border-radius:8px;background:{{r.bg}}">
+<div style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-weight:500">{{r.n}}</span><span style="font-size:11px;color:#8E8E8A;display:flex;align-items:center;gap:8px">{{r.cat}}{{r.changedText}}</span></div>
+<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+<sc-for list="{{r.keys}}" as="k" hint-placeholder-count="1">
+<button onClick="{{k.edit}}" onKeyDown="{{k.key}}" aria-label="Change shortcut for {{r.n}}" class="mono" style="padding:4px 9px;border-radius:6px;font-size:12px;background:{{k.bg}};color:{{k.fg}};border:{{k.bd}};min-width:28px">{{k.t}}</button>
+</sc-for>
+<sc-if value="{{r.canAdd}}" hint-placeholder-val="{{true}}"><button onClick="{{r.add}}" onKeyDown="{{r.addKey}}" style="padding:4px 8px;border-radius:6px;font-size:12px;color:{{r.addFg}};border:1px dashed #3A3A3E;background:{{r.addBg}}">{{r.addText}}</button></sc-if>
+</div>
+<div style="display:flex;gap:6px;justify-content:flex-end">
+<sc-if value="{{r.changed}}" hint-placeholder-val="{{false}}"><button onClick="{{r.reset}}" aria-label="Reset {{r.n}}" title="Back to default" style="color:#8E8E8A;font-size:14px">↺</button></sc-if>
+<sc-if value="{{r.hasKeys}}" hint-placeholder-val="{{true}}"><button onClick="{{r.clear}}" aria-label="Remove shortcut for {{r.n}}" title="Remove" style="color:#8E8E8A;font-size:13px">✕</button></sc-if>
+</div>
+</div>
+</sc-for>
+<sc-if value="{{empty}}" hint-placeholder-val="{{false}}"><div style="padding:40px;text-align:center;color:#8E8E8A">No shortcut matches “{{search}}”.</div></sc-if>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{isOther}}" hint-placeholder-val="{{false}}">
+<div style="flex:1;overflow-y:auto;padding:18px 22px;display:flex;flex-direction:column;gap:6px">
+<h1 style="margin:0 0 2px;font-size:20px;font-weight:700">{{pageTitle}}</h1>
+<span style="font-size:12px;color:#8E8E8A;margin-bottom:10px">{{pageSub}}</span>
+<sc-for list="{{setRows}}" as="sr" hint-placeholder-count="5">
+<div style="display:flex;align-items:center;gap:16px;padding:12px 14px;border-radius:10px;background:#202022;border:1px solid #2C2C2F">
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-weight:500">{{sr.n}}</span><span style="font-size:12px;color:#8E8E8A">{{sr.sub}}</span></div>
+<sc-if value="{{sr.isSeg}}" hint-placeholder-val="{{false}}"><div style="display:flex;background:#141415;border-radius:9px;padding:3px"><sc-for list="{{sr.opts}}" as="o" hint-placeholder-count="3"><button onClick="{{o.pick}}" style="padding:6px 12px;border-radius:7px;font-size:12px;background:{{o.bg}};color:{{o.fg}};font-weight:{{o.w}}">{{o.n}}</button></sc-for></div></sc-if>
+<sc-if value="{{sr.isTog}}" hint-placeholder-val="{{false}}"><button onClick="{{sr.flip}}" aria-label="{{sr.n}}" style="width:38px;height:22px;border-radius:11px;position:relative;background:{{sr.track}}"><span style="position:absolute;top:3px;width:16px;height:16px;border-radius:50%;left:{{sr.x}};background:{{sr.knob}}"></span></button></sc-if>
+<sc-if value="{{sr.isBtn}}" hint-placeholder-val="{{false}}"><div style="display:flex;gap:8px"><sc-for list="{{sr.btns}}" as="bt" hint-placeholder-count="1"><button onClick="{{bt.run}}" style="padding:7px 14px;border-radius:8px;font-size:12px;background:{{bt.bg}};color:{{bt.fg}};font-weight:{{bt.w}}">{{bt.n}}</button></sc-for></div></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{hasMsg}}" hint-placeholder-val="{{false}}"><div role="status" style="margin-top:6px;padding:10px 14px;border-radius:10px;background:#26231E;border:1px solid #6B5326;font-size:13px">{{msg}}</div></sc-if>
+</div>
+</sc-if>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { page: 5, set: { theme: 0, lang: 0, start: 0, quitAsk: true, sec2: true, sec2Screen: 0, sec2Show: 0, follow: true, gpu: true, cache: 1, mem: 1, backup: true, freq: 0, keep: 1, upd: true, beta: false, extDef: 0, extFmt: 0, extCs: 0, extStack: true, extRaw: false, extApps: 3, autoClear: true, clearAge: 1, cacheLimit: 1, quitClear: false }, sizes: { prev: 3.1, thumbs: 0.42, temp: 0.12, logs: 0.02 }, msg: '', preset: 0, os: 0, cat: 0, search: '', map: this.defaults(0), rec: null, conflict: null, note: '' };
+}
+actions() {
+return [
+ ['import','Import photos','App'],['exportDlg','Export…','App'],['undo','Undo','App'],['redo','Redo','App'],['settings','Preferences / Settings','App'],['cheat','Shortcut cheat sheet','App'],['full','Full screen','App'],['panels','Hide / show side panels','App'],['lights','Lights out (dim everything but the photo)','App'],
+ ['goImport','Library (grid)','Modules'],['goPro','Pro Edit (Develop)','Modules'],['goQ','Q Menu','Modules'],['view','Loupe — full view','Modules'],['compare','Compare','Modules'],['survey','Survey (several photos)','Modules'],
+ ['r1','Rate 1 star','Library'],['r5','Rate 5 stars','Library'],['r0','Clear rating','Library'],['pick','Flag as Pick','Library'],['reject','Flag as Reject','Library'],['unflag','Remove flag','Library'],['red','Red label','Library'],['yellow','Yellow label','Library'],['green','Green label','Library'],['blue','Blue label','Library'],['vc','Create virtual copy','Library'],['selAll','Select all','Library'],['copyE','Copy settings (edits)','Library'],['pasteE','Paste settings (edits)','Library'],['sync','Sync settings to selected','Library'],['resetE','Reset edits','Library'],['del','Remove photo','Library'],['filterBar','Show filter bar','Library'],
+ ['zoom','Zoom to 100% / fit','View'],['next','Next photo','View'],['prev','Previous photo','View'],['info','Cycle photo info overlay','View'],
+ ['crop','Crop & Straighten','Pro Edit'],['heal','Healing (spot removal)','Pro Edit'],['mask','Masking panel','Pro Edit'],['linear','Linear gradient mask','Pro Edit'],['radial','Radial gradient mask','Pro Edit'],['brush','Brush mask','Pro Edit'],['wbPick','White balance picker','Pro Edit'],['autoTone','Auto tone','Pro Edit'],['autoWb','Auto white balance','Pro Edit'],['bw','Black & white','Pro Edit'],['ba','Before / After','Pro Edit'],['baSide','Before / After side by side','Pro Edit'],['clip','Show clipping','Pro Edit'],['overlay','Show mask overlay','Pro Edit'],['brushUp','Bigger brush','Pro Edit'],['brushDn','Smaller brush','Pro Edit'],['done','Confirm (Done)','Pro Edit'],['cancel','Cancel','Pro Edit'],['snap','New snapshot','Pro Edit'],['saveRecipe','Save as recipe (new preset)','Pro Edit'],
+ ['wb','White balance box','Q Menu'],['qRecipe','Save as recipe','Q Menu']];
+}
+lumoraOnly() { return { goQ: 1, wb: 1, qRecipe: 1 }; }
+defaults(p) {
+// Default keys. Keys only clash inside the same area.
+const d = { import: ['Ctrl+Shift+I'], exportDlg: ['Ctrl+Shift+E'], undo: ['Ctrl+Z'], redo: ['Ctrl+Y','Ctrl+Shift+Z'], settings: ['Ctrl+,'], cheat: ['Ctrl+/'], full: ['F'], panels: ['Tab'], lights: ['L'],
+  goImport: ['G','Ctrl+Alt+1'], goPro: ['D','Ctrl+Alt+2'], goQ: ['Ctrl+Alt+3'], view: ['E'], compare: ['C'], survey: ['N'],
+  r1: ['1'], r5: ['5'], r0: ['0'], pick: ['P'], reject: ['X'], unflag: ['U'], red: ['6'], yellow: ['7'], green: ['8'], blue: ['9'], vc: ["Ctrl+'"], selAll: ['Ctrl+A'], copyE: ['Ctrl+Shift+C'], pasteE: ['Ctrl+Shift+V'], sync: ['Ctrl+Shift+S'], resetE: ['Ctrl+Shift+R'], del: ['Delete'], filterBar: ['\\'],
+  zoom: ['Z','Space'], next: ['→'], prev: ['←'], info: ['I'],
+  crop: ['R'], heal: ['Q'], mask: ['Shift+W'], linear: ['M'], radial: ['Shift+M'], brush: ['K'], wbPick: ['W'], autoTone: ['Ctrl+U'], autoWb: ['Ctrl+Shift+U'], bw: ['V'], ba: ['\\'], baSide: ['Y'], clip: ['J'], overlay: ['O'], brushUp: [']'], brushDn: ['['], done: ['Enter'], cancel: ['Esc'], snap: ['Ctrl+N'], saveRecipe: ['Ctrl+Shift+N'],
+  wb: ['W'], qRecipe: ['Ctrl+Shift+N'] };
+if (p === 1) Object.assign(d, { goQ: ['Q'], heal: ['H'], mask: ['M'], linear: ['Shift+L'], radial: ['Shift+R'], brush: ['B'], copyE: ['Ctrl+C'], pasteE: ['Ctrl+V'], resetE: ['Ctrl+R'], saveRecipe: ['Ctrl+S'], qRecipe: ['Ctrl+S'] });
+return JSON.parse(JSON.stringify(d));
+}
+scopeOf(cat) { return { App: 'all', Modules: 'all', Library: 'lib', View: 'lib', 'Pro Edit': 'pro', 'Q Menu': 'q' }[cat]; }
+keyOf(e) {
+const k = e.key;
+if (['Control','Shift','Alt','Meta'].includes(k)) return null;
+const names = { ' ': 'Space', ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', Backspace: 'Backspace', Delete: 'Delete', Enter: 'Enter', Tab: 'Tab' };
+let main = names[k] || (k.length === 1 ? k.toUpperCase() : k);
+const mods = [];
+if (e.ctrlKey || e.metaKey) mods.push('Ctrl');
+if (e.altKey) mods.push('Alt');
+if (e.shiftKey && (k.length > 1 || /[a-z]/i.test(k))) mods.push('Shift');
+return mods.concat([main]).join('+');
+}
+renderVals() {
+const st = this.state, set = o => this.setState(o), acts = this.actions(), def = this.defaults(st.preset);
+const mac = st.os === 1, show = t => mac ? t.replace(/Ctrl\+/g, '⌘').replace(/Alt\+/g, '⌥').replace(/Shift\+/g, '⇧') : t;
+const catOf = id => (acts.find(a => a[0] === id) || [])[2];
+const clash = (c1, c2) => { const a = this.scopeOf(c1), b = this.scopeOf(c2); return a === 'all' || b === 'all' || a === b; };
+const owner = (key, exceptId) => { for (const a of acts) { if (a[0] !== exceptId && clash(a[2], catOf(exceptId)) && (st.map[a[0]] || []).includes(key)) return a; } return null; };
+const assign = (id, slot, key) => {
+  if (key === 'Esc' && st.rec) { set({ rec: null, conflict: null }); return; }
+  const other = owner(key, id);
+  if (other) { set({ conflict: { id, slot, key, other: other[0], otherN: other[1] } }); return; }
+  const m = Object.assign({}, st.map), arr = (m[id] || []).slice(); arr[slot] = key; m[id] = arr.filter(Boolean);
+  set({ map: m, rec: null, conflict: null, note: '' });
+};
+const onKey = (id, slot) => e => { if (!st.rec || st.rec.id !== id || st.rec.slot !== slot) return; e.preventDefault(); e.stopPropagation(); const k = this.keyOf(e); if (k) assign(id, slot, k); };
+const catNames = ['All','App','Modules','Library','View','Pro Edit','Q Menu'];
+const q = st.search.trim().toLowerCase();
+let list = acts.filter(a => (st.cat === 0 || a[2] === catNames[st.cat]) && (!q || (a[1] + ' ' + (st.map[a[0]] || []).join(' ')).toLowerCase().includes(q)));
+const rows = list.map(([id, n, cat]) => {
+  const keys = st.map[id] || [], changed = JSON.stringify(keys) !== JSON.stringify(def[id] || []);
+  const recHere = st.rec && st.rec.id === id;
+  const kv = keys.map((t, slot) => { const rec = recHere && st.rec.slot === slot; return { t: rec ? 'Press keys…' : show(t), bg: rec ? '#2E2A22' : '#141415', fg: rec ? '#FFC06A' : '#EDEDEA', bd: rec ? '1px solid #F2A33A' : '1px solid #3A3A3E',
+    edit: e => { set({ rec: { id, slot }, conflict: null, note: '' }); try { e.currentTarget.focus(); } catch (_) { } }, key: onKey(id, slot) }; });
+  const addRec = recHere && st.rec.slot === keys.length;
+  const lr = this.defaults(0)[id] || [], lumOnly = !!this.lumoraOnly()[id], same = !lumOnly && JSON.stringify(keys) === JSON.stringify(lr);
+  return { n, cat, keys: kv, changed, changedText: changed ? ' · changed' : '', tag: lumOnly ? 'Lumora only' : same ? 'Same as Lightroom' : 'Not Lightroom', tagFg: lumOnly ? '#8E8E8A' : same ? '#7FCB8A' : '#F2A33A', tagBd: lumOnly ? '1px solid #3A3A3E' : same ? '1px solid #2F5A36' : '1px solid #6B5326', hasKeys: keys.length > 0, canAdd: keys.length < 2,
+    addText: addRec ? 'Press keys…' : (keys.length ? '+ second key' : '+ add shortcut'), addFg: addRec ? '#FFC06A' : '#8E8E8A', addBg: addRec ? '#2E2A22' : 'transparent',
+    add: e => { set({ rec: { id, slot: keys.length }, conflict: null, note: '' }); try { e.currentTarget.focus(); } catch (_) { } }, addKey: onKey(id, keys.length),
+    bg: recHere ? '#26231E' : 'transparent',
+    reset: () => set({ map: Object.assign({}, st.map, { [id]: (def[id] || []).slice() }) }), clear: () => set({ map: Object.assign({}, st.map, { [id]: [] }) }) };
+});
+const c = st.conflict;
+const banner = c ? '“' + show(c.key) + '” is already used for ' + c.otherN + '.' : st.rec ? 'Press the new keys now (with Ctrl, Shift or Alt if you like). Esc cancels.' : st.note;
+const navNames = ['General','Display & Screens','Performance','Storage & Cache','Backup','Keyboard Shortcuts','Updates','External editors','About & AI models'];
+const S2 = st.set, upd = o => set({ set: Object.assign({}, S2, o) });
+const seg = (n, sub, key, opts) => ({ n, sub, isSeg: true, isTog: false, isBtn: false, opts: opts.map((o, i) => ({ n: o, bg: i === S2[key] ? '#3A3A3E' : 'transparent', fg: i === S2[key] ? '#EDEDEA' : '#8E8E8A', w: i === S2[key] ? 600 : 400, pick: () => upd({ [key]: i }) })) });
+const tg = (n, sub, key) => { const on = S2[key]; return { n, sub, isSeg: false, isTog: true, isBtn: false, opts: [], track: on ? '#F2A33A' : '#3A3A3E', knob: on ? '#1A1206' : '#8E8E8A', x: on ? '19px' : '3px', flip: () => upd({ [key]: !on }) }; };
+const btn = (n, sub, btns) => ({ n, sub, isSeg: false, isTog: false, isBtn: true, opts: [], btns: btns.map(([bn, run, primary]) => ({ n: bn, run, bg: primary ? '#F2A33A' : '#2A2A2D', fg: primary ? '#1A1206' : '#EDEDEA', w: primary ? 600 : 400 })) });
+const say = m => set({ msg: m });
+const pagesDef = [
+ ['General', 'How Lumora looks and starts.', [seg('Theme', 'Dark is easiest on photos', 'theme', ['Dark','Light','Same as system']), seg('Open on start', 'What you see when Lumora opens', 'start', ['Library','Last photo I edited']), tg('Ask before quitting during an export', 'So a long export is never cut off', 'quitAsk')]],
+ ['Display & Screens', 'Use a second monitor: photo on one screen, tools on the other.', [tg('Use second screen', S2.sec2 ? 'Found: DELL U2723QE (27″, 4K) on HDMI' : 'Plug in a monitor and turn this on', 'sec2'), seg('Show on second screen', 'Changes live as you work', 'sec2Show', ['Photo, full size','Before / After','Library grid']), seg('Which screen', 'If you have more than two', 'sec2Screen', ['Screen 2','Screen 3']), tg('Follow my selection', 'The second screen shows whatever photo you pick', 'follow')]],
+ ['Performance', 'Speed, memory and disk space.', [tg('GPU speed-up', 'Found: NVIDIA GeForce RTX 3060 · sliders and AI run much faster', 'gpu'), seg('Memory use', 'Lower it if other apps feel slow', 'mem', ['Low','Balanced','Max speed']), btn('Caches and storage', 'Cache size and clearing are in Storage & Cache', [['Open Storage & Cache', () => set({ page: 3, msg: '' })]])]],
+ ['Backup', 'Your Library, edits, albums, keywords and recipes — not the photo files themselves.', [tg('Back up automatically', 'Last backup: today 09:12 · 48 MB', 'backup'), seg('How often', 'Runs in the background', 'freq', ['Every day','Every week','When I quit']), seg('Keep', 'Older backups are deleted', 'keep', ['Last 5','Last 10','Last 30']), btn('Backup folder', 'D:\\Lumora Backups', [['Change…', () => say('Choose a folder — another drive or a cloud folder is safest')]]), btn('Back up or restore now', 'Restore puts back your Library from an earlier backup', [['Restore…', () => say('Pick a backup to restore — your current Library is backed up first')], ['Back up now', () => say('✓ Backed up just now — 48 MB'), true]])]],
+ null,
+ ['Updates', 'Lumora checks online and updates itself.', [tg('Check for updates automatically', 'You are on version 1.3.0 — the latest', 'upd'), tg('Try preview versions', 'New features earlier, may have bugs', 'beta'), btn('Check now', '', [['Check for updates', () => say('You have the latest version (1.3.0)'), true]])]]];
+const appNames = ['Adobe Photoshop 2026','Affinity Photo 2','GIMP 3.0','Pixelmator Pro'].slice(0, S2.extApps);
+pagesDef.push(['External editors', 'Open a photo in another app from “Edit in”. Lumora sends a copy with your edits and brings the saved result back to the Library.', [
+  ...appNames.map((n, i) => btn(n, i === S2.extDef ? 'Default · found on this computer' : 'Found on this computer', i === S2.extDef ? [['✓ Default', () => {}, true]] : [['Make default', () => upd({ extDef: i })]])),
+  btn('Another app', 'Any program that opens TIFF or JPEG files', [['Choose app…', () => { upd({ extApps: Math.min(4, S2.extApps + 1) }); say('Added Pixelmator Pro'); }]]),
+  seg('Send as', 'TIFF keeps the most detail; JPEG is smaller', 'extFmt', ['TIFF 16-bit','TIFF 8-bit','JPEG']),
+  seg('Colour space', 'Use the same one as the other app', 'extCs', ['sRGB','Display P3','Adobe RGB']),
+  tg('Stack the result with the original', 'DSCF4821-Edit.tif sits on top of DSCF4821 in the Library', 'extStack'),
+  tg('Send RAW originals instead', 'The other app gets the untouched RAW — your Lumora edits are not included', 'extRaw')]]);
+const Z = st.sizes, fmt = g => g >= 1 ? g.toFixed(1) + ' GB' : g >= 0.01 ? Math.round(g * 1000) + ' MB' : 'Empty', total = Z.prev + Z.thumbs + Z.temp + Z.logs;
+const clr = (keys, label) => () => { const z = Object.assign({}, Z), freed = keys.reduce((a, k) => a + Z[k], 0); keys.forEach(k => { z[k] = 0; }); set({ sizes: z, msg: freed ? '✓ ' + label + ' cleared — ' + fmt(freed) + ' freed. Nothing in your Library or edits was changed.' : label + ' is already empty.' }); };
+const storagePage = ['Storage & Cache', 'Caches only hold copies Lumora can make again. Clearing them never touches your photos, edits, albums or recipes — previews simply rebuild when needed.', [
+  btn('All caches · ' + fmt(total), 'Previews, import thumbnails, temporary files and logs', [['Clear all caches', clr(['prev','thumbs','temp','logs'], 'All caches'), true]]),
+  btn('Editing previews · ' + fmt(Z.prev), 'Screen-sized copies that make editing smooth', [['Clear', clr(['prev'], 'Editing previews')]]),
+  btn('Import thumbnails · ' + fmt(Z.thumbs), 'Small pictures of photos on cards and folders', [['Clear', clr(['thumbs'], 'Import thumbnails')]]),
+  btn('Temporary files · ' + fmt(Z.temp), 'Left over from exports and "Edit in"', [['Clear', clr(['temp'], 'Temporary files')]]),
+  btn('Logs · ' + fmt(Z.logs), 'Error reports for troubleshooting', [['Clear', clr(['logs'], 'Logs')]]),
+  seg('Cache size limit', 'Oldest previews are removed first when it is full', 'cacheLimit', ['2 GB','5 GB','10 GB','20 GB']),
+  tg('Clean up automatically', 'Remove previews of photos you have not opened for a while', 'autoClear'),
+  seg('Remove previews older than', '', 'clearAge', ['7 days','30 days','90 days']),
+  tg('Clear temporary files when Lumora quits', '', 'quitClear'),
+  btn('Cache folder', 'C:\\Users\\you\\AppData\\Local\\Lumora Film\\Cache', [['Open', () => say('Opened the cache folder')], ['Move…', () => say('Choose another drive — useful if your C: drive is small')]]),
+  btn('AI models · 1.0 GB', 'Built into Lumora, not a cache: Subject, Erase, Denoise, faces and keywords. Updated with the app.', [['See models', () => set({ page: 8, msg: '' })]])]];
+pagesDef.splice(3, 0, storagePage);
+const lic = (n, what, l, sz) => btn(n + ' · ' + sz, what + ' · ' + l + ' licence · free for commercial use', [['Licence', () => say(n + ' is ' + l + '-licensed. The full licence text is included with Lumora.')]]);
+pagesDef.push(['About & AI models', 'Lumora Film 1.3.0 for Windows. All AI runs offline on this computer and is included in the app — nothing is uploaded or downloaded later.', [
+  lic('BiRefNet', 'Select Subject / Background, Subject Perspective', 'MIT', '440 MB'),
+  lic('big-LaMa', 'AI Erase', 'Apache 2.0', '210 MB'),
+  lic('NAFNet', 'AI Denoise', 'MIT', '200 MB'),
+  lic('CLIP ViT-B/32', 'Keyword suggestions', 'MIT', '150 MB'),
+  lic('YuNet', 'Face detection', 'MIT', '< 1 MB'),
+  lic('MediaPipe Face Landmarker', 'Eyes open / closed in AI Cull', 'Apache 2.0', '4 MB'),
+  lic('U²-Net small', 'Quick masks while you drag', 'Apache 2.0', '5 MB'),
+  lic('ONNX Runtime', 'Runs the AI models', 'MIT', '15 MB'),
+  lic('LibRaw 0.22.3', 'Opens RAW files', 'LGPL 2.1 / CDDL 1.0', '2 MB')]]);
+const pg = pagesDef[st.page];
+return {
+isKeys: st.page === 5, isOther: st.page !== 5, pageTitle: pg ? pg[0] : '', pageSub: pg ? pg[1] : '', setRows: pg ? pg[2] : [], hasMsg: !!st.msg, msg: st.msg,
+nav: navNames.map((n, i) => ({ n, bg: i === st.page ? '#2E2A22' : 'transparent', fg: i === st.page ? '#FFC06A' : '#EDEDEA', w: i === st.page ? 600 : 400, pick: () => set({ page: i, msg: '' }) })),
+settingsKey: show('Ctrl+,'), cheatKey: show('Ctrl+/'),
+presets: ['Default','Lumora classic','My map'].map((n, i) => { const on = i === Math.min(st.preset, 2); return { n, bg: on ? '#3A3A3E' : 'transparent', fg: on ? '#EDEDEA' : '#8E8E8A', w: on ? 600 : 400,
+  pick: () => i < 2 ? set({ preset: i, map: this.defaults(i), rec: null, conflict: null, note: i === 1 ? 'Lumora classic: Q opens Q Menu, H is Healing, Ctrl+C / Ctrl+V copy and paste edits.' : 'Back to the default keys.' }) : set({ note: 'My map is saved automatically as you change keys.' }) }; }),
+oses: ['Windows','Mac'].map((n, i) => ({ n, bg: i === st.os ? '#3A3A3E' : 'transparent', fg: i === st.os ? '#EDEDEA' : '#8E8E8A', pick: () => set({ os: i }) })),
+cats: catNames.map((n, i) => { const on = i === st.cat; return { n, c: String(i === 0 ? acts.length : acts.filter(a => a[2] === n).length), bg: on ? '#2E2A22' : 'transparent', fg: on ? '#FFC06A' : '#B5B5B0', bd: on ? '1px solid #6B5326' : '1px solid #3A3A3E', pick: () => set({ cat: i }) }; }),
+search: st.search, setSearch: e => set({ search: e.target.value }), rows, empty: rows.length === 0,
+hasBanner: !!banner, banner, isConflict: !!c, isNote: !c && !st.rec && !!st.note,
+bannerBg: c ? '#2E1F1F' : '#26231E', bannerBd: c ? '1px solid #7A3A36' : '1px solid #6B5326',
+replaceConflict: () => { const m = Object.assign({}, st.map); m[c.other] = (m[c.other] || []).filter(k => k !== c.key); const arr = (m[c.id] || []).slice(); arr[c.slot] = c.key; m[c.id] = arr.filter(Boolean); set({ map: m, rec: null, conflict: null, note: show(c.key) + ' now does “' + acts.find(a => a[0] === c.id)[1] + '”. ' + c.otherN + ' has no shortcut — add one if you want.' }); },
+cancelRec: () => set({ rec: null, conflict: null }), clearNote: () => set({ note: '' }),
+resetAll: () => set({ map: this.defaults(st.preset), rec: null, conflict: null, note: 'All shortcuts are back to the ' + (st.preset ? 'Lumora classic' : 'default') + ' keys.' }),
+importMap: () => set({ note: 'Imported shortcuts from “my-keys.lumorakeys”.' }), exportMap: () => set({ note: 'Saved your shortcuts as my-keys.lumorakeys — use it on another PC or Mac.' })
+};
+}
+}
+</script>
+</body>
+</html>
