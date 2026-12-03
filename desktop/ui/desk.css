@@ -189,7 +189,13 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-dots { display: flex; justify-content: space-between; }
 .d-dots button { width: 24px; height: 24px; border-radius: 50% !important; }
 .d-dots button.on { box-shadow: 0 0 0 2px var(--d-panel), 0 0 0 4px #EDEDEA; }
-.d-hist { margin: 14px 16px 6px; height: 64px; border-radius: 6px; background: var(--d-field); flex: none; display: block; width: calc(100% - 32px); }
+.d-histbox { position: relative; margin: 14px 16px 6px; flex: none; }
+.d-hist { height: 64px; border-radius: 6px; background: var(--d-field); display: block; width: 100%; }
+.d-cliptri { position: absolute; top: 4px; width: 0; height: 0; border-bottom: 9px solid transparent; --c: #5A5A5E; }
+.d-cliptri.lo { left: 4px; border-left: 9px solid var(--c); }
+.d-cliptri.hi { right: 4px; border-right: 9px solid var(--c); }
+.d-chanseg button { padding: 2px 7px !important; font-size: 10px !important; }
+.d-clipov { position: absolute; pointer-events: none; z-index: 2; image-rendering: pixelated; }
 .d-exif { padding: 0 16px 10px; font-family: var(--d-mono); font-size: 11px; color: var(--d-muted); display: flex; justify-content: space-between; flex: none; }
 .d-soon { font-size: 11px; color: var(--d-muted); padding: 6px 10px; border: 1px dashed #3A3A3E; border-radius: 8px; line-height: 1.45; }
 

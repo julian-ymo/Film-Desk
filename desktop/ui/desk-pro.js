@@ -14,26 +14,76 @@ const toggleMode = () => deskEditorModes();
 
 // ------------------------------------------------------------------ histogram + EXIF
 let histCanvas = null;
+D.histChan = 0;          // 0 RGB · 1 R · 2 G · 3 B
+D.clipShow = false;      // J: show clipped highlights (red) and shadows (blue) on the photo
+let clipStats = { hi: 0, lo: 0 };
 function drawHistogram() {
   const cv = histCanvas;
   if (!cv || !cv.isConnected || !S.previewImg) return;
   const data = new Uint8Array(S.previewImg.buf), bins = 64, r = new Float32Array(bins), g = new Float32Array(bins), b = new Float32Array(bins), y = new Float32Array(bins);
   const n = data.length >> 2, stride = Math.max(1, Math.floor(n / 60000)) * 4;
+  let hi = 0, lo = 0, cnt = 0;
   for (let i = 0; i < data.length; i += stride) {
     const R = data[i], G = data[i + 1], B = data[i + 2];
     r[R >> 2]++; g[G >> 2]++; b[B >> 2]++; y[(0.2126 * R + 0.7152 * G + 0.0722 * B) >> 2]++;
+    if (R >= 254 || G >= 254 || B >= 254) hi++; if (R <= 1 && G <= 1 && B <= 1) lo++; cnt++;
   }
+  clipStats = { hi: hi / Math.max(1, cnt), lo: lo / Math.max(1, cnt) };
+  const sets = [[[r, 'rgba(224,57,60,.55)'], [g, 'rgba(63,191,106,.5)'], [b, 'rgba(63,111,224,.6)'], [y, 'rgba(200,200,195,.25)']], [[r, 'rgba(240,90,90,.85)']], [[g, 'rgba(90,210,120,.85)']], [[b, 'rgba(90,140,240,.9)']]][D.histChan];
   let max = 1;
-  [r, g, b, y].forEach(a => { for (let i = 1; i < bins - 1; i++) max = Math.max(max, a[i]); });
+  sets.forEach(([a]) => { for (let i = 1; i < bins - 1; i++) max = Math.max(max, a[i]); });
   const w = cv.clientWidth || 290, hh = cv.clientHeight || 64, ctx = dprCanvas(cv, w, hh);
   ctx.clearRect(0, 0, w, hh);
   ctx.globalCompositeOperation = 'lighter';
-  [[r, 'rgba(224,57,60,.55)'], [g, 'rgba(63,191,106,.5)'], [b, 'rgba(63,111,224,.6)'], [y, 'rgba(200,200,195,.25)']].forEach(([a, col]) => {
+  sets.forEach(([a, col]) => {
     ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, hh);
     for (let i = 0; i < bins; i++) ctx.lineTo(w * (i + 0.5) / bins, hh - Math.min(1, a[i] / max) * (hh - 4));
     ctx.lineTo(w, hh); ctx.closePath(); ctx.fill();
   });
   ctx.globalCompositeOperation = 'source-over';
+  document.querySelectorAll('.d-cliptri').forEach(t => {
+    const has = t.classList.contains('hi') ? clipStats.hi > 0.0005 : clipStats.lo > 0.0005;
+    t.style.setProperty('--c', D.clipShow ? '#F2A33A' : has ? '#EDEDEA' : '#5A5A5E');
+  });
+  drawClipOverlay();
+}
+/** Red where any channel is pure white, blue where the photo is pure black (over the preview). */
+let clipCv = null, clipFor = null;
+function drawClipOverlay() {
+  const st = document.getElementById('stage');
+  const on = D.clipShow && st && EL.preview && EL.preview.isConnected && S.previewImg && !S.previewCrop && SCREEN_OF[D.module] === 'editor';
+  if (!on) { if (clipCv && clipCv.isConnected) clipCv.remove(); return; }
+  if (!clipCv) clipCv = h('canvas', { class: 'd-clipov', 'aria-hidden': 'true' });
+  if (!clipCv.isConnected) st.insertBefore(clipCv, EL.orig.nextSibling);
+  const pv = S.previewImg;
+  if (clipFor !== pv) {
+    clipFor = pv;
+    clipCv.width = pv.w; clipCv.height = pv.h;
+    const ctx = clipCv.getContext('2d'), out = ctx.createImageData(pv.w, pv.h), d = new Uint8Array(pv.buf), o = out.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const R = d[i], G = d[i + 1], B = d[i + 2];
+      if (R >= 254 || G >= 254 || B >= 254) { o[i] = 255; o[i + 1] = 45; o[i + 2] = 45; o[i + 3] = 220; }
+      else if (R <= 1 && G <= 1 && B <= 1) { o[i] = 45; o[i + 1] = 107; o[i + 2] = 255; o[i + 3] = 220; }
+    }
+    ctx.putImageData(out, 0, 0);
+  }
+  const c = EL.preview;
+  Object.assign(clipCv.style, { left: c.style.left, top: c.style.top, width: c.style.width, height: c.style.height });
+}
+function toggleClip() { D.clipShow = !D.clipShow; drawHistogram(); if (!D.clipShow) drawClipOverlay(); }
+/** The colour under the mouse (R G B 0–255) from the developed preview. */
+function rgbAt(fx, fy) {
+  const pv = S.previewImg; if (!pv || fx < 0 || fy < 0 || fx >= 1 || fy >= 1) return null;
+  const x = Math.floor(fx * pv.w), y = Math.floor(fy * pv.h), d = new Uint8Array(pv.buf), i = (y * pv.w + x) * 4;
+  return [d[i], d[i + 1], d[i + 2]];
+}
+function showRgbAt(fx, fy) {
+  const el = document.getElementById('rgbread'), sw = document.getElementById('rgbswatch');
+  if (!el) return;
+  const c = fx == null ? null : rgbAt(fx, fy);
+  el.textContent = c ? 'R ' + c[0] + '  G ' + c[1] + '  B ' + c[2] : 'R –  G –  B –';
+  el.style.color = c ? 'var(--d-text)' : 'var(--d-muted)';
+  if (sw) { sw.style.display = c ? 'block' : 'none'; if (c) sw.style.background = 'rgb(' + c.join(',') + ')'; }
 }
 const exifCache = new Map();
 async function loadExif(id) {
@@ -65,6 +115,13 @@ async function loadExif(id) {
 function proRight() {
   const p = S.params;
   histCanvas = h('canvas', { class: 'd-hist', 'aria-label': 'Histogram' });
+  const histBox = h('div', { class: 'd-histbox' }, histCanvas,
+    h('button', { class: 'd-cliptri lo', 'aria-label': 'Show shadow clipping', title: 'Show pure-black areas (J)', onclick: toggleClip }),
+    h('button', { class: 'd-cliptri hi', 'aria-label': 'Show highlight clipping', title: 'Show pure-white areas (J)', onclick: toggleClip }));
+  const chanRow = h('div', { class: 'd-row', style: { gap: '6px', padding: '0 16px 6px', flex: 'none' } },
+    h('div', { class: 'd-seg d-chanseg' }, ['RGB', 'R', 'G', 'B'].map((t, i) => h('button', { class: (D.histChan === i ? 'on ' : '') + 'd-mono', onclick: () => { D.histChan = i; render(); } }, t))),
+    h('span', { class: 'd-mono d-grow', id: 'rgbread', style: { textAlign: 'right', fontSize: '11px', color: 'var(--d-muted)' } }, 'R –  G –  B –'),
+    h('span', { id: 'rgbswatch', style: { width: '14px', height: '14px', borderRadius: '3px', border: '1px solid #3A3A3E', display: 'none' } }));
   requestAnimationFrame(drawHistogram);
   const ex = exifCache.get(S.currentId);
   if (!exifCache.has(S.currentId)) loadExif(S.currentId);
@@ -113,7 +170,7 @@ function proRight() {
           onInput: v => updateParams(M.withDesk(S.params, 'tex', { amount: v })), onSet: v => { updateParams(M.withDesk(S.params, 'tex', { amount: v })); commit(); refreshEditor(); } })] }),
   ];
   const tabs = h('div', { class: 'd-protabs' }, seg([['adjust', 'Adjust'], ['history', 'History & Snapshots']], D.proTab || 'adjust', v => { D.proTab = v; render(); }, { label: 'Panel' }));
-  return h('div', { class: 'd-right' }, histCanvas, exif, tabs,
+  return h('div', { class: 'd-right' }, histBox, chanRow, exif, tabs,
     D.proTab === 'history' ? h('div', { class: 'd-scroll d-col', style: { flex: '1' }, 'data-keep': 'prohist' }, historyTab())
       : h('div', { class: 'd-scroll d-col', style: { flex: '1' }, 'data-keep': 'proright' }, sections, h('div', { class: 'd-sec' })));
 }

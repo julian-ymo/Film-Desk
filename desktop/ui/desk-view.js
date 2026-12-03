@@ -42,6 +42,7 @@ function layoutStage() {
   const div = g.st.querySelector('.d-divider');
   if (div) { div.style.display = D.ba === 'split' && S.origImg ? 'block' : 'none'; div.style.left = (g.left + g.w * D.split / 100) + 'px'; div.style.top = Math.max(0, g.top) + 'px'; div.style.height = Math.min(g.sh, g.h) + 'px'; }
   g.st.classList.toggle('zoomed', g.zoomed);
+  if (typeof drawClipOverlay === 'function') drawClipOverlay();
   drawNavigator(g);
   document.querySelectorAll('.d-zoomseg button').forEach(b => b.classList.toggle('on', b.dataset.z === String(D.zoom)));
 }
@@ -122,6 +123,7 @@ function previewArea() {
     try { stage.setPointerCapture(e.pointerId); } catch (_) { }
   });
   stage.addEventListener('pointermove', e => {
+    if (typeof showRgbAt === 'function') { const g = stageGeometry(), r = stage.getBoundingClientRect(); if (g) showRgbAt((e.clientX - r.left - g.left) / g.w, (e.clientY - r.top - g.top) / g.h); }
     if (!down || e.pointerId !== down.id) return;
     const dx = e.clientX - down.x, dy = e.clientY - down.y;
     if (Math.abs(dx) + Math.abs(dy) > 4) down.moved = true;
@@ -145,6 +147,7 @@ function previewArea() {
   };
   stage.addEventListener('pointerup', up);
   stage.addEventListener('pointercancel', () => { down = null; });
+  stage.addEventListener('pointerleave', () => { if (typeof showRgbAt === 'function') showRgbAt(null); });
   stage.addEventListener('wheel', e => {
     if (!S.previewImg || e.target.closest('.d-nav-cv')) return;
     e.preventDefault();
