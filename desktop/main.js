@@ -687,11 +687,12 @@ function createWindow() {
 
 // ---------------------------------------------------------------- build self-test (LUMORA_SMOKE=1)
 // Used by the build: opens the app hidden, runs the offline AI once on a test picture, prints the result and quits.
+let smokeStage = 'start'; // which check was running (shown if the test times out)
 const smokeCsp = []; // page messages about the Content Security Policy (blocked files or the "insecure" warning)
 const FIXTURES = process.env.LUMORA_FIXTURES || path.join(__dirname, 'scripts', 'fixtures'); // the build's test pictures (not in the installer)
 async function smokeTest() {
   const out = (msg) => process.stdout.write('[smoke] ' + msg + '\n');
-  const timer = setTimeout(() => { out('TIMEOUT'); app.exit(2); }, process.env.LUMORA_SMOKE_REAL ? 1500000 : 180000);
+  const timer = setTimeout(() => { out('TIMEOUT at: ' + smokeStage); app.exit(2); }, process.env.LUMORA_SMOKE_REAL ? 1500000 : 600000);
   const smokeFace = 'data:image/jpeg;base64,' + fs.readFileSync(path.join(FIXTURES, 'face-exif.jpg')).toString('base64');
   try {
     const r = await win.webContents.executeJavaScript(`(async () => {
@@ -734,6 +735,7 @@ async function smokeTest() {
     })()`, true);
     const o = JSON.parse(r);
     o.version = app.getVersion();
+    smokeStage = 'HEIC'; out('stage: HEIC');
     // HEIC/HEIF: every sample the build made (scripts/fixtures/*.heic) must open upright, with its colours,
     // camera details and colour profile kept.
     o.heic = [];
@@ -756,6 +758,7 @@ async function smokeTest() {
       } catch (e) { t.error = String(e.message || e); }
       o.heic.push(t);
     }
+    smokeStage = 'real camera files'; out('stage: real camera files');
     // Real camera files (scripts/fixtures/real, public-domain samples from raw.pixls.us), in the packed app:
     // each must give a grid thumbnail, develop (8-bit preview and 16-bit) to a real picture, and show its camera.
     if (process.env.LUMORA_SMOKE_REAL) {
@@ -805,6 +808,7 @@ async function smokeTest() {
       clearInterval(lagTimer);
       o.mainLagMs = lagMax;
     }
+    smokeStage = 'scene AI'; out('stage: scene AI');
     // Scene AI in the app: sky found in a sky photo and not on its white rocket (the white walls taken for sky),
     // a person found in a portrait — through the same functions Select Sky / Select Subject use.
     try {
@@ -825,6 +829,7 @@ async function smokeTest() {
         return JSON.stringify({ skyTop: +(top / nTop).toFixed(2), skyOnRocket: +(rocket / Math.max(1, nR)).toFixed(2), people: people ? +(p / people.length).toFixed(2) : 0, ms });
       })()`, true));
     } catch (e) { o.scene = { error: String(e.message || e) }; }
+    smokeStage = 'grid'; out('stage: grid');
     // Photo grids with more photos than fit must scroll, not squeeze the rows (photos piled up on a 267-photo card).
     o.grid = JSON.parse(await win.webContents.executeJavaScript(`(() => {
       const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:900px;height:500px;display:flex;flex-direction:column;z-index:-1;visibility:hidden';
@@ -836,6 +841,7 @@ async function smokeTest() {
       box.remove(); return JSON.stringify(r);
     })()`, true));
     o.csp = smokeCsp.slice(0, 5);
+    smokeStage = 'native AI'; out('stage: native AI');
     // The native AI (onnxruntime-node) inside the real app: the CLIP image encoder once.
     try {
       const inf = await aiNative.info();

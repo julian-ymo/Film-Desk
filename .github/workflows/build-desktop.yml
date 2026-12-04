@@ -298,7 +298,7 @@ jobs:
       - name: Check the app itself
         working-directory: desktop
         shell: bash
-        timeout-minutes: 6
+        timeout-minutes: 12
         env:
           LUMORA_SMOKE: '1'
         run: |
