@@ -126,6 +126,20 @@ function sourceCenter() {
         : list.map((p, i) => sourceCell(p, i, list, lib.has(srcKey(p)))));
   return h('div', { class: 'd-center', style: { background: 'var(--d-bg)' } }, bar, grid);
 }
+// Thumbnails are shrunk here, in two workers, so neither the window nor the app's main thread ever waits on
+// decoding big photos (that froze Windows with "Not Responding" on full memory cards).
+(function thumbShrinker() {
+  if (!DESK || !DESK.onThumbShrink) return;
+  const workers = [0, 1].map(() => { const w = new Worker('thumb-worker.js'); w.busy = 0; return w; });
+  const reply = m => DESK.thumbShrunk(m.id, m.buf || null);
+  workers.forEach(w => { w.onmessage = e => { w.busy--; reply(e.data); }; w.onerror = () => { }; });
+  DESK.onThumbShrink(m => {
+    const w = workers[0].busy <= workers[1].busy ? workers[0] : workers[1];
+    w.busy++;
+    try { w.postMessage(m, [m.buf]); } catch (_) { w.busy--; reply({ id: m.id, buf: null }); }
+  });
+})();
+
 /** One thumbnail element per photo, kept across re-renders so clicking or selecting never reloads
  *  pictures from the card. Small cached thumbnails come from the app; the full file is only a fallback. */
 const srcThumbEls = new Map();
@@ -133,9 +147,8 @@ function sourceThumb(p) {
   let el = srcThumbEls.get(p.id);
   if (el) return el;
   const img = h('img', { src: '__preview/' + encodeURIComponent(p.id), alt: '', loading: 'lazy', decoding: 'async', draggable: false });
-  let triedFull = false;
+  // No thumbnail: a label with the file type. (Never the full-size file: hundreds of those at once froze the window.)
   img.addEventListener('error', () => {
-    if (!p.raw && !triedFull) { triedFull = true; img.src = '__src/' + encodeURIComponent(p.id); return; }
     const ph = h('div', { class: 'd-placeholder', style: { position: 'absolute', inset: '0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--d-mono)', fontSize: '11px' } }, p.ext || 'RAW');
     srcThumbEls.set(p.id, ph);
     img.replaceWith(ph);

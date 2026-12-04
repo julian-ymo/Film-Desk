@@ -135,7 +135,7 @@ function limiter(n) {
 /**
  * makeThumbs({ cacheDir, image }) → { get(f), forget() }
  *   image.fromPath(path, size) → Promise<Buffer|null>  (OS thumbnail, optional)
- *   image.shrink(buf, size)    → Buffer|null           (decode + resize to a JPEG)
+ *   image.shrink(buf, size)    → Promise<Buffer|null>  (decode + resize to a JPEG, off the main thread)
  *   image.heic(path)           → Promise<Buffer>       (HEIC/HEIF converted to a JPEG, optional)
  *   f = { path, size, mtime, raw }
  */
@@ -152,16 +152,16 @@ function makeThumbs({ cacheDir, image }) {
     if (f.raw) {
       try {
         const pv = await rawPreview(f.path, f.size);
-        if (pv) { const small = image.shrink(pv.jpg, THUMB); out = small ? withOrientation(small, pv.orient) : pv.jpg; }
+        if (pv) { const small = await image.shrink(pv.jpg, THUMB); out = small ? withOrientation(small, pv.orient) : null; }
       } catch (e) { }
       if (!out && image.fromPath) out = await image.fromPath(f.path, THUMB).catch(() => null);
     } else {
       if (image.fromPath) out = await image.fromPath(f.path, THUMB).catch(() => null);
       if (!out && image.heic && /\.(heic|heif|hif)$/i.test(f.path)) {
-        try { const full = await image.heic(f.path); const small = full && image.shrink(full, THUMB); if (small) out = small; } catch (e) { }
+        try { const full = await image.heic(f.path); const small = full && await image.shrink(full, THUMB); if (small) out = small; } catch (e) { }
       }
-      if (!out && /\.jpe?g$/i.test(f.path)) {
-        try { const b = await fs.promises.readFile(f.path); const small = image.shrink(b, THUMB); if (small) out = withOrientation(small, jpegOrientation(b)); } catch (e) { }
+      if (!out && /\.(jpe?g|png|webp)$/i.test(f.path)) {
+        try { const b = await fs.promises.readFile(f.path); const small = await image.shrink(b, THUMB); if (small) out = withOrientation(small, jpegOrientation(b)); } catch (e) { }
       }
     }
     if (out) fs.promises.writeFile(disk, out).catch(() => { });

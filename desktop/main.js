@@ -396,6 +396,34 @@ ipcMain.handle('sec2:set', (_e, o) => {
   return { on: true, label: d.label };
 });
 
+// Thumbnails are decoded and shrunk in a worker in the page (thumb-worker.js), never on this thread: decoding a
+// 24-megapixel photo here blocks the whole window. Without a window (start-up, self-test) the system decoder is used.
+const shrinkJobs = new Map();
+let shrinkSeq = 0;
+ipcMain.on('thumb:shrunk', (_e, id, buf) => {
+  const j = shrinkJobs.get(id);
+  if (!j) return;
+  shrinkJobs.delete(id); clearTimeout(j.timer);
+  j.ok(buf && buf.byteLength ? Buffer.from(buf) : null);
+});
+function shrinkInPage(buf, size) {
+  const wc = win && !win.isDestroyed() ? win.webContents : null;
+  if (!wc || wc.isLoading()) {
+    const im = nativeImage.createFromBuffer(buf);
+    if (im.isEmpty()) return Promise.resolve(null);
+    const { width, height } = im.getSize();
+    const small = Math.max(width, height) <= size ? im : im.resize(width >= height ? { width: size, quality: 'good' } : { height: size, quality: 'good' });
+    return Promise.resolve(small.toJPEG(82));
+  }
+  return new Promise(ok => {
+    const id = ++shrinkSeq;
+    const timer = setTimeout(() => { shrinkJobs.delete(id); ok(null); }, 60000);
+    shrinkJobs.set(id, { ok, timer });
+    const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    wc.send('thumb:shrink', { id, buf: ab, size });
+  });
+}
+
 // Grid thumbnails: small JPEGs made once (from a RAW's own preview, or the system thumbnail) and cached.
 let thumbs = null;
 function thumbMaker() {
@@ -405,17 +433,12 @@ function thumbMaker() {
   thumbs = makeThumbs({
     cacheDir: thumbsDir(),
     image: {
-      // Windows shows a plain icon for HEIC when its optional HEIF extension is missing, so Lumora decodes those itself.
-      fromPath: process.platform === 'linux' ? null : (p, size) => (process.platform === 'win32' && isHeicPath(p)) ? Promise.resolve(null) :
+      // Mac: Quick Look makes system thumbnails on its own threads. Windows' shell thumbnail runs on the app's main
+      // thread and froze the window ("Not Responding") on full memory cards, so Windows shrinks in the page instead.
+      fromPath: process.platform !== 'darwin' ? null : (p, size) =>
         within(nativeImage.createThumbnailFromPath(p, { width: size, height: size }).then(toJpeg), 15000).then(b => b || null),
       heic: p => heic().fromPath(p),
-      shrink: (buf, size) => {
-        const im = nativeImage.createFromBuffer(buf);
-        if (im.isEmpty()) return null;
-        const { width, height } = im.getSize();
-        if (Math.max(width, height) <= size) return toJpeg(im);
-        return toJpeg(im.resize(width >= height ? { width: size, quality: 'good' } : { height: size, quality: 'good' }));
-      },
+      shrink: (buf, size) => shrinkInPage(buf, size),
     },
   });
   return thumbs;
@@ -704,6 +727,9 @@ async function smokeTest() {
     // Real camera files (scripts/fixtures/real, public-domain samples from raw.pixls.us), in the packed app:
     // each must give a grid thumbnail, develop (8-bit preview and 16-bit) to a real picture, and show its camera.
     if (process.env.LUMORA_SMOKE_REAL) {
+      // The window must stay responsive while thumbnails are made: the app's main thread may never stall for long.
+      let lagLast = Date.now(), lagMax = 0;
+      const lagTimer = setInterval(() => { const now = Date.now(); lagMax = Math.max(lagMax, now - lagLast - 50); lagLast = now; }, 50);
       o.real = [];
       const REAL = path.join(FIXTURES, 'real');
       let samples = [];
@@ -744,6 +770,8 @@ async function smokeTest() {
         o.real.push(t);
         out('real ' + JSON.stringify(t));
       }
+      clearInterval(lagTimer);
+      o.mainLagMs = lagMax;
     }
     o.csp = smokeCsp.slice(0, 5);
     // The native AI (onnxruntime-node) inside the real app: the CLIP image encoder once.
@@ -766,7 +794,7 @@ async function smokeTest() {
     const raw16ok = o.raw16 && !o.raw16.error && o.raw16.levels > 300 && o.raw16.tiff;
     const faceOk = o.face && !o.face.error && o.face.found >= 1 && o.face.yunet >= 1;
     const heicOk = o.heic.length > 0 && o.heic.every(t => t.ok);
-    const realOk = !o.real || (o.real.length > 0 && o.real.every(t => t.ok));
+    const realOk = !o.real || (o.real.length > 0 && o.real.every(t => t.ok) && o.mainLagMs < 1500);
     const native = o.native || {};
     const nativeOk = !native.error && !native.skipped && !!native.clip && !!(native.nafnet64 && native.nafnet64.ok);
     const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && faceOk && nativeOk && raw16ok && heicOk && realOk && !o.csp.length && /^\d+\.\d+\.\d+$/.test(o.version);

@@ -24,6 +24,9 @@ contextBridge.exposeInMainWorld('lumoraDesktop', {
   eject: root => ipcRenderer.invoke('src:eject', root),
   copyOriginals: (ids, opts) => ipcRenderer.invoke('src:copy', ids, opts),
   heicToJpeg: buf => ipcRenderer.invoke('heic:toJpeg', buf),
+  // Grid thumbnails are shrunk in a page worker (never on the app's main thread): the app asks, the page answers.
+  onThumbShrink: cb => ipcRenderer.on('thumb:shrink', (_e, m) => cb(m)),
+  thumbShrunk: (id, buf) => ipcRenderer.send('thumb:shrunk', id, buf),
   // Library
   filesExist: paths => ipcRenderer.invoke('lib:exists', paths),
   pickFile: name => ipcRenderer.invoke('lib:pickFile', name),
