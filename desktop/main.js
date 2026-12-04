@@ -857,6 +857,7 @@ async function smokeTest() {
         const [mi, si] = sd(t), [mo, so] = sd(od);
         o.native.nafnet64 = { dims: d.outputs[d.names[0]].dims.join('x'), ms: Date.now() - t0, noiseIn: +si.toFixed(4), noiseOut: +so.toFixed(4), meanOut: +mo.toFixed(3), ok: so < si * 0.5 && Math.abs(mo - mi) < 0.03 };
       } else o.native.nafnet64 = { skipped: 'not in this build' };
+      try { const i2 = await aiNative.info(); o.native.providers = i2.providers; o.native.gpuFallback = aiGpuBroken; } catch (_) { }
     } catch (e) { o.native = { error: String(e.message || e) }; }
     out(JSON.stringify(Object.assign({}, o, { real: o.real ? o.real.filter(t => t.ok).length + ' of ' + o.real.length + ' ok' : undefined })));
     const raw16ok = o.raw16 && !o.raw16.error && o.raw16.levels > 300 && o.raw16.tiff;
@@ -900,14 +901,30 @@ function aiHost() {
   return aiProc;
 }
 const aiCall = (cmd, args) => new Promise((ok, no) => { const id = ++aiSeq; aiJobs.set(id, { ok, no }); aiHost().postMessage({ id, cmd, args }); });
-const aiNative = { info: () => aiCall('info', []), run: (id, feeds, opts) => aiCall('run', [id, feeds, opts || {}]) };
+// If the AI process stops while using the graphics card (a driver or Core ML problem), it is started again and the
+// job is run once more on the processor; from then on this session keeps the AI on the processor.
+let aiGpuBroken = false;
+const aiNative = {
+  info: () => aiCall('info', []),
+  run: async (id, feeds, opts) => {
+    const o = Object.assign({}, opts || {});
+    if (aiGpuBroken) o.gpu = false;
+    try { return await aiCall('run', [id, feeds, o]); }
+    catch (e) {
+      if (!/stopped unexpectedly/.test(String(e && e.message)) || o.gpu === false) throw e;
+      aiGpuBroken = true;
+      console.warn('[ai] the AI process stopped on the graphics card (' + id + '); running on the processor');
+      return aiCall('run', [id, feeds, Object.assign(o, { gpu: false })]);
+    }
+  },
+};
 ipcMain.handle('gpu:pref', () => ({ high: HIGH_GPU, windows: gpuPrefNow }));
 ipcMain.handle('gpu:setPref', (_e, high) => {
   setDeskConfig({ gpuPower: high ? 'high' : 'saving' });
   try { windowsGpuPreference(!!high); } catch (_) { }
   return { restart: true };
 });
-ipcMain.handle('ai:info', () => aiNative.info());
+ipcMain.handle('ai:info', async () => Object.assign(await aiNative.info(), { gpuFallback: aiGpuBroken }));
 ipcMain.handle('ai:run', async (_e, id, feeds, opts) => { try { return await aiNative.run(String(id), feeds, opts || {}); } catch (e) { return { error: String(e && e.message || e) }; } });
 // "Edit in…" (external editors: Settings › External editors).
 const extEdit = require('./ext-edit.js');

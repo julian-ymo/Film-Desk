@@ -303,8 +303,8 @@ jobs:
           LUMORA_SMOKE: '1'
         run: |
           npx electron . > smoke.log 2>&1 || true
-          grep -E "^\[(smoke|page)\]" smoke.log || tail -40 smoke.log
-          grep -q "^\[smoke\] PASSED" smoke.log
+          grep -E "^\[(smoke|page)\]" smoke.log | grep -v "graph.cc" | cut -c1-3000 || true
+          grep -q "^\[smoke\] PASSED" smoke.log || { echo "--- other output ---"; grep -v "graph.cc\|^\[smoke\]" smoke.log | tail -80; exit 1; }
 
       - name: Build installer
         working-directory: desktop
@@ -336,8 +336,8 @@ jobs:
           test -f "$RES/app.asar.unpacked/ai-host.js"
           test -d "$RES/app.asar.unpacked/node_modules/onnxruntime-common"
           LUMORA_FIXTURES="$PWD/scripts/fixtures" "$APP" > packed-smoke.log 2>&1 || true
-          grep -E "^\[(smoke|page)\]" packed-smoke.log | cut -c1-3000 || tail -40 packed-smoke.log
-          grep -q "^\[smoke\] PASSED" packed-smoke.log
+          grep -E "^\[(smoke|page)\]" packed-smoke.log | grep -v "graph.cc" | cut -c1-3000 || true
+          grep -q "^\[smoke\] PASSED" packed-smoke.log || { echo "--- other output ---"; grep -v "graph.cc\|^\[smoke\]" packed-smoke.log | tail -80; exit 1; }
 
       - uses: actions/upload-artifact@v6
         with:
