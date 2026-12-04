@@ -333,8 +333,10 @@ jobs:
           test -f "$RES/app.asar.unpacked/heic-worker.js"
           test -d "$RES/app.asar.unpacked/node_modules/libheif-js"
           test -f "$RES/app.asar.unpacked/ai/manifest.json"
+          test -f "$RES/app.asar.unpacked/ai-host.js"
+          test -d "$RES/app.asar.unpacked/node_modules/onnxruntime-common"
           LUMORA_FIXTURES="$PWD/scripts/fixtures" "$APP" > packed-smoke.log 2>&1 || true
-          grep -E "^\[(smoke|page)\]" packed-smoke.log | cut -c1-2000 || tail -40 packed-smoke.log
+          grep -E "^\[(smoke|page)\]" packed-smoke.log | cut -c1-3000 || tail -40 packed-smoke.log
           grep -q "^\[smoke\] PASSED" packed-smoke.log
 
       - uses: actions/upload-artifact@v6

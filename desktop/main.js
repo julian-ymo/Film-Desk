@@ -852,7 +852,7 @@ async function smokeTest() {
         o.native.nafnet64 = { dims: d.outputs[d.names[0]].dims.join('x'), ms: Date.now() - t0, noiseIn: +si.toFixed(4), noiseOut: +so.toFixed(4), meanOut: +mo.toFixed(3), ok: so < si * 0.5 && Math.abs(mo - mi) < 0.03 };
       } else o.native.nafnet64 = { skipped: 'not in this build' };
     } catch (e) { o.native = { error: String(e.message || e) }; }
-    out(JSON.stringify(o));
+    out(JSON.stringify(Object.assign({}, o, { real: o.real ? o.real.filter(t => t.ok).length + ' of ' + o.real.length + ' ok' : undefined })));
     const raw16ok = o.raw16 && !o.raw16.error && o.raw16.levels > 300 && o.raw16.tiff;
     const faceOk = o.face && !o.face.error && o.face.found >= 1 && o.face.yunet >= 1;
     const heicOk = o.heic.length > 0 && o.heic.every(t => t.ok);
@@ -862,6 +862,11 @@ async function smokeTest() {
     const native = o.native || {};
     const nativeOk = !native.error && !native.skipped && !!native.clip && !!(native.nafnet64 && native.nafnet64.ok);
     const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && faceOk && nativeOk && raw16ok && heicOk && realOk && gridOk && sceneOk && !o.csp.length && /^\d+\.\d+\.\d+$/.test(o.version);
+    if (!ok) {
+      const why = Object.entries({ ui: o.ui && o.engine, subject: o.subject && !o.subject.error && o.subject.inside > o.subject.outside, face: faceOk, native: nativeOk, raw16: raw16ok,
+        heic: heicOk, real: realOk, grid: gridOk, scene: sceneOk, csp: !o.csp.length, version: /^\d+\.\d+\.\d+$/.test(o.version) }).filter(([, v]) => !v).map(([k]) => k);
+      out('failed checks: ' + why.join(', ') + ' · scene ' + JSON.stringify(o.scene) + ' · native ' + JSON.stringify(o.native) + ' · mainLagMs ' + o.mainLagMs + ' · grid ' + JSON.stringify(o.grid));
+    }
     out(ok ? 'PASSED' : 'FAILED');
     clearTimeout(timer); app.exit(ok ? 0 : 1);
   } catch (e) { out('ERROR ' + (e && e.message || e)); clearTimeout(timer); app.exit(1); }

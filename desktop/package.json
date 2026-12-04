@@ -132,6 +132,7 @@
     "afterPack": "resources/adhoc-sign.js",
     "asarUnpack": [
       "node_modules/onnxruntime-node/**",
+      "node_modules/onnxruntime-common/**",
       "node_modules/libheif-js/**",
       "heic-worker.js",
       "ai/**",
