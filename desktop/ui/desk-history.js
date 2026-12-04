@@ -87,7 +87,7 @@ function secCancel(id, onToggle) {
 function confirmRow(id, onToggle) {
   const pending = secPending(id);
   return h('div', { class: 'd-confirm' },
-    h('span', { class: 'd-grow', style: { fontSize: '11px', color: pending ? 'var(--d-amber)' : 'var(--d-muted)' } }, pending ? 'Not confirmed yet' : 'No new changes'),
+    h('span', { class: 'd-grow', style: { fontSize: '11px', color: pending ? 'var(--d-amber)' : 'var(--d-muted)' } }, pending ? 'Not confirmed yet · closing cancels' : 'No new changes'),
     h('button', { class: 'd-btn', 'aria-label': 'Cancel changes', onclick: () => secCancel(id, onToggle) }, 'Cancel'),
     h('button', { class: 'd-btn' + (pending ? ' amber' : ''), 'aria-label': 'Confirm', onclick: () => secClose(id, onToggle) }, '✓ Done'));
 }

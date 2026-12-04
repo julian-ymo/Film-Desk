@@ -721,6 +721,12 @@ function resampleU8(src, sw, sh, tw, th) {
 /** The main subject as an 8-bit tw×th mask (U²-Net on a 320×320 copy). */
 async function subjectBits(tw, th, pv) {
   D.subjectFinal = false;
+  // People and animals first (what Lightroom's Select Subject picks too): the scene AI knows what is a person.
+  if (typeof aiPeopleBits === 'function') {
+    D.aiStatus = 'Finding people…'; render();
+    const people = await aiPeopleBits(pv || S.previewImg, tw, th);
+    if (people) { D.subjectFinal = true; return people; }
+  }
   try {
     const r = await aiRun('subject', scaledCopy(pv || S.previewImg, 320, 320));
     return resampleU8(r.mask, 320, 320, tw, th);
@@ -759,7 +765,11 @@ async function createAiMask(kind) {
   try {
     const pv = S.previewImg, k = 192 / Math.max(pv.w, pv.h), bw = Math.max(8, Math.round(pv.w * k)), bh = Math.max(8, Math.round(pv.h * k));
     let bits;
-    if (kind === 'sky') {
+    const aiSky = kind === 'sky' && typeof aiSkyBits === 'function' ? await aiSkyBits(pv, bw, bh) : null;
+    if (aiSky) {
+      bits = aiSky;
+      if (!bits.some(v => v > 128)) { toast('No sky found in this photo'); return; }
+    } else if (kind === 'sky') {
       let subj = null;
       try { subj = await subjectBits(bw, bh); } catch (_) { /* the sky works without the subject model too */ }
       const small = pixelsOf(imgToCanvas({ w: pv.w, h: pv.h, buf: pv.buf }), bw, bh);

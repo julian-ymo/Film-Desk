@@ -147,8 +147,12 @@
   const F = 1.3; // focal length in units of half the long edge (about a 35 mm-equivalent view)
   const DEG = Math.PI / 180;
   /** Output → source mapping for the settings [s] on a w×h picture. */
+  // Vertical / Horizontal sliders: gentle around 0 (fine control for small leans), up to 24° at ±100.
+  // (Was a straight 0.3° per step, which made small corrections jump.)
+  const sliderDeg = v => Math.sign(v) * 24 * Math.pow(Math.min(100, Math.abs(v)) / 100, 1.6);
+  M.perspSliderDeg = sliderDeg;
   function perspMap(s, w, h) {
-    const tv = clamp(s.uv + s.v * 0.3, -40, 40) * DEG, th = clamp(s.uh + s.h * 0.3, -40, 40) * DEG, tr = -(s.ur + s.rot / 10) * DEG;
+    const tv = clamp(s.uv + sliderDeg(s.v), -40, 40) * DEG, th = clamp(s.uh + sliderDeg(s.h), -40, 40) * DEG, tr = -(s.ur + s.rot / 10) * DEG;
     const cx = Math.cos(tv), sx = Math.sin(tv), cy = Math.cos(th), sy = Math.sin(th), cr = Math.cos(tr), sr = Math.sin(tr);
     // R = Rx(tv) · Ry(th)
     const R = [cy, 0, sy, sx * sy, cx, -sx * cy, -cx * sy, sx, cx * cy];
@@ -779,7 +783,7 @@
         const pa = F * dx / dz, pb = F * dy / dz;
         out[0] = pa * cr - pb * sr; out[1] = pa * sr + pb * cr;
       };
-      const p1 = [0, 0], p2 = [0, 0], LIM = (8 * DEG) * (8 * DEG);
+      const p1 = [0, 0], p2 = [0, 0], LIM = (20 * DEG) * (20 * DEG); // strongly leaning lines still count (was 8°)
       let c = 0, n = 0;
       for (const q of pts) {
         if (q.vert ? !useV : !useH) continue;
@@ -812,7 +816,8 @@
       const base = cost(r, 0, 0, true, false);
       if (cost(r, v, 0, true, false) > base * 0.85) v = 0;
       if (hh && cost(r, v, hh, false, true) > cost(r, v, 0, false, true) * 0.85) hh = 0;
-      if (mode === 'auto') { v *= 0.85; hh *= 0.5; }
+      // Auto: buildings fully upright (it barely corrected before), sideways perspective only partly, as Lightroom.
+      if (mode === 'auto') { hh *= 0.6; }
     }
     const round1 = x => Math.round(x * 10) / 10;
     return { r: round1(r), v: round1(v), h: round1(hh), found: true };

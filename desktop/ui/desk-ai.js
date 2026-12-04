@@ -21,6 +21,54 @@ function toTensor(img, S, norm) {
   for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const v = px[i * 4 + c] / 255; t[c * n + i] = norm ? (v - norm[0][c]) / norm[1][c] : v; }
   return t;
 }
+// ------------------------------------------------------------------ Scene AI (sky, people)
+// UperNet ConvNeXt-small trained on ADE20K: what each pixel IS (sky, person, animal, building, wall…), unlike the
+// "most eye-catching object" models. Select Sky uses its sky; Select Subject and Subject Perspective use its people
+// and animals when there are any. Runs natively in the AI process; ~0.5 s on a graphics card.
+const sceneCache = { key: null, res: null };
+/** → { w, h, classes, probs: Float32Array (K × h × w) } for the picture (cached for the same picture). */
+async function sceneProbs(pv) {
+  if (sceneCache.key === pv && sceneCache.res) return sceneCache.res;
+  const inf = await nativeAI();
+  if (!inf.models || !inf.models.scene) throw { code: 'NOMODEL' };
+  const k = 768 / Math.max(pv.w, pv.h), W = Math.max(64, Math.round(pv.w * k / 32) * 32), H = Math.max(64, Math.round(pv.h * k / 32) * 32);
+  const r = await nativeRun('scene', [{ dims: [1, 3, H, W], data: toTensorWH(pv, W, H, [IMAGENET_MEAN, IMAGENET_STD]) }]);
+  const o = r.outputs[r.names[0]];
+  const classes = (typeof aiManifest !== 'undefined' && aiManifest && aiManifest.models && aiManifest.models.scene && aiManifest.models.scene.classes) || ['sky', 'person', 'animal', 'building', 'wall', 'tree', 'car'];
+  const res = { w: o.dims[3], h: o.dims[2], classes, probs: o.data };
+  sceneCache.key = pv; sceneCache.res = res;
+  return res;
+}
+/** Probability of the given classes (summed) as an 8-bit tw×th mask with a firm but soft edge. */
+function sceneBits(sc, names, tw, th) {
+  const n = sc.w * sc.h, m = new Uint8Array(n);
+  const planes = names.map(c => sc.classes.indexOf(c)).filter(i => i >= 0);
+  for (let i = 0; i < n; i++) {
+    let p = 0; for (const c of planes) p += sc.probs[c * n + i];
+    m[i] = Math.round(255 * Math.min(1, Math.max(0, (p - 0.3) / 0.4)));
+  }
+  return resampleU8(m, sc.w, sc.h, tw, th);
+}
+const share = bits => { let k = 0; for (let i = 0; i < bits.length; i++) if (bits[i] > 128) k++; return k / bits.length; };
+/** The sky as an 8-bit tw×th mask, or null when the scene model is not in this build. */
+async function aiSkyBits(pv, tw, th) {
+  try { return sceneBits(await sceneProbs(pv), ['sky'], tw, th); } catch (e) { if (e && e.code === 'NOMODEL') return null; throw e; }
+}
+/** People (and animals) as an 8-bit tw×th mask; null when there are none (≥ 0.3 % of the picture) or no model. */
+async function aiPeopleBits(pv, tw, th) {
+  let sc;
+  try { sc = await sceneProbs(pv); } catch (e) { if (e && e.code === 'NOMODEL') return null; throw e; }
+  const bits = sceneBits(sc, ['person', 'animal'], tw, th);
+  return share(bits) >= 0.003 ? bits : null;
+}
+
+/** RGBA picture → [1,3,H,W] float tensor data (stretched to W×H), optional normalisation. */
+function toTensorWH(img, W, H, norm) {
+  const px = pixelsOf(imgToCanvas(img.buf ? img : { w: img.w, h: img.h, buf: img.data.buffer }), W, H).data, n = W * H, t = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const v = px[i * 4 + c] / 255; t[c * n + i] = norm ? (v - norm[0][c]) / norm[1][c] : v; }
+  return t;
+}
+
 /** BiRefNet (1024×1024) → 8-bit tw×th subject mask. */
 async function birefnetBits(tw, th, pv) {
   const S2 = 1024, r = await nativeRun('birefnet', [{ dims: [1, 3, S2, S2], data: toTensor(pv, S2, [IMAGENET_MEAN, IMAGENET_STD]) }]);

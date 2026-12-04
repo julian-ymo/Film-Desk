@@ -2,7 +2,7 @@
   "name": "lumora-film",
   "productName": "Lumora Film",
   "version": "1.4.0",
-  "description": "Lumora Film \u2014 film-style photo editor for Windows and Mac",
+  "description": "Lumora Film — film-style photo editor for Windows and Mac",
   "author": "julian-ymo",
   "homepage": "https://julian-ymo.github.io/lumora-film",
   "private": true,
@@ -26,7 +26,7 @@
   "build": {
     "appId": "com.lumorafilm.desktop",
     "productName": "Lumora Film",
-    "copyright": "\u00a9 julian-ymo",
+    "copyright": "© julian-ymo",
     "directories": {
       "output": "dist",
       "buildResources": "resources"
@@ -44,6 +44,7 @@
       "!web/README.md",
       "!web/sw.js",
       "ai-native.js",
+      "ai-host.js",
       "ext-edit.js",
       "heic.js",
       "heic-worker.js",
@@ -133,7 +134,9 @@
       "node_modules/onnxruntime-node/**",
       "node_modules/libheif-js/**",
       "heic-worker.js",
-      "ai/**"
+      "ai/**",
+      "ai-host.js",
+      "ai-native.js"
     ]
   }
 }

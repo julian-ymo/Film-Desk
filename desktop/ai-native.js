@@ -7,7 +7,7 @@ const path = require('path');
 // ONNX Runtime is native code and cannot read inside app.asar: the models are shipped unpacked (asarUnpack ai/**).
 const AI_DIR = path.join(__dirname, 'ai').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
 let ort = null, manifest = null, loadError = '';
-const sessions = new Map();
+const sessions = new Map(), usedBy = {};
 function runtime() {
   if (ort || loadError) return ort;
   try { ort = require('onnxruntime-node'); } catch (e) { loadError = e.message; }
@@ -20,8 +20,8 @@ function readManifest() {
 /** Which models can run natively. */
 function info() {
   const m = readManifest(), r = runtime(), out = {};
-  for (const id of ['birefnet', 'lama', 'nafnet', 'nafnet64', 'clip']) out[id] = !!(r && m.models && m.models[id] && fs.existsSync(path.join(AI_DIR, m.models[id].file)));
-  return { runtime: !!r, error: loadError, models: out };
+  for (const id of ['birefnet', 'lama', 'nafnet', 'nafnet64', 'clip', 'scene']) out[id] = !!(r && m.models && m.models[id] && fs.existsSync(path.join(AI_DIR, m.models[id].file)));
+  return { runtime: !!r, error: loadError, models: out, providers: Object.assign({}, usedBy) };
 }
 async function session(id, gpu) {
   const key = id + (gpu ? ':gpu' : '');
@@ -31,8 +31,10 @@ async function session(id, gpu) {
   const file = path.join(AI_DIR, m.file);
   const providers = gpu ? (process.platform === 'win32' ? [['dml', 'cpu']] : process.platform === 'darwin' ? [['coreml', 'cpu']] : []) : [];
   let s = null;
+  // Windows: DirectML on adapter 0, which is the high-performance graphics card (NVIDIA / AMD) because main.js sets
+  // Windows' per-app graphics preference for Lumora Film before this process starts. Mac: Core ML.
   for (const ep of providers.concat([['cpu']])) {
-    try { s = await ort.InferenceSession.create(file, { executionProviders: ep, graphOptimizationLevel: 'all' }); break; } catch (_) { s = null; }
+    try { s = await ort.InferenceSession.create(file, { executionProviders: ep, graphOptimizationLevel: 'all' }); usedBy[id] = ep[0]; break; } catch (_) { s = null; }
   }
   if (!s) throw new Error('could not load ' + id);
   sessions.set(key, s);

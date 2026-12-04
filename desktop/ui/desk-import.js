@@ -331,15 +331,18 @@ async function runImport(plan) {
         const file = new File([await r.blob()], newName, { lastModified: p.mtime || Date.now() });
         const items = await addToLibrary([file], recipe, null, base + i + 1);
         if (items[0]) { const L = libOf(items[0]); if (origPath) L.path = origPath; if (o.keywords && o.keywords.length) L.kw = Array.from(new Set(L.kw.concat(o.keywords))); storeItem(items[0]); }
-        // An unedited JPEG looks exactly like its grid thumbnail: reuse it so the Library shows it at once.
-        if (!p.raw && !recipe && items[0]) {
-          try { const t = await fetch('__preview/' + encodeURIComponent(p.id)); if (t.ok) { items[0].thumb = await t.blob(); storeItem(items[0]); } } catch (_) { }
+        // Show the photo in the Library at once with the thumbnail already made for the card view: an unedited JPEG
+        // looks exactly like it; a RAW shows its camera preview first and gets Lumora's own render later, when the
+        // app is idle (upgradeThumbs) — 261 RAWs used to stay blank for about 10 minutes while each was developed.
+        if (!recipe && items[0]) {
+          try { const t = await fetch('__preview/' + encodeURIComponent(p.id)); if (t.ok) { items[0].thumb = await t.blob(); if (p.raw) items[0].thumbEmbedded = true; storeItem(items[0]); } } catch (_) { }
         }
         added.push(...items);
       } catch (_) { failed++; }
     }
   } finally { D.importing = null; }
   if (o.pairs && added.length > 1) autoStack(added, { pairs: true, bursts: false });
+  upgradeThumbs();
   // Show the new photos in the Library, selected.
   S.selection = new Set(added.map(it => it.id));
   D.libAnchor = added.length ? added[0].id : null;
@@ -357,6 +360,42 @@ async function runImport(plan) {
     refreshSources(true);
   }
 }
+/** RAW photos imported with their camera preview as thumbnail get Lumora's own render, one at a time, only when
+ *  nothing else is happening (no import, no thumbnails waiting, the editor not busy), so the app stays quick. */
+let upgrading = false;
+async function upgradeThumbs() {
+  if (upgrading) return;
+  upgrading = true;
+  try {
+    for (;;) {
+      await new Promise(r => setTimeout(r, 1500));
+      if (D.importing || thumbBusy || thumbQueue.length || S.batchProgress) continue;
+      const it = S.studio.find(x => x.thumbEmbedded && x.thumb && !S.missing.has(x.id));
+      if (!it) break;
+      try {
+        const { img } = await decodeBlob(it.blob, STUDIO_THUMB_EDGE * 1.5);
+        let cv = null;
+        await W.run('thumbs', { type: 'thumbs', img: packImg(img), list: [it.params || M.defaults()], detail: true }, [img.data.buffer], m => { cv = imgToCanvas(m.img); });
+        if (!cv || !itemById(it.id)) continue;
+        const k = Math.min(1, STUDIO_THUMB_EDGE / Math.max(cv.width, cv.height)), out = document.createElement('canvas');
+        out.width = Math.round(cv.width * k); out.height = Math.round(cv.height * k);
+        const g = out.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, out.width, out.height);
+        const blob = await new Promise(r => out.toBlob(r, 'image/jpeg', 0.85));
+        if (!it.thumbEmbedded) continue; // edited meanwhile: the editor made a fresh thumbnail already
+        it.thumb = blob; it.thumbEmbedded = false; storeItem(it);
+        const prev = S.thumbs.get(it.id);
+        S.thumbs.set(it.id, URL.createObjectURL(blob));
+        if (prev) URL.revokeObjectURL(prev);
+        updateStudioCell(it.id);
+      } catch (_) { it.thumbEmbedded = false; }
+    }
+  } finally { upgrading = false; }
+}
+setTimeout(upgradeThumbs, 8000); // also picks up photos left from the last session
+// An edit makes a fresh thumbnail of its own: that photo needs no upgrade any more.
+const refreshThumbEngine = refreshThumb;
+refreshThumb = function (id) { const it = itemById(id); if (it) it.thumbEmbedded = false; return refreshThumbEngine(id); };
+
 /** Files dropped, pasted or opened go straight into the Library (and get selected there). */
 async function importDropped(files) {
   const list = [];

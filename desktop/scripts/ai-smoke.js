@@ -14,13 +14,14 @@ const FEEDS = {
   nafnet: [[1, 3, 256, 256]],
   nafnet64: [[1, 3, 256, 256]],
   clip: [[1, 3, 224, 224]],
+  scene: [[1, 3, 512, 768]],
   yunet: [[1, 3, 640, 640]],
 };
 (async () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(AI, 'manifest.json'), 'utf8'));
   // The big models run natively (onnxruntime-node) in their own process: onnxruntime-web and -node share one
   // backend registry, so they must not be loaded together.
-  const BIG = new Set(['birefnet', 'lama', 'nafnet', 'nafnet64', 'clip']);
+  const BIG = new Set(['birefnet', 'lama', 'nafnet', 'nafnet64', 'clip', 'scene']);
   let nativeOk = false;
   try { require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'ai-smoke-native.js')], { stdio: 'inherit', timeout: 25 * 60000 }); nativeOk = true; }
   catch (e) { console.log('[native] smoke run failed:', e.message); }

@@ -1,7 +1,7 @@
 // Lumora Film for Windows and Mac.
 // A desktop window around the Lumora web editor (bundled in ./web at build time),
 // so the desktop, web and Android versions share one film engine.
-const { app, BrowserWindow, Menu, protocol, shell, dialog, ipcMain, clipboard, nativeImage } = require('electron');
+const { app, BrowserWindow, Menu, protocol, shell, dialog, ipcMain, clipboard, nativeImage, utilityProcess } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -40,6 +40,38 @@ let openId = 0;
 // ---------------------------------------------------------------- single instance + "Open with"
 // A second copy (e.g. "Open with" while Lumora is open) hands its files to the first one and stops at once.
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+
+// ---------------------------------------------------------------- graphics card
+// Laptops with two graphics chips (Intel + NVIDIA / AMD) gave Lumora the slow built-in one: the editor's GPU pass and
+// the AI ran on Intel UHD. Chromium is told to use the high-performance chip, and on Windows Lumora Film is given the
+// "High performance" graphics preference (Settings › System › Display › Graphics) unless the user already chose
+// one there — that also makes it the first card DirectML sees for the AI. Settings › Performance can turn it off.
+function gpuPreference() {
+  let cfg = {};
+  try { cfg = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'desk-config.json'), 'utf8')); } catch (_) { }
+  return cfg.gpuPower !== 'saving';
+}
+const HIGH_GPU = gpuPreference();
+if (HIGH_GPU) app.commandLine.appendSwitch('force_high_performance_gpu');
+function windowsGpuPreference(high) {
+  if (process.platform !== 'win32' || !app.isPackaged) return null;
+  const { execFileSync } = require('child_process');
+  const KEY = 'HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences', exe = process.execPath;
+  let current = '';
+  try { current = (execFileSync('reg', ['query', KEY, '/v', exe], { encoding: 'utf8', windowsHide: true, timeout: 5000 }).match(/GpuPreference=(\d)/) || [])[1] || ''; } catch (_) { }
+  const want = high ? '2' : '1';
+  // Only set it when it is not there, or when Lumora set it earlier (the user's own choice in Windows wins).
+  let ours = false;
+  try { ours = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'desk-config.json'), 'utf8')).gpuPrefSet === true; } catch (_) { }
+  if (current && !ours) return current;
+  if (current !== want) {
+    try { execFileSync('reg', ['add', KEY, '/v', exe, '/t', 'REG_SZ', '/d', 'GpuPreference=' + want + ';', '/f'], { windowsHide: true, timeout: 5000 }); } catch (_) { return current; }
+    try { const f = path.join(app.getPath('userData'), 'desk-config.json'); let c = {}; try { c = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { } c.gpuPrefSet = true; fs.writeFileSync(f, JSON.stringify(c)); } catch (_) { }
+  }
+  return want;
+}
+let gpuPrefNow = null;
+try { gpuPrefNow = windowsGpuPreference(HIGH_GPU); } catch (_) { }
 app.on('second-instance', (_e, argv) => {
   queueOpen(photoArgs(argv));
   if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
@@ -773,6 +805,26 @@ async function smokeTest() {
       clearInterval(lagTimer);
       o.mainLagMs = lagMax;
     }
+    // Scene AI in the app: sky found in a sky photo and not on its white rocket (the white walls taken for sky),
+    // a person found in a portrait — through the same functions Select Sky / Select Subject use.
+    try {
+      const url = f => 'data:image/jpeg;base64,' + fs.readFileSync(path.join(FIXTURES, f)).toString('base64');
+      o.scene = JSON.parse(await win.webContents.executeJavaScript(`(async () => {
+        const load = async u => { const b = await createImageBitmap(await (await fetch(u)).blob()); const c = document.createElement('canvas'); c.width = b.width; c.height = b.height;
+          const g = c.getContext('2d'); g.drawImage(b, 0, 0); return { w: c.width, h: c.height, buf: g.getImageData(0, 0, c.width, c.height).data.buffer }; };
+        const t0 = performance.now();
+        const sky = await aiSkyBits(await load(${JSON.stringify(url('sky-nasa.jpg'))}), 192, 128);
+        const ms = Math.round(performance.now() - t0);
+        const people = await aiPeopleBits(await load(${JSON.stringify(url('face-exif.jpg'))}), 160, 160);
+        if (!sky) return JSON.stringify({ error: 'no scene model' });
+        let top = 0, nTop = 0, rocket = 0, nR = 0;
+        for (let y = 0; y < 128; y++) for (let x = 0; x < 192; x++) { const v = sky[y * 192 + x] > 128;
+          if (y < 64) { top += v; nTop++; }
+          if (y > 128 * 0.4 && y < 128 * 0.85 && x > 192 * 0.485 && x < 192 * 0.515) { rocket += v; nR++; } }
+        let p = 0; if (people) for (const v of people) p += v > 128;
+        return JSON.stringify({ skyTop: +(top / nTop).toFixed(2), skyOnRocket: +(rocket / Math.max(1, nR)).toFixed(2), people: people ? +(p / people.length).toFixed(2) : 0, ms });
+      })()`, true));
+    } catch (e) { o.scene = { error: String(e.message || e) }; }
     // Photo grids with more photos than fit must scroll, not squeeze the rows (photos piled up on a 267-photo card).
     o.grid = JSON.parse(await win.webContents.executeJavaScript(`(() => {
       const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:900px;height:500px;display:flex;flex-direction:column;z-index:-1;visibility:hidden';
@@ -786,7 +838,7 @@ async function smokeTest() {
     o.csp = smokeCsp.slice(0, 5);
     // The native AI (onnxruntime-node) inside the real app: the CLIP image encoder once.
     try {
-      const inf = aiNative.info();
+      const inf = await aiNative.info();
       if (inf.models.clip) { const t0 = Date.now(); const c = await aiNative.run('clip', [{ dims: [1, 3, 224, 224], data: new Float32Array(3 * 224 * 224).fill(0.1) }]); o.native = { clip: c.outputs[c.names[0]].dims.join('x'), ms: Date.now() - t0 }; }
       else o.native = { skipped: inf.error || 'no model' };
       // AI Denoise "Best" (NAFNet width64) on a flat grey tile with noise: the result must be cleaner and keep the grey.
@@ -804,11 +856,12 @@ async function smokeTest() {
     const raw16ok = o.raw16 && !o.raw16.error && o.raw16.levels > 300 && o.raw16.tiff;
     const faceOk = o.face && !o.face.error && o.face.found >= 1 && o.face.yunet >= 1;
     const heicOk = o.heic.length > 0 && o.heic.every(t => t.ok);
+    const sceneOk = o.scene && !o.scene.error && o.scene.skyTop > 0.6 && o.scene.skyOnRocket < 0.2 && o.scene.people > 0.2;
     const gridOk = o.grid && o.grid.cell > 50 && o.grid.rowGap >= 0 && o.grid.scroll > 3000;
     const realOk = !o.real || (o.real.length > 0 && o.real.every(t => t.ok) && o.mainLagMs < 1500);
     const native = o.native || {};
     const nativeOk = !native.error && !native.skipped && !!native.clip && !!(native.nafnet64 && native.nafnet64.ok);
-    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && faceOk && nativeOk && raw16ok && heicOk && realOk && gridOk && !o.csp.length && /^\d+\.\d+\.\d+$/.test(o.version);
+    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && faceOk && nativeOk && raw16ok && heicOk && realOk && gridOk && sceneOk && !o.csp.length && /^\d+\.\d+\.\d+$/.test(o.version);
     out(ok ? 'PASSED' : 'FAILED');
     clearTimeout(timer); app.exit(ok ? 0 : 1);
   } catch (e) { out('ERROR ' + (e && e.message || e)); clearTimeout(timer); app.exit(1); }
@@ -816,7 +869,33 @@ async function smokeTest() {
 
 ipcMain.handle('app-version', () => app.getVersion());
 // Offline AI, native (big models).
-const aiNative = require('./ai-native.js');
+// The big AI runs in its own process (ai-host.js), so the window never waits on it.
+let aiProc = null, aiSeq = 0;
+const aiJobs = new Map();
+function aiHost() {
+  if (aiProc) return aiProc;
+  const file = path.join(__dirname, 'ai-host.js').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+  aiProc = utilityProcess.fork(file, [], { serviceName: 'Lumora Film AI', stdio: 'inherit' });
+  aiProc.on('message', m => {
+    const j = aiJobs.get(m && m.id);
+    if (!j) return;
+    aiJobs.delete(m.id);
+    if (m.error) j.no(new Error(m.error)); else j.ok(m.r);
+  });
+  aiProc.on('exit', code => {
+    for (const j of aiJobs.values()) j.no(new Error('The AI stopped unexpectedly (' + code + ')'));
+    aiJobs.clear(); aiProc = null;
+  });
+  return aiProc;
+}
+const aiCall = (cmd, args) => new Promise((ok, no) => { const id = ++aiSeq; aiJobs.set(id, { ok, no }); aiHost().postMessage({ id, cmd, args }); });
+const aiNative = { info: () => aiCall('info', []), run: (id, feeds, opts) => aiCall('run', [id, feeds, opts || {}]) };
+ipcMain.handle('gpu:pref', () => ({ high: HIGH_GPU, windows: gpuPrefNow }));
+ipcMain.handle('gpu:setPref', (_e, high) => {
+  setDeskConfig({ gpuPower: high ? 'high' : 'saving' });
+  try { windowsGpuPreference(!!high); } catch (_) { }
+  return { restart: true };
+});
 ipcMain.handle('ai:info', () => aiNative.info());
 ipcMain.handle('ai:run', async (_e, id, feeds, opts) => { try { return await aiNative.run(String(id), feeds, opts || {}); } catch (e) { return { error: String(e && e.message || e) }; } });
 // "Edit in…" (external editors: Settings › External editors).

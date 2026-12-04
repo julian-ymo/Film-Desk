@@ -31,6 +31,18 @@ D.settingsBuilders.perf = () => {
   if (!D.gpuInfo && D.set.gpu !== false) gpuRefresh();
   const [sub, rows] = gpuPerfOrig();
   rows[0] = setTog('GPU speed-up', 'Uses the graphics card for the heavy steps and the AI when it can · ' + gpuStatus(), 'gpu', () => { gpuBroadcast(); D.gpuInfo = null; gpuRefresh(); });
+  // Which graphics card: laptops with two (Intel + NVIDIA / AMD) use the fast one unless set to save power.
+  if (DESK && DESK.gpuPref) {
+    if (!D.gpuPref) DESK.gpuPref().then(p => { D.gpuPref = p || { high: true }; if (D.settingsPage === 'perf') render(); });
+    if (!D.aiProviders && DESK.aiInfo) DESK.aiInfo().then(i => { D.aiProviders = (i && i.providers) || {}; if (D.settingsPage === 'perf') render(); });
+    const pr = D.aiProviders || {}, used = Object.values(pr);
+    const aiOn = used.includes('dml') ? 'DirectML (graphics card)' : used.includes('coreml') ? 'Core ML (graphics card / Neural Engine)' : used.length ? 'the processor' : 'not started yet';
+    rows.splice(1, 0, setRow('Graphics card', 'Laptops with two graphics chips: use the fast one (NVIDIA / AMD) or the power-saving one (Intel). Takes effect after a restart. AI now runs on ' + aiOn + '.',
+      seg([[true, 'High performance'], [false, 'Power saving']], D.gpuPref ? D.gpuPref.high : true, async v => {
+        await DESK.gpuSetPref(v); D.gpuPref = { high: v };
+        toast('Restart Lumora Film to switch the graphics card'); render();
+      })));
+  }
   return [sub, rows];
 };
 (function gpuStart() { if (W.main) gpuBroadcast(); else setTimeout(gpuStart, 500); })();

@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const AI = path.join(__dirname, '..', 'ai');
-const FEEDS = { birefnet: [[1, 3, 1024, 1024]], lama: [[1, 3, 512, 512], [1, 1, 512, 512]], nafnet: [[1, 3, 256, 256]], nafnet64: [[1, 3, 256, 256]], clip: [[1, 3, 224, 224]] };
+const FEEDS = { birefnet: [[1, 3, 1024, 1024]], lama: [[1, 3, 512, 512], [1, 1, 512, 512]], nafnet: [[1, 3, 256, 256]], nafnet64: [[1, 3, 256, 256]], clip: [[1, 3, 224, 224]], scene: [[1, 3, 512, 768]] };
 (async () => {
   const file = path.join(AI, 'manifest.json'), manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
   let ortn;

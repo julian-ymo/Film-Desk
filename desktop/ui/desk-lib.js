@@ -37,7 +37,7 @@ const libOf = it => (it.lib && it.lib.v === LIB_VERSION ? it.lib : (it.lib = lib
 // The web engine's storeItem/loadStudio know nothing about `lib`: replace them with versions that keep it.
 // eslint-disable-next-line no-global-assign
 storeItem = function (it) {
-  return DB.put({ id: it.id, name: it.name, added: it.added, params: it.params ? M.toJson(it.params) : null, blob: it.blob, thumb: it.thumb || null, raw: !!it.raw, lib: libOf(it) })
+  return DB.put({ id: it.id, name: it.name, added: it.added, params: it.params ? M.toJson(it.params) : null, blob: it.blob, thumb: it.thumb || null, thumbEmbedded: !!it.thumbEmbedded, raw: !!it.raw, lib: libOf(it) })
     .catch(() => toast('Could not save to the Library storage — the disk may be full'));
 };
 // eslint-disable-next-line no-global-assign
@@ -47,7 +47,7 @@ loadStudio = async function () {
   all.sort((a, b) => b.added - a.added);
   let migrated = 0;
   S.studio = all.map(it => {
-    const x = { id: it.id, name: it.name, added: it.added, params: it.params ? M.fromJson(it.params) : null, blob: it.blob, thumb: it.thumb || null, raw: !!it.raw, lib: it.lib || null };
+    const x = { id: it.id, name: it.name, added: it.added, params: it.params ? M.fromJson(it.params) : null, blob: it.blob, thumb: it.thumb || null, thumbEmbedded: !!it.thumbEmbedded, raw: !!it.raw, lib: it.lib || null };
     if (!x.lib || x.lib.v !== LIB_VERSION) { libOf(x); migrated++; x.migrate = true; }
     return x;
   });

@@ -52,6 +52,13 @@ function onKey(e) {
   // Sliders keep their arrow keys.
   if (e.target.closest && e.target.closest('.d-sl') && /^arrow/.test(k)) return;
   if (S.tab === 'Crop' && /^arrow/.test(k)) return;
+  // Crop tool open (as in Lightroom): Esc cancels the crop changes and closes it, Enter keeps them.
+  if (D.module === 'pro' && D.open.has('pro:crop') && !mod && (k === 'escape' || k === 'enter')) {
+    e.preventDefault();
+    const onT = typeof toggleMode === 'function' ? toggleMode : null;
+    if (k === 'escape') secCancel('pro:crop', onT); else secClose('pro:crop', onT);
+    return;
+  }
   const ks = keyString(e);
   if (ks && runShortcut(ks)) { e.preventDefault(); return; }
   // Keys that are not in the shortcut map.

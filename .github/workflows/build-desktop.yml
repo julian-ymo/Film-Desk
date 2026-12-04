@@ -85,6 +85,39 @@ jobs:
             nafnet64-out/NAFNet-LICENSE.txt
           retention-days: 1
 
+  # Scene AI (Select Sky / Subject, Subject Perspective): UperNet ConvNeXt-small on ADE20K (MIT), exported to ONNX
+  # and checked on two test photos (scripts/segment/convert.py). Cached while the script and photos are unchanged.
+  scene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: scene-out
+          key: scene-${{ hashFiles('desktop/scripts/segment/convert.py', 'desktop/scripts/fixtures/sky-nasa.jpg', 'desktop/scripts/fixtures/face-exif.jpg') }}
+      - uses: actions/setup-python@v5
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          python-version: '3.11'
+      - name: Export the scene model to ONNX
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          pip install --quiet torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet numpy==1.26.4 onnx==1.17.0 onnxruntime==1.20.1 transformers==4.46.3 pillow==11.0.0
+          python desktop/scripts/segment/convert.py scene-out desktop/scripts/fixtures
+      - name: Show result
+        run: ls -la scene-out && cat scene-out/scene.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: scene
+          path: |
+            scene-out/scene-upernet-convnext-small.onnx
+            scene-out/scene.json
+          retention-days: 1
+
   # HEIC test picture for the app's self-test (libheif's own encoder, as Android phones and other cameras write them).
   heic-sample:
     runs-on: ubuntu-latest
@@ -165,7 +198,7 @@ jobs:
         run: node scripts/real-check.js
 
   build:
-    needs: [raw16, nafnet64, heic-sample, real-samples, real-check]
+    needs: [raw16, nafnet64, scene, heic-sample, real-samples, real-check]
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
@@ -233,6 +266,11 @@ jobs:
         continue-on-error: true
         with:
           name: nafnet64
+          path: desktop/ai
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: scene
           path: desktop/ai
 
       # Offline AI: onnxruntime-web (WebAssembly) and the small models, checked once in Node.

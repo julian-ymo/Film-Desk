@@ -110,6 +110,19 @@ async function download(url, dest, min) {
       console.log('nafnet64: ' + (size / 1e6).toFixed(1) + ' MB sha256=' + hash + ' weights sha256=' + (rep.weights && rep.weights.sha256));
     }
   } else console.log('nafnet64: NOT AVAILABLE (the nafnet64 job made no model)');
+  // Scene model (Select Sky / Subject, Subject Perspective): UperNet ConvNeXt-small ADE20K, made by the scene job.
+  const sc = path.join(AI, 'scene-upernet-convnext-small.onnx');
+  manifest.models.scene = null;
+  if (fs.existsSync(sc)) {
+    let rep = {}; try { rep = JSON.parse(fs.readFileSync(path.join(AI, 'scene.json'), 'utf8')); } catch (_) { }
+    const hash = sha256(sc), size = fs.statSync(sc).size;
+    if (rep.sha256 && rep.sha256 !== hash) { console.log('scene: SHA-256 differs from the export report — not used'); fs.unlinkSync(sc); }
+    else {
+      manifest.models.scene = { file: 'scene-upernet-convnext-small.onnx', size, sha256: hash, from: 'exported in CI from ' + (rep.source || 'openmmlab/upernet-convnext-small'),
+        classes: rep.classes, mean: rep.mean, std: rep.std, checks: rep.checks };
+      console.log('scene: ' + (size / 1e6).toFixed(1) + ' MB sha256=' + hash + ' ' + JSON.stringify(rep.checks || {}));
+    }
+  } else console.log('scene: NOT AVAILABLE (the scene job made no model)');
   try { manifest.clipText = await require('./clip-keywords.js')(AI); } catch (e) { console.log('clip keywords failed:', e.message); manifest.clipText = null; }
   try { manifest.lensfun = await require('./fetch-lensfun.js')(); } catch (e) { console.log('lensfun failed:', e.message); manifest.lensfun = null; }
   fs.writeFileSync(path.join(AI, 'manifest.json'), JSON.stringify(manifest, null, 2));

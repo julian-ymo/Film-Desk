@@ -418,7 +418,19 @@ function exportCards(items) {
       s.watermark ? h('div', { class: 'd-row', style: { gap: '12px', alignItems: 'flex-start' } },
         h('div', { class: 'd-col d-grow', style: { gap: '8px', minWidth: 0 } },
           seg([['text', 'Text'], ['logo', 'Logo']], e.wmType || 'text', v => upD({ wmType: v })),
-          (e.wmType || 'text') === 'text' ? kv('Text', (() => { const t = h('input', { class: 'd-input d-grow', value: s.wmText, maxlength: 80, placeholder: '© Your name', 'aria-label': 'Watermark text' }); t.addEventListener('change', () => { setExpS({ wmText: t.value.slice(0, 80) }); render(); }); return t; })())
+          (e.wmType || 'text') === 'text' ? kv('Text', (() => { const t = h('input', { class: 'd-input d-grow', value: s.wmText, maxlength: 80, placeholder: '© Your name', 'aria-label': 'Watermark text' });
+            // The preview follows the typing (it used to wait until the field lost focus); the field keeps its focus.
+            let wmTimer = 0;
+            t.addEventListener('input', () => {
+              clearTimeout(wmTimer);
+              wmTimer = setTimeout(() => {
+                setExpS({ wmText: t.value.slice(0, 80) });
+                const old = document.querySelector('.d-exprev[data-wm]');
+                if (old) { const nu = watermarkPreview(items[0]); nu.setAttribute('data-wm', '1'); old.replaceWith(nu); }
+              }, 150);
+            });
+            t.addEventListener('change', () => { clearTimeout(wmTimer); setExpS({ wmText: t.value.slice(0, 80) }); render(); });
+            return t; })())
             : kv('Logo', h('span', { class: 'd-mono d-muted d-grow' }, e.wmLogo ? 'logo added' : 'none'), h('button', { class: 'd-btn', onclick: chooseWmLogo }, 'Choose…')),
           settingSlider('Size', 'wmSize', 1, 15, 4, v => Math.round(v) + '%'),
           settingSlider('Opacity', 'wmOpacity', 5, 100, 80, v => Math.round(v) + '%'),
@@ -426,7 +438,7 @@ function exportCards(items) {
             h('button', { title: l, 'aria-label': l, 'aria-pressed': String(s.wmPos === i), onclick: () => up({ wmPos: i }),
               style: { width: '26px', height: '18px', borderRadius: '4px', background: s.wmPos === i ? 'var(--d-amber)' : 'var(--d-field)' } })))),
           (e.wmType || 'text') === 'text' ? kv('Colour', seg(M.WATERMARK_COLORS.map((l, i) => [i, l]), s.wmColor, v => up({ wmColor: v }))) : null),
-        watermarkPreview(items[0])) : null]),
+        (() => { const c = watermarkPreview(items[0]); c.setAttribute('data-wm', '1'); return c; })()) : null]),
     expCard('after', 'After Export', e.after === 'show' ? 'Show in folder' : 'Do nothing', () => [
       seg([['show', 'Show in folder'], ['none', 'Do nothing']], e.after, v => upD({ after: v }))]),
   ];

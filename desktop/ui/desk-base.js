@@ -101,7 +101,9 @@ function header() {
   const hasPhotos = S.studio.length > 0;
   const nav = [['import', 'Import'], ['qmenu', 'Q Menu'], ['pro', 'Pro Edit'], ['export', 'Export']];
   const go = m => {
-    if ((m === 'qmenu' || m === 'pro') && S.currentId == null) return openInEditor(firstSelectedOrFirst(), m);
+    // From the Library, Q Menu / Pro Edit (and D) open the photo selected there, not the one edited before.
+    if ((m === 'qmenu' || m === 'pro') && (S.currentId == null || (D.module === 'import' && S.selection.size > 0 && firstSelectedOrFirst() !== S.currentId)))
+      return openInEditor(firstSelectedOrFirst(), m);
     if (m === 'export' && D.module === 'import' && S.selection.size) S.exportTargets = S.studio.filter(it => S.selection.has(it.id)).map(it => it.id);
     else if (m === 'export' && D.module !== 'import') S.exportTargets = [];
     setModule(m);
@@ -123,6 +125,8 @@ function headInfo() {
 }
 function updateHeadInfo() { const el = document.querySelector('.d-headinfo'); if (el) el.textContent = headInfo(); }
 function firstSelectedOrFirst() {
+  // The photo last clicked in the Library when it is selected (as Lightroom's "active" photo), else the first selected.
+  if (D.libAnchor != null && S.selection.has(D.libAnchor) && itemById(D.libAnchor)) return D.libAnchor;
   const sel = S.studio.find(it => S.selection.has(it.id));
   return (sel || S.studio[0] || {}).id;
 }
@@ -246,8 +250,8 @@ function dSection(o) {
   const confirm = SCREEN_OF[D.module] === 'editor' && typeof confirmRow === 'function' && !o.noConfirm;
   if (open && confirm) secSnapshot(o.id);
   const toggle = () => {
-    // Closing by the title counts as Done.
-    if (open && confirm) return secClose(o.id, o.onToggle);
+    // Closing by the title without pressing Done cancels this section's unconfirmed changes (Done keeps them).
+    if (open && confirm) return secCancel(o.id, o.onToggle);
     open ? D.open.delete(o.id) : D.open.add(o.id); saveOpen();
     if (!open && confirm) { delete D.secSnap[o.id]; secSnapshot(o.id); }
     if (o.onToggle) o.onToggle(!open);
