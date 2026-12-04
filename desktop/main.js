@@ -773,6 +773,16 @@ async function smokeTest() {
       clearInterval(lagTimer);
       o.mainLagMs = lagMax;
     }
+    // Photo grids with more photos than fit must scroll, not squeeze the rows (photos piled up on a 267-photo card).
+    o.grid = JSON.parse(await win.webContents.executeJavaScript(`(() => {
+      const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:900px;height:500px;display:flex;flex-direction:column;z-index:-1;visibility:hidden';
+      const g = document.createElement('div'); g.className = 'd-grid';
+      for (let i = 0; i < 300; i++) { const c = document.createElement('div'); c.className = 'd-cell'; g.appendChild(c); }
+      box.appendChild(g); document.body.appendChild(box);
+      const a = g.children[0].getBoundingClientRect(), cols = getComputedStyle(g).gridTemplateColumns.split(' ').length, b = g.children[cols].getBoundingClientRect();
+      const r = { cell: Math.round(a.height), rowGap: Math.round(b.top - a.bottom), scroll: g.scrollHeight };
+      box.remove(); return JSON.stringify(r);
+    })()`, true));
     o.csp = smokeCsp.slice(0, 5);
     // The native AI (onnxruntime-node) inside the real app: the CLIP image encoder once.
     try {
@@ -794,10 +804,11 @@ async function smokeTest() {
     const raw16ok = o.raw16 && !o.raw16.error && o.raw16.levels > 300 && o.raw16.tiff;
     const faceOk = o.face && !o.face.error && o.face.found >= 1 && o.face.yunet >= 1;
     const heicOk = o.heic.length > 0 && o.heic.every(t => t.ok);
+    const gridOk = o.grid && o.grid.cell > 50 && o.grid.rowGap >= 0 && o.grid.scroll > 3000;
     const realOk = !o.real || (o.real.length > 0 && o.real.every(t => t.ok) && o.mainLagMs < 1500);
     const native = o.native || {};
     const nativeOk = !native.error && !native.skipped && !!native.clip && !!(native.nafnet64 && native.nafnet64.ok);
-    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && faceOk && nativeOk && raw16ok && heicOk && realOk && !o.csp.length && /^\d+\.\d+\.\d+$/.test(o.version);
+    const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && faceOk && nativeOk && raw16ok && heicOk && realOk && gridOk && !o.csp.length && /^\d+\.\d+\.\d+$/.test(o.version);
     out(ok ? 'PASSED' : 'FAILED');
     clearTimeout(timer); app.exit(ok ? 0 : 1);
   } catch (e) { out('ERROR ' + (e && e.message || e)); clearTimeout(timer); app.exit(1); }

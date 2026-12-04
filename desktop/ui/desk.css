@@ -56,7 +56,9 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 .d-kbd { font-family: var(--d-mono); opacity: .65; margin-left: 4px; }
 
 /* photo grid */
-.d-grid { flex: 1; padding: 14px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; align-content: start; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3A3A3E transparent; }
+/* grid-auto-rows: max-content — without it, once the photos don't fit, the rows were squeezed into the window's height
+   and the photos piled on top of each other (striped grid on a 267-photo card). */
+.d-grid { flex: 1; padding: 14px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; align-content: start; grid-auto-rows: max-content; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3A3A3E transparent; }
 .d-cell { position: relative; aspect-ratio: 3 / 2; border-radius: 4px; overflow: hidden; background: #26262A; outline-offset: 2px; }
 .d-cell img, .d-cell canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
 .d-cell.sel { outline: 2px solid rgba(242,163,58,.75); }
@@ -201,7 +203,7 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 
 /* export */
 .d-exp { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.d-expgrid { flex: 1; padding: 16px 18px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-content: start; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3A3A3E transparent; }
+.d-expgrid { flex: 1; padding: 16px 18px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-content: start; grid-auto-rows: max-content; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3A3A3E transparent; }
 .d-card { background: var(--d-panel); border: 1px solid var(--d-line); border-radius: 10px; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
 .d-card > button.h { font-weight: 600; text-align: left; display: flex; gap: 8px; }
 .d-card > button.h .s { flex: 1; text-align: right; font-weight: 400; color: var(--d-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
