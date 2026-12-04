@@ -1,8 +1,9 @@
 # Build step (GitHub Actions, Linux): the "scene" AI model for Select Sky, Select Subject and Subject Perspective.
 # UperNet + ConvNeXt-small trained on ADE20K (150 kinds of things: sky, person, animal, building, wall, …),
 # openmmlab/upernet-convnext-small on Hugging Face, MIT licence. Exported to ONNX with only what the app needs:
-#   input  pixel_values [1, 3, H, W]  (RGB 0..1, ImageNet mean/std; H and W multiples of 32)
-#   output probs        [1, K, H, W]  (probability of each class in CLASSES, same size as the input)
+#   input  pixel_values [1, 3, 768, 768]  (RGB 0..1, ImageNet mean/std; the photo fitted in, centred, the rest 0 —
+#                                          the pyramid pooling of UperNet only exports at a fixed size)
+#   output probs        [1, K, 768, 768]  (probability of each class in CLASSES)
 # and checked: ONNX ≈ PyTorch, people found in a portrait, sky found (and NOT on a white rocket) in a sky photo.
 # Usage: python convert.py <output folder> <fixtures folder>
 import hashlib, json, os, sys, time
@@ -50,24 +51,30 @@ class Scene(torch.nn.Module):
 net = Scene(model, idx).eval()
 
 
-def tensor(path, long=768):
+S = 768
+
+
+def tensor(path):
+    """The photo fitted into S×S, centred (as the app does) → (tensor, (x0, y0, w, h))."""
     im = Image.open(path).convert('RGB')
-    k = long / max(im.size)
-    w, h = max(32, round(im.size[0] * k / 32) * 32), max(32, round(im.size[1] * k / 32) * 32)
-    a = (np.asarray(im.resize((w, h), Image.BILINEAR), dtype=np.float32) / 255 - MEAN) / STD
-    return torch.from_numpy(a.transpose(2, 0, 1)[None].astype(np.float32))
+    k = S / max(im.size)
+    w, h = max(8, round(im.size[0] * k)), max(8, round(im.size[1] * k))
+    x0, y0 = (S - w) // 2, (S - h) // 2
+    a = np.zeros((S, S, 3), np.float32)
+    a[y0:y0 + h, x0:x0 + w] = (np.asarray(im.resize((w, h), Image.BILINEAR), dtype=np.float32) / 255 - MEAN) / STD
+    return torch.from_numpy(a.transpose(2, 0, 1)[None].copy()), (x0, y0, w, h)
 
 
-x = tensor(os.path.join(FIX, 'sky-nasa.jpg'))
+x, box = tensor(os.path.join(FIX, 'sky-nasa.jpg'))
 with torch.no_grad():
     ref = net(x).numpy()
 torch.onnx.export(net, x, ONNX_FILE, opset_version=17, input_names=['pixel_values'], output_names=['probs'],
-                  dynamic_axes={'pixel_values': {2: 'h', 3: 'w'}, 'probs': {2: 'h', 3: 'w'}}, do_constant_folding=True)
+                  do_constant_folding=True)
 
 import onnxruntime as ort  # noqa: E402
 s = ort.InferenceSession(ONNX_FILE, providers=['CPUExecutionProvider'])
 rep = {'model': 'UperNet ConvNeXt-small (ADE20K)', 'source': 'huggingface.co/' + NAME, 'licence': 'MIT',
-       'classes': CLASSES, 'ade_index': idx, 'mean': MEAN, 'std': STD, 'checks': {}}
+       'classes': CLASSES, 'ade_index': idx, 'mean': MEAN, 'std': STD, 'size': S, 'checks': {}}
 t0 = time.time()
 got = s.run(None, {'pixel_values': x.numpy()})[0]
 rep['checks']['onnx_vs_torch_maxdiff'] = float(np.abs(got - ref).max())
@@ -75,13 +82,15 @@ rep['checks']['cpu_ms_768'] = round((time.time() - t0) * 1000)
 assert rep['checks']['onnx_vs_torch_maxdiff'] < 1e-3, rep
 
 # Sky photo: lots of sky; the white rocket in the middle is not sky.
-sky = got[0, CLASSES.index('sky')]
+x0, y0, bw, bh = box
+sky = got[0, CLASSES.index('sky'), y0:y0 + bh, x0:x0 + bw]
 H, W = sky.shape
 rep['checks']['sky_top_half'] = float((sky[: H // 2] > 0.5).mean())
 rocket = sky[int(H * 0.40):int(H * 0.85), int(W * 0.485):int(W * 0.515)]
 rep['checks']['sky_on_rocket'] = float((rocket > 0.5).mean())
 # Portrait: a person, little sky.
-y = s.run(None, {'pixel_values': tensor(os.path.join(FIX, 'face-exif.jpg')).numpy()})[0]
+t2, (a0, b0, aw, ah) = tensor(os.path.join(FIX, 'face-exif.jpg'))
+y = s.run(None, {'pixel_values': t2.numpy()})[0][:, :, b0:b0 + ah, a0:a0 + aw]
 rep['checks']['person_in_portrait'] = float((y[0, CLASSES.index('person')] > 0.5).mean())
 rep['checks']['sky_in_portrait'] = float((y[0, CLASSES.index('sky')] > 0.5).mean())
 print(json.dumps(rep, indent=2))

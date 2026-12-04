@@ -31,11 +31,19 @@ async function sceneProbs(pv) {
   if (sceneCache.key === pv && sceneCache.res) return sceneCache.res;
   const inf = await nativeAI();
   if (!inf.models || !inf.models.scene) throw { code: 'NOMODEL' };
-  const k = 768 / Math.max(pv.w, pv.h), W = Math.max(64, Math.round(pv.w * k / 32) * 32), H = Math.max(64, Math.round(pv.h * k / 32) * 32);
-  const r = await nativeRun('scene', [{ dims: [1, 3, H, W], data: toTensorWH(pv, W, H, [IMAGENET_MEAN, IMAGENET_STD]) }]);
-  const o = r.outputs[r.names[0]];
+  // The model takes 768×768: the photo is fitted in, centred (keeping its shape), and the answer cut back out.
+  const S2 = 768, k = S2 / Math.max(pv.w, pv.h), w = Math.max(8, Math.round(pv.w * k)), h2 = Math.max(8, Math.round(pv.h * k));
+  const x0 = (S2 - w) >> 1, y0 = (S2 - h2) >> 1;
+  const px = pixelsOf(imgToCanvas(pv.buf ? pv : { w: pv.w, h: pv.h, buf: pv.data.buffer }), w, h2).data, n = S2 * S2, t = new Float32Array(3 * n);
+  for (let y = 0; y < h2; y++) for (let x = 0; x < w; x++) {
+    const o = (y * w + x) * 4, i = (y + y0) * S2 + x + x0;
+    for (let c = 0; c < 3; c++) t[c * n + i] = (px[o + c] / 255 - IMAGENET_MEAN[c]) / IMAGENET_STD[c];
+  }
+  const r = await nativeRun('scene', [{ dims: [1, 3, S2, S2], data: t }]);
+  const o = r.outputs[r.names[0]], K = o.dims[1], all = o.data, probs = new Float32Array(K * w * h2);
+  for (let c = 0; c < K; c++) for (let y = 0; y < h2; y++) probs.set(all.subarray(c * n + (y + y0) * S2 + x0, c * n + (y + y0) * S2 + x0 + w), c * w * h2 + y * w);
   const classes = (typeof aiManifest !== 'undefined' && aiManifest && aiManifest.models && aiManifest.models.scene && aiManifest.models.scene.classes) || ['sky', 'person', 'animal', 'building', 'wall', 'tree', 'car'];
-  const res = { w: o.dims[3], h: o.dims[2], classes, probs: o.data };
+  const res = { w, h: h2, classes, probs };
   sceneCache.key = pv; sceneCache.res = res;
   return res;
 }
