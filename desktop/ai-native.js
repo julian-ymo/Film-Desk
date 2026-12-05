@@ -41,8 +41,20 @@ async function session(id, gpu) {
   return s;
 }
 /** feeds: { name: { type: 'float32', dims, data: Float32Array } } (or an array in input order). */
+// Models the graphics card could load but not run (DirectML rejected one of their layers): CPU from then on.
+const gpuBad = new Set();
 async function run(id, feeds, opts = {}) {
-  const s = await session(id, !!opts.gpu);
+  const gpu = !!opts.gpu && !gpuBad.has(id);
+  try { return await runOn(id, feeds, gpu); } catch (e) {
+    if (!gpu || /NOMODEL|missing input/.test(String(e && e.message))) throw e;
+    // e.g. LaMa on DirectML: "Non-zero status code returned while running MatMul node … The parameter is incorrect".
+    console.warn('[ai] ' + id + ' failed on the graphics card, using the processor: ' + (e && e.message));
+    gpuBad.add(id); sessions.delete(id + ':gpu');
+    const r = await runOn(id, feeds, false); usedBy[id] = 'cpu'; return r;
+  }
+}
+async function runOn(id, feeds, gpu) {
+  const s = await session(id, gpu);
   const t = {};
   const list = Array.isArray(feeds) ? feeds : null;
   s.inputNames.forEach((name, i) => {

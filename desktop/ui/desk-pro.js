@@ -238,9 +238,16 @@ function autoTone() {
   const stride = Math.max(1, Math.floor((data.length >> 2) / 80000)) * 4;
   for (let i = 0; i < data.length; i += stride) { hist[Math.round(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2])]++; n++; }
   const pct = q => { let s = 0; for (let i = 0; i < 256; i++) { s += hist[i]; if (s >= q * n) return i / 255; } return 1; };
-  const lo = pct(0.005), mid = pct(0.5), hi = pct(0.995);
-  const ev = clamp(Math.round(Math.log2(0.42 / Math.max(0.02, mid)) * 3), -6, 6);
-  proUp({ exposureThirds: ev, whites: clamp(Math.round((0.97 - hi) * 150), -60, 60), blacks: clamp(Math.round((0.03 - lo) * 150), -60, 60) });
+  const lo = pct(0.005), mid = pct(0.5), hi = pct(0.995), bright = pct(0.98);
+  // Middle grey towards 0.42, but never so far that the bright parts clip: a dark stage with a lit model (low key)
+  // used to get +2 EV and a blown-out white dress. Brightening is capped where the 98th percentile reaches ~0.93.
+  const evMid = Math.log2(0.42 / Math.max(0.02, mid)), evCap = Math.log2(0.93 / Math.max(0.05, bright));
+  const evStops = evMid > 0 ? Math.max(0, Math.min(evMid, evCap)) : evMid;
+  const ev = clamp(Math.round(evStops * 3), -6, 6), gain = Math.pow(2, ev / 3);
+  // Whites and blacks from the ends as they will be after the exposure change; highlights pulled back a little when
+  // the exposure goes up, so the brightest detail is kept.
+  const hi2 = Math.min(1, hi * gain), lo2 = Math.min(1, lo * gain);
+  proUp({ exposureThirds: ev, highlights: ev > 0 ? clamp(-Math.round(ev * 8), -40, 0) : 0, whites: clamp(Math.round((0.97 - hi2) * 150), -60, 60), blacks: clamp(Math.round((0.03 - lo2) * 150), -60, 60) });
   toast('Auto tone applied', () => undo());
 }
 
@@ -282,7 +289,10 @@ swapCropRatio = (function (orig) {
 })(swapCropRatio);
 function cropSection() {
   const p = S.params;
-  const changed = !M.equals(M.withGeometryOf(p, M.DEF), p);
+  // Only crop, straighten, rotate and flip count here: masks and perspective travel with the geometry too, but a
+  // new mask used to make this section say "Free".
+  const own = M.withDesk(M.withDesk(M.withDesk(p, 'masks', null), 'subj', null), 'persp', null);
+  const changed = !M.equals(M.withGeometryOf(own, M.DEF), own);
   return dSection({ id: 'pro:crop', title: 'Crop & Straighten', onToggle: toggleMode,
     summary: changed ? cropChoiceLabel(cropChoiceOf(p), (CROP_CHOICES.find(c => c[0] === cropChoiceOf(p)) || [, M.ratioLabel(p.aspect, p.aspectFlip)])[1], p) + (Math.abs(p.straighten) > 0.05 ? ' · ' + signedDeg(p.straighten) : '') + (p.rotation ? ' · ' + p.rotation + '°' : '') + (p.flipH ? ' · flipped' : '') : 'Original',
     changed, onReset: resetCrop,
@@ -718,6 +728,23 @@ function resampleU8(src, sw, sh, tw, th) {
   }
   return out;
 }
+/** Of all the people the scene AI found, only the main ones: where BiRefNet (the salient, in-focus subject) agrees.
+ *  A runway model is picked without the audience behind her. Falls back to all people when BiRefNet is missing or
+ *  finds no person (then the salient thing is not a person and the people mask is the better answer). */
+async function mainPeople(people, tw, th, pv) {
+  let sal = null;
+  try { const inf = typeof nativeAI === 'function' ? await nativeAI() : null; if (inf && inf.models && inf.models.birefnet) { D.aiStatus = 'Finding the main subject…'; render(); sal = await birefnetBits(tw, th, pv); } } catch (_) { sal = null; }
+  if (!sal) return people;
+  // People grown by ~1.5 % of the width, so hair and loose clothes that BiRefNet traces are kept.
+  const r = Math.max(1, Math.round(tw * 0.015)), grown = new Uint8Array(tw * th), tmp = new Uint8Array(tw * th);
+  for (let y = 0; y < th; y++) { let q = []; const row = y * tw; for (let x = 0; x < tw + r; x++) { if (x < tw) { while (q.length && people[row + q[q.length - 1]] <= people[row + x]) q.pop(); q.push(x); } while (q.length && q[0] < x - 2 * r) q.shift(); const ox = x - r; if (ox >= 0 && ox < tw) tmp[row + ox] = q.length ? people[row + q[0]] : 0; } }
+  for (let x = 0; x < tw; x++) { let q = []; for (let y = 0; y < th + r; y++) { if (y < th) { while (q.length && tmp[q[q.length - 1] * tw + x] <= tmp[y * tw + x]) q.pop(); q.push(y); } while (q.length && q[0] < y - 2 * r) q.shift(); const oy = y - r; if (oy >= 0 && oy < th) grown[oy * tw + x] = q.length ? tmp[q[0] * tw + x] : 0; } }
+  const out = new Uint8Array(tw * th); let kept = 0, salN = 0;
+  for (let i = 0; i < out.length; i++) { if (sal[i] > 128) salN++; if (grown[i] > 64) { out[i] = sal[i]; if (sal[i] > 128) kept++; } }
+  // BiRefNet's subject is mostly not a person (a bouquet, a car): keep all the people.
+  if (!salN || kept < salN * 0.35 || kept < tw * th * 0.002) return people;
+  return out;
+}
 /** The main subject as an 8-bit tw×th mask (U²-Net on a 320×320 copy). */
 async function subjectBits(tw, th, pv) {
   D.subjectFinal = false;
@@ -725,7 +752,7 @@ async function subjectBits(tw, th, pv) {
   if (typeof aiPeopleBits === 'function') {
     D.aiStatus = 'Finding people…'; render();
     const people = await aiPeopleBits(pv || S.previewImg, tw, th);
-    if (people) { D.subjectFinal = true; return people; }
+    if (people) { D.subjectFinal = true; return mainPeople(people, tw, th, pv || S.previewImg); }
   }
   try {
     const r = await aiRun('subject', scaledCopy(pv || S.previewImg, 320, 320));

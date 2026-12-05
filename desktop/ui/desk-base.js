@@ -104,7 +104,7 @@ function header() {
     // From the Library, Q Menu / Pro Edit (and D) open the photo selected there, not the one edited before.
     if ((m === 'qmenu' || m === 'pro') && (S.currentId == null || (D.module === 'import' && S.selection.size > 0 && firstSelectedOrFirst() !== S.currentId)))
       return openInEditor(firstSelectedOrFirst(), m);
-    if (m === 'export' && D.module === 'import' && S.selection.size) S.exportTargets = S.studio.filter(it => S.selection.has(it.id)).map(it => it.id);
+    if (m === 'export' && D.module === 'import' && S.selection.size) S.exportTargets = exportPick(S.studio.filter(it => S.selection.has(it.id))).map(it => it.id);
     else if (m === 'export' && D.module !== 'import') S.exportTargets = [];
     setModule(m);
   };
@@ -272,7 +272,9 @@ function drawPreview() {
   if (!S.previewImg) return;
   if (S.previewCrop) { if (typeof drawCropPhoto === 'function') drawCropPhoto(); return; }
   if (EL.preview) imgToCanvas({ w: S.previewImg.w, h: S.previewImg.h, buf: S.previewImg.buf }, EL.preview);
-  if (S.origImg && EL.orig && EL.orig._key !== S.origKey) { imgToCanvas(S.origImg, EL.orig); EL.orig._key = S.origKey; }
+  // Redrawn when the original picture itself changes: its geometry key alone is the same for two untouched photos,
+  // so Before / After used to keep showing the previous photo.
+  if (S.origImg && EL.orig && (EL.orig._key !== S.origKey || EL.orig._img !== S.origImg)) { imgToCanvas(S.origImg, EL.orig); EL.orig._key = S.origKey; EL.orig._img = S.origImg; }
   const c = document.querySelector('.d-stage .center'); if (c) c.remove();
   if (typeof layoutStage === 'function') layoutStage();
   updateBusy();

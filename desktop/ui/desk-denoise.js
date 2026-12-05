@@ -76,12 +76,13 @@ function dnHasGpu() {
 function dnMsPerMP(q) {
   const gpu = dnHasGpu() === true, sp = dnSpeeds(), key = g => (g ? ':gpu' : ':cpu');
   const mine = sp[q + key(gpu)], other = sp[(q === 'best' ? 'fast' : 'best') + key(gpu)];
-  // Fast is about 3× quicker than Best (a quarter of the work, but smaller tiles): never shown slower than Best.
+  // Measured on a laptop RTX 3050: Fast ≈ 2.5 s/MP, Best ≈ 17 s/MP (about 7× slower: four times the work per pixel
+  // in bigger tiles). Never shown slower than Best / faster than Fast.
   if (mine && other) return q === 'fast' ? Math.min(mine, other / 2) : Math.max(mine, other * 2);
   if (mine) return mine;
-  if (other) return q === 'fast' ? other / 3 : other * 3;
-  // Not measured on this computer yet: a typical graphics card (Best on 40 MP ≈ 2.5 min), else the build's processor.
-  if (gpu) return q === 'best' ? 3800 : 1300;
+  if (other) return q === 'fast' ? other / 7 : other * 7;
+  // Not measured on this computer yet: a typical laptop graphics card (Best on 40 MP ≈ 11 min), else the build's processor.
+  if (gpu) return q === 'best' ? 17000 : 2500;
   dnLoadManifest();
   const m = dnManifest && dnManifest.models && dnManifest.models[DN_MODEL[q]], ms = m && m.native && m.native.runMs;
   return ms ? ms / (256 * 256 / 1e6) : q === 'best' ? 40000 : 13000; // the build measures one 256 px tile
@@ -171,7 +172,9 @@ function dnTileOk(inp, out, tw, th, pw, n) {
   return cnt === 0 || (sum / cnt < 0.08 && far / cnt < 0.02);
 }
 function dnProgText(run) {
-  const left = run.done ? (Date.now() - run.t0) / run.done * (run.total - run.done) : 0;
+  // The first tile also loads the model onto the graphics card, so the rate is measured from the second tile on.
+  if (run.done === 1 && !run.t1) run.t1 = Date.now();
+  const left = run.done > 1 && run.t1 ? (Date.now() - run.t1) / (run.done - 1) * (run.total - run.done) : run.done ? (Date.now() - run.t0) / run.done * (run.total - run.done) : 0;
   return 'Cleaning ' + run.done + ' of ' + run.total + (run.q === 'fast' ? ' (Fast)' : ' (Best)') + '…' + (run.done ? ' · ' + dnTime(left).replace('about ', '') + ' left' : '');
 }
 /** Reopens the photo so the editor uses the (un)cleaned picture, keeping the edits. */
@@ -181,13 +184,22 @@ function dnShownQ(d) { return d.q === 'fast' || d.q === 'best' ? d.q : d.on ? 'f
 async function setDenoise(o, final) {
   const cur = Object.assign({ on: false, amount: 60 }, (S.params.desk && S.params.desk.dn) || {}), next = Object.assign({}, cur, o);
   next.q = o.q || dnShownQ(cur);
-  if (next.on && (o.on || o.q) && !(await dnGet(dnKey(S.currentId, next.q)))) { const ok = await runDenoise(next.q); if (!ok) return; next.q = ok; }
+  // One run at a time: developing the RAW takes a few seconds before the progress shows, and a second click in
+  // that gap used to start a second run on top of the first.
+  if (next.on && (o.on || o.q) && !(await dnGet(dnKey(S.currentId, next.q)))) {
+    if (D.dn || D.dnBusy) return;
+    D.dnBusy = { q: next.q }; render();
+    let ok;
+    try { ok = await runDenoise(next.q); } finally { D.dnBusy = null; render(); }
+    if (!ok) return; next.q = ok;
+  }
   updateParams(FDM.withDesk(S.params, 'dn', next.on ? next : null));
   if (final) { commit(); refreshEditor(); dnReload(); }
 }
 function denoiseRows() {
   const d = Object.assign({ on: false, amount: 60 }, (S.params.desk && S.params.desk.dn) || {}), q = dnShownQ(d), gpu = dnHasGpu();
   if (D.dn) return [h('div', { class: 'd-row', style: { gap: '8px' } }, h('span', { class: 'd-note d-amber d-grow', id: 'dnprog' }, dnProgText(D.dn)), h('button', { class: 'd-btn', onclick: () => { D.dn.cancel = true; } }, 'Stop'))];
+  if (D.dnBusy) return [h('div', { class: 'd-row', style: { gap: '8px' } }, h('span', { class: 'd-note d-amber d-grow', id: 'dnprog' }, 'Preparing the full-size photo for AI Denoise (' + (D.dnBusy.q === 'fast' ? 'Fast' : 'Best') + ')…'))];
   const mp = Math.round(dnMP());
   const qNote = gpu === false && !d.q && !D.dnQ
     ? 'Fast suggested — no graphics card for the AI on this computer · Fast ' + dnEstimate('fast') + ', Best ' + dnEstimate('best') + ' for this ' + mp + ' MP photo'

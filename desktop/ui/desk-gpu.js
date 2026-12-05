@@ -34,7 +34,8 @@ D.settingsBuilders.perf = () => {
   // Which graphics card: laptops with two (Intel + NVIDIA / AMD) use the fast one unless set to save power.
   if (DESK && DESK.gpuPref) {
     if (!D.gpuPref) DESK.gpuPref().then(p => { D.gpuPref = p || { high: true }; if (D.settingsPage === 'perf') render(); });
-    if (!D.aiProviders && DESK.aiInfo) DESK.aiInfo().then(i => { D.aiProviders = (i && i.providers) || {}; if (D.settingsPage === 'perf') render(); });
+    // Asked again each time the page is opened (at most every 3 s): the AI may have started since the last look.
+    if (DESK.aiInfo && !(D.aiProvidersAt > Date.now() - 3000)) { D.aiProvidersAt = Date.now(); DESK.aiInfo().then(i => { const pr = (i && i.providers) || {}; const ch = JSON.stringify(pr) !== JSON.stringify(D.aiProviders || {}); D.aiProviders = pr; if (ch && D.settingsPage === 'perf') render(); }); }
     const pr = D.aiProviders || {}, used = Object.values(pr);
     const aiOn = used.includes('dml') ? 'DirectML (graphics card)' : used.includes('coreml') ? 'Core ML (graphics card / Neural Engine)' : used.length ? 'the processor' : 'not started yet';
     rows.splice(1, 0, setRow('Graphics card', 'Laptops with two graphics chips: use the fast one (NVIDIA / AMD) or the power-saving one (Intel). Takes effect after a restart. AI now runs on ' + aiOn + '.',

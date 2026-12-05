@@ -628,8 +628,8 @@ function libraryPanel() {
         h('div', { class: 'd-note' }, (M.BUILT_IN_PRESETS.find(p => p.name === D.quickPreset) || M.BUILT_IN_PRESETS[1]).detail + ' · saved to ' + (D.exportDir || 'Pictures/Lumora Film')),
         S.batchProgress ? h('div', { class: 'd-progress' }, h('div', { id: 'qexbar', style: { width: (D.quickPct || 0) + '%' } })) : null,
         h('button', { class: 'd-btn amber', id: 'qexbtn', disabled: !n || S.exporting, onclick: () => quickExport() },
-          S.batchProgress || (n > 1 ? 'Export ' + n + ' photos' : 'Export photo')),
-        h('button', { class: 'd-btn outline', disabled: !n, onclick: () => { S.exportTargets = sel.map(it => it.id); setModule('export'); } }, 'More export settings…'))));
+          S.batchProgress || (exportPick(sel).length > 1 ? 'Export ' + exportPick(sel).length + ' photos' : 'Export photo')),
+        h('button', { class: 'd-btn outline', disabled: !n, onclick: () => { S.exportTargets = exportPick(sel).map(it => it.id); setModule('export'); } }, 'More export settings…'))));
 }
 /** PHOTO INFO: file, camera, lens, settings, date and size of the first selected photo (can be hidden). */
 D.infoOpen = LS.get('desk.infoOpen', true);
@@ -707,7 +707,7 @@ function rateLabelCard(sel) {
 }
 /** Exports the selection with a quick preset straight into the export folder. */
 async function quickExport() {
-  const items = selectedItems();
+  const items = exportPick(selectedItems());
   if (!items.length || S.exporting) return;
   const pr = M.BUILT_IN_PRESETS.find(p => p.name === D.quickPreset) || M.BUILT_IN_PRESETS[1];
   const settings = M.presetApply(pr, S.exportSettings);

@@ -450,6 +450,18 @@ function collectionGroups() {
 // ------------------------------------------------------------------ stacks
 D.openStacks = new Set(); // stacks opened one by one (clicking their ▣ badge)
 const stackMembers = id => S.studio.filter(it => libOf(it).stack === id);
+/** For export: a camera RAW + JPG pair in one stack is one photo, so only one file is exported — the edited one, else
+ *  the RAW (Lumora's own render with the camera's film simulation). Other stacks and single photos are unchanged. */
+function exportPick(items) {
+  const base = it => String(it.name || '').replace(/\.[^.]+$/, '').toLowerCase(), isRaw = it => !!it.raw || /\.(raf|dng|cr2|cr3|nef|arw|orf|rw2|pef|srw)$/i.test(it.name || '');
+  const groups = new Map(), out = [];
+  for (const it of items) { const st = libOf(it).stack; const k = st != null ? st + '|' + base(it) : null; if (k == null) { out.push(it); continue; } if (!groups.has(k)) { groups.set(k, []); out.push(k); } groups.get(k).push(it); }
+  return out.map(x => {
+    if (typeof x !== 'string') return x;
+    const g = groups.get(x); if (g.length < 2) return g[0];
+    return g.find(it => it.params && !isRaw(it)) && !g.some(it => it.params && isRaw(it)) ? g.find(it => it.params && !isRaw(it)) : (g.find(isRaw) || g[0]);
+  });
+}
 function stackSelected(items = libTargets()) {
   if (items.length < 2) { toast('Select two or more photos to stack'); return; }
   const id = newId('k'), top = items[0];

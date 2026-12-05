@@ -219,11 +219,23 @@ async function checkForUpdates(manual) {
     const u = getUpdater();
     u.autoDownload = true;
     u.removeAllListeners('update-downloaded');
+    u.removeAllListeners('download-progress');
+    // Progress on the taskbar button and in the window title, so a long download is visibly working.
+    u.on('download-progress', p => {
+      if (!win || win.isDestroyed()) return;
+      const pct = Math.max(0, Math.min(100, p.percent || 0));
+      win.setProgressBar(pct / 100);
+      win.setTitle(`Lumora Film — downloading update ${Math.round(pct)}%`);
+    });
     u.once('update-downloaded', info => {
+      if (win && !win.isDestroyed()) { win.setProgressBar(-1); win.setTitle('Lumora Film'); }
       dialog.showMessageBox(win, { type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1,
         message: `Lumora Film ${info.version} is ready`, detail: 'Restart to finish updating. Your photos, recipes and settings are kept.' })
-        .then(r => { if (r.response === 0) u.quitAndInstall(); });
+        // Silent install (no setup wizard) and start the new version afterwards. An install made "for all users"
+        // in Program Files still needs one Windows admin prompt; a per-user install needs none.
+        .then(r => { if (r.response === 0) u.quitAndInstall(true, true); });
     });
+    u.autoInstallOnAppQuit = true;
     try {
       const r = await u.checkForUpdates();
       if (manual && (!r || !r.updateInfo || !versionNewer(r.updateInfo.version, app.getVersion()))) {
