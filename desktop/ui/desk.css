@@ -270,7 +270,12 @@ html, body { background: var(--d-bg) !important; color: var(--d-text); font-fami
 
 /* Photo info + keywords */
 .d-info { display: grid; grid-template-columns: 64px 1fr; gap: 5px 10px; font-size: 12px; }
-.d-info span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Values wrap onto a second line instead of being cut off (long lens names, exposure, file names). */
+.d-info span { min-width: 0; overflow-wrap: anywhere; }
+.d-info span.d-muted { white-space: nowrap; }
+.d-btnkey { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+.d-btnkey > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-btnkey .d-kbd { flex: none; }
 .d-info .d-mono { font-size: 11px; color: var(--d-soft); }
 .d-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .d-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--d-chip); border-radius: 12px; padding: 3px 9px; font-size: 12px; }

@@ -652,8 +652,10 @@ function buildMenu() {
 }
 
 function createWindow() {
+  // The window comes back as it was left: maximised (also the first time), or at its last size and place.
+  const ws = windowState.read();
   win = new BrowserWindow({
-    width: 1400, height: 900, minWidth: 960, minHeight: 640,
+    width: ws.width || 1400, height: ws.height || 900, x: ws.x, y: ws.y, minWidth: 960, minHeight: 640,
     backgroundColor: '#0B0B0C', title: 'Lumora Film', show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
@@ -664,7 +666,8 @@ function createWindow() {
       if (/Content Security Policy|Content-Security-Policy/i.test(String(msg))) smokeCsp.push(String(msg).slice(0, 200));
     });
     win.webContents.once('did-finish-load', () => setTimeout(smokeTest, 3000));
-  } else win.once('ready-to-show', () => win.show());
+  } else win.once('ready-to-show', () => { if (ws.maximized !== false) win.maximize(); if (ws.fullScreen) win.setFullScreen(true); win.show(); });
+  windowState.track(win);
   win.webContents.on('did-finish-load', flushOpen);
   // Settings › Ask before quitting during an export: the page tells us while something must not be cut off.
   win.on('close', e => {
@@ -690,6 +693,35 @@ function createWindow() {
 let smokeStage = 'start'; // which check was running (shown if the test times out)
 const smokeCsp = []; // page messages about the Content Security Policy (blocked files or the "insecure" warning)
 const FIXTURES = process.env.LUMORA_FIXTURES || path.join(__dirname, 'scripts', 'fixtures'); // the build's test pictures (not in the installer)
+// ---------------------------------------------------------------- window size and place (userData/window.json)
+const windowState = {
+  file: () => path.join(app.getPath('userData'), 'window.json'),
+  read() {
+    let st = {};
+    try { st = JSON.parse(fs.readFileSync(this.file(), 'utf8')) || {}; } catch (_) { }
+    // Only a place that is still on one of the screens (a second monitor may be gone).
+    if (st.x != null && st.y != null) {
+      const { screen } = require('electron');
+      const on = screen.getAllDisplays().some(d => { const b = d.workArea; return st.x + 100 > b.x && st.y + 50 > b.y && st.x + 100 < b.x + b.width && st.y + 50 < b.y + b.height; });
+      if (!on) { delete st.x; delete st.y; }
+    }
+    return st;
+  },
+  track(w) {
+    let timer = 0;
+    const save = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!w || w.isDestroyed()) return;
+        const b = w.getNormalBounds();
+        try { fs.writeFileSync(this.file(), JSON.stringify({ x: b.x, y: b.y, width: b.width, height: b.height, maximized: w.isMaximized(), fullScreen: w.isFullScreen() })); } catch (_) { }
+      }, 400);
+    };
+    ['resize', 'move', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen'].forEach(ev => w.on(ev, save));
+    w.on('close', () => { clearTimeout(timer); try { const b = w.getNormalBounds(); fs.writeFileSync(this.file(), JSON.stringify({ x: b.x, y: b.y, width: b.width, height: b.height, maximized: w.isMaximized(), fullScreen: w.isFullScreen() })); } catch (_) { } });
+  },
+};
+
 async function smokeTest() {
   const out = (msg) => process.stdout.write('[smoke] ' + msg + '\n');
   const timer = setTimeout(() => { out('TIMEOUT at: ' + smokeStage); app.exit(2); }, process.env.LUMORA_SMOKE_REAL ? 1500000 : 600000);
@@ -857,6 +889,10 @@ async function smokeTest() {
         const [mi, si] = sd(t), [mo, so] = sd(od);
         o.native.nafnet64 = { dims: d.outputs[d.names[0]].dims.join('x'), ms: Date.now() - t0, noiseIn: +si.toFixed(4), noiseOut: +so.toFixed(4), meanOut: +mo.toFixed(3), ok: so < si * 0.5 && Math.abs(mo - mi) < 0.03 };
       } else o.native.nafnet64 = { skipped: 'not in this build' };
+      // AI Denoise Fast: its model takes exactly the 256 px tiles the app now sends.
+      try { const t0 = Date.now(), d = await aiNative.run('nafnet', [{ dims: [1, 3, 256, 256], data: new Float32Array(3 * 256 * 256).fill(0.5) }], { gpu: true });
+        const v = d.outputs[d.names[0]]; o.native.nafnet = { dims: v.dims.join('x'), ms: Date.now() - t0, ok: v.dims.join('x') === '1x3x256x256' && Number.isFinite(v.data[1000]) }; }
+      catch (e) { o.native.nafnet = { ok: false, error: String(e.message || e).slice(0, 200) }; }
       try { const i2 = await aiNative.info(); o.native.providers = i2.providers; o.native.gpuFallback = aiGpuBroken; } catch (_) { }
     } catch (e) { o.native = { error: String(e.message || e) }; }
     out(JSON.stringify(Object.assign({}, o, { real: o.real ? o.real.filter(t => t.ok).length + ' of ' + o.real.length + ' ok' : undefined })));
@@ -867,7 +903,7 @@ async function smokeTest() {
     const gridOk = o.grid && o.grid.cell > 50 && o.grid.rowGap >= 0 && o.grid.scroll > 3000;
     const realOk = !o.real || (o.real.length > 0 && o.real.every(t => t.ok) && o.mainLagMs < 1500);
     const native = o.native || {};
-    const nativeOk = !native.error && !native.skipped && !!native.clip && !!(native.nafnet64 && native.nafnet64.ok);
+    const nativeOk = !native.error && !native.skipped && !!native.clip && !!(native.nafnet64 && native.nafnet64.ok) && !!(native.nafnet && native.nafnet.ok);
     const ok = o.ui && o.engine && o.subject && !o.subject.error && o.subject.inside > o.subject.outside && faceOk && nativeOk && raw16ok && heicOk && realOk && gridOk && sceneOk && !o.csp.length && /^\d+\.\d+\.\d+$/.test(o.version);
     if (!ok) {
       const why = Object.entries({ ui: o.ui && o.engine, subject: o.subject && !o.subject.error && o.subject.inside > o.subject.outside, face: faceOk, native: nativeOk, raw16: raw16ok,

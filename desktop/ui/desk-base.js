@@ -287,7 +287,11 @@ function updateBusy() {
 function captionText() {
   const it = itemById(S.currentId), p = S.params;
   if (!it) return '';
-  const wb = M.WB_PRESETS[p.wb] ? M.WB_PRESETS[p.wb].label + (M.WB_PRESETS[p.wb].label === 'Kelvin' ? ' ' + p.kelvin + 'K' : '') : '';
+  // The white balance as it really is: preset, then any shift (R/B fine-tune) and Temp / Tint (it said "As Shot" after these).
+  let wb = M.WB_PRESETS[p.wb] ? M.WB_PRESETS[p.wb].label + (M.WB_PRESETS[p.wb].type === 'CUSTOM' || M.WB_PRESETS[p.wb].label === 'Kelvin' ? ' ' + p.kelvin + 'K' : '') : '';
+  const sh = [p.wbShiftR ? (p.wbShiftR > 0 ? 'R+' : 'C+') + Math.abs(p.wbShiftR) : '', p.wbShiftB ? (p.wbShiftB > 0 ? 'B+' : 'Y+') + Math.abs(p.wbShiftB) : '',
+    p.temp ? 'Temp ' + (p.temp > 0 ? '+' : '−') + Math.abs(Math.round(p.temp)) : '', p.tint ? 'Tint ' + (p.tint > 0 ? '+' : '−') + Math.abs(Math.round(p.tint)) : ''].filter(Boolean);
+  if (sh.length) wb += ' (' + sh.join(' ') + ')';
   return [it.name, M.FILM_SIMS[p.sim].name + (p.simStrength < 1 ? ' ' + Math.round(p.simStrength * 100) + '%' : ''), M.DR_OPTIONS[p.dynamicRange] || '', 'WB ' + wb].filter(Boolean).join('  ·  ');
 }
 

@@ -81,6 +81,54 @@
     } catch (_) { }
     return res;
   }
+  // ---------------------------------------------------------------- Fujifilm camera settings (film simulation)
+  // The film simulation the photo was taken with, from Fujifilm's maker notes (in the RAF's embedded JPEG, or a JPG):
+  // tag 0x1401 FilmMode for colour films, tag 0x1003 Saturation for the black-and-white ones (Acros, Monochrome, Sepia).
+  // → index into M.FILM_SIMS, or null when the file is not a Fujifilm one / has no film simulation.
+  const FILM_MODE = { 0x000: 0, 0x100: 0, 0x110: 0, 0x120: 2, 0x130: 0, 0x200: 1, 0x300: 0, 0x400: 1, 0x500: 6, 0x501: 5,
+    0x600: 3, 0x700: 9, 0x800: 7, 0x900: 10, 0xa00: 8, 0xb00: 4 };
+  const MONO = { 0x300: 15, 0x301: 17, 0x302: 16, 0x303: 18, 0x310: 19, 0x500: 11, 0x501: 13, 0x502: 12, 0x503: 14 };
+  function jpegExif(v, start, end) { // → offset of the TIFF header inside the JPEG's APP1 Exif segment, or -1
+    let o = start + 2;
+    while (o + 4 <= end && v.getUint8(o) === 0xff) {
+      const mk = v.getUint8(o + 1), len = v.getUint16(o + 2);
+      if (mk === 0xda || mk === 0xd9) break;
+      if (mk === 0xe1 && v.getUint32(o + 4) === 0x45786966) return o + 10;
+      o += 2 + len;
+    }
+    return -1;
+  }
+  function makerNote(v, t0, end) { // TIFF at t0 → Fujifilm maker note offset, or -1
+    const le = v.getUint16(t0) === 0x4949, u16 = o => v.getUint16(t0 + o, le), u32 = o => v.getUint32(t0 + o, le);
+    const find = (ifdOff, tag) => { const n = u16(ifdOff); for (let i = 0; i < n; i++) { const e = ifdOff + 2 + i * 12; if (u16(e) === tag) return e; } return -1; };
+    const ex = find(u32(4), 0x8769); if (ex < 0) return -1;
+    const mn = find(u32(ex + 8), 0x927c); if (mn < 0) return -1;
+    const at = t0 + u32(mn + 8);
+    if (at + 12 > end) return -1;
+    let sig = ''; for (let k = 0; k < 8; k++) sig += String.fromCharCode(v.getUint8(at + k));
+    return sig === 'FUJIFILM' ? at : -1;
+  }
+  function fujiSettings(buf) {
+    const v = new DataView(buf), end = v.byteLength;
+    let jpg = 0, jend = end;
+    let head = ''; for (let k = 0; k < Math.min(16, end); k++) head += String.fromCharCode(v.getUint8(k));
+    if (head.startsWith('FUJIFILMCCD-RAW')) { jpg = v.getUint32(84); jend = Math.min(end, jpg + v.getUint32(88)); }
+    if (jpg + 4 > end || v.getUint16(jpg) !== 0xffd8) return null;
+    const t0 = jpegExif(v, jpg, jend); if (t0 < 0) return null;
+    const mn = makerNote(v, t0, jend); if (mn < 0) return null;
+    const u16 = o => v.getUint16(mn + o, true), u32 = o => v.getUint32(mn + o, true); // always little-endian, offsets from its start
+    const ifd = u32(8), n = u16(ifd), tags = {};
+    for (let i = 0; i < n && mn + ifd + 2 + i * 12 + 12 <= jend; i++) {
+      const e = ifd + 2 + i * 12, tag = u16(e), type = u16(e + 2);
+      if (type === 3) tags[tag] = u16(e + 8); else if (type === 4) tags[tag] = u32(e + 8);
+    }
+    let sim = null;
+    if (tags[0x1003] != null && MONO[tags[0x1003]] != null) sim = MONO[tags[0x1003]];
+    else if (tags[0x1401] != null && FILM_MODE[tags[0x1401]] != null) sim = FILM_MODE[tags[0x1401]];
+    return { sim, filmMode: tags[0x1401], saturation: tags[0x1003] };
+  }
+  X.fujiSettings = function (buf) { try { return fujiSettings(buf); } catch (_) { return null; } };
+
   X.readExif = function (buf) {
     try { const r = cr3(buf); if (r !== undefined) return r; } catch (_) { }
     const res = base(buf);

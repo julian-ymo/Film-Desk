@@ -147,9 +147,9 @@
   const F = 1.3; // focal length in units of half the long edge (about a 35 mm-equivalent view)
   const DEG = Math.PI / 180;
   /** Output → source mapping for the settings [s] on a w×h picture. */
-  // Vertical / Horizontal sliders: gentle around 0 (fine control for small leans), up to 24° at ±100.
-  // (Was a straight 0.3° per step, which made small corrections jump.)
-  const sliderDeg = v => Math.sign(v) * 24 * Math.pow(Math.min(100, Math.abs(v)) / 100, 1.6);
+  // Vertical / Horizontal sliders: gentle around 0 (fine control for small leans), up to 18° at ±100:
+  // 10 → 0.3°, 25 → 1.5°, 50 → 5°. (Was a straight 0.3° per step, then 24°·x^1.6 — both still too jumpy.)
+  const sliderDeg = v => Math.sign(v) * 18 * Math.pow(Math.min(100, Math.abs(v)) / 100, 1.8);
   M.perspSliderDeg = sliderDeg;
   function perspMap(s, w, h) {
     const tv = clamp(s.uv + sliderDeg(s.v), -40, 40) * DEG, th = clamp(s.uh + sliderDeg(s.h), -40, 40) * DEG, tr = -(s.ur + s.rot / 10) * DEG;
@@ -270,7 +270,7 @@
     if (p.desk && p.desk.subj && M.subjActive(p)) out = E.subjectWarp(out, M.desk(p).subj);
     if (p.desk && p.desk.heal && Array.isArray(p.desk.heal.erase) && p.desk.heal.erase.length && p.cropL != null) {
       if (out === src) out = { w: src.w, h: src.h, data: new Uint8ClampedArray(src.data) };
-      E.applyErase(out, p.desk.heal.erase);
+      E.applyErase(out, p.desk.heal.erase.filter(e => !M.eraseStale(p, e)));
     }
     return out;
   };
@@ -640,9 +640,20 @@
       r: num01(x.r, 0.002, 0.2, 0.02), f: num01(x.f, 0, 100, 50), o: num01(x.o, 0, 100, 100) }));
     const erase = (Array.isArray(o.erase) ? o.erase : []).slice(0, 40).filter(x => x && typeof x.p === 'string' && typeof x.bits === 'string').map(x => ({
       id: String(x.id || '').slice(0, 24), x0: num01(x.x0, 0, 1, 0), y0: num01(x.y0, 0, 1, 0), x1: num01(x.x1, 0, 1, 1), y1: num01(x.y1, 0, 1, 1),
-      p: x.p.slice(0, 600000), bits: x.bits.slice(0, 40000), bw: num01(x.bw, 1, 256, 1) | 0, bh: num01(x.bh, 1, 256, 1) | 0 }));
+      p: x.p.slice(0, 600000), bits: x.bits.slice(0, 40000), bw: num01(x.bw, 1, 256, 1) | 0, bh: num01(x.bh, 1, 256, 1) | 0,
+      ...(typeof x.g === 'string' ? { g: x.g.slice(0, 16) } : {}) }));
     return list.length || erase.length ? (erase.length ? { list, erase } : { list }) : null;
   });
+  // An AI Erase patch is made for the picture as it was framed then (crop, straighten, turns, perspective, lens,
+  // Subject Perspective): its "g" is a short fingerprint of that framing. When the framing changes afterwards the
+  // patch would land on different content (the garbled square on a re-cropped, straightened photo), so it is not
+  // pasted and the AI Erase section asks to redo it.
+  M.geoSig = p => {
+    const d = p.desk || {}, src = JSON.stringify([p.aspect, p.aspectFlip, p.rotation, p.flipH, +p.straighten.toFixed(3), +p.cropL.toFixed(4), +p.cropT.toFixed(4), +p.cropR.toFixed(4), +p.cropB.toFixed(4), d.persp || null, d.lens || null, d.subj || null, d.crop || null]);
+    let h1 = 5381; for (let i = 0; i < src.length; i++) h1 = ((h1 * 33) ^ src.charCodeAt(i)) >>> 0;
+    return h1.toString(36);
+  };
+  M.eraseStale = (p, e) => !!(e && e.g && e.g !== M.geoSig(p));
   // AI Erase patches: JPEG data decoded by the render worker before it renders (E.patches: id → {w, h, data}).
   E.patches = E.patches || new Map();
   /** Pastes the AI Erase results into the photo (after the geometry, before the edits). */
@@ -736,24 +747,28 @@
   /** Finds rotation / vertical / horizontal angles (degrees) that make the photo's lines straight. */
   E.detectUpright = function (src, mode, weightAt) {
     // 1. Small grey copy.
-    const k = Math.min(1, 480 / Math.max(src.w, src.h)), w = Math.max(8, Math.round(src.w * k)), h = Math.max(8, Math.round(src.h * k));
-    const g = new Float32Array(w * h), d = src.data;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const sx = Math.min(src.w - 1, (x / k) | 0), sy = Math.min(src.h - 1, (y / k) | 0), o = (sy * src.w + sx) * 4;
-      g[y * w + x] = 0.2126 * d[o] + 0.7152 * d[o + 1] + 0.0722 * d[o + 2];
-    }
+    // (Averaged over each block, not every n-th pixel: the jagged copy made leaning lines look more upright than they
+    // are, so Auto under-corrected by 15 % even on clean lines.)
+    const k = Math.min(1, 640 / Math.max(src.w, src.h)), w = Math.max(8, Math.round(src.w * k)), h = Math.max(8, Math.round(src.h * k));
+    const g = new Float32Array(w * h), d = src.data, cnt = new Float32Array(w * h);
+    for (let sy = 0; sy < src.h; sy++) { const y = Math.min(h - 1, (sy * k) | 0); for (let sx = 0; sx < src.w; sx++) {
+      const x = Math.min(w - 1, (sx * k) | 0), o = (sy * src.w + sx) * 4, i = y * w + x;
+      g[i] += 0.2126 * d[o] + 0.7152 * d[o + 1] + 0.0722 * d[o + 2]; cnt[i]++;
+    } }
+    for (let i = 0; i < w * h; i++) g[i] /= cnt[i] || 1;
     // 2. Gradients and structure tensor (only clear, straight edges count).
     const gx = new Float32Array(w * h), gy = new Float32Array(w * h);
     for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
       const i = y * w + x;
-      gx[i] = (g[i - w + 1] + 2 * g[i + 1] + g[i + w + 1]) - (g[i - w - 1] + 2 * g[i - 1] + g[i + w - 1]);
-      gy[i] = (g[i + w - 1] + 2 * g[i + w] + g[i + w + 1]) - (g[i - w - 1] + 2 * g[i - w] + g[i - w + 1]);
+      // Scharr kernel: measures edge angles evenly in every direction (Sobel leans small angles towards upright).
+      gx[i] = (3 * g[i - w + 1] + 10 * g[i + 1] + 3 * g[i + w + 1]) - (3 * g[i - w - 1] + 10 * g[i - 1] + 3 * g[i + w - 1]);
+      gy[i] = (3 * g[i + w - 1] + 10 * g[i + w] + 3 * g[i + w + 1]) - (3 * g[i - w - 1] + 10 * g[i - w] + 3 * g[i - w + 1]);
     }
-    const pts = [], R = 2;
+    const pts = [], R = 3;
     const mags = [];
     for (let i = 0; i < w * h; i += 3) mags.push(Math.hypot(gx[i], gy[i]));
     mags.sort((a, b) => a - b);
-    const thr = Math.max(40, mags[Math.floor(mags.length * 0.9)] || 0);
+    const thr = Math.max(160, mags[Math.floor(mags.length * 0.9)] || 0);
     const u = Math.max(w, h) / 2;
     for (let y = R + 1; y < h - R - 1; y += 1) for (let x = R + 1; x < w - R - 1; x += 1) {
       const i = y * w + x, m = Math.hypot(gx[i], gy[i]);
@@ -783,14 +798,16 @@
         const pa = F * dx / dz, pb = F * dy / dz;
         out[0] = pa * cr - pb * sr; out[1] = pa * sr + pb * cr;
       };
-      const p1 = [0, 0], p2 = [0, 0], LIM = (20 * DEG) * (20 * DEG); // strongly leaning lines still count (was 8°)
+      // Robust: an edge counts fully when it is close to straight and fades out when it is far off, so text, branches
+      // and people (edges that never line up) cannot outvote the building's lines (they made Auto give up).
+      const p1 = [0, 0], p2 = [0, 0], S0 = (3 * DEG) * (3 * DEG);
       let c = 0, n = 0;
       for (const q of pts) {
         if (q.vert ? !useV : !useH) continue;
         fwd(q.a, q.b, p1); fwd(q.a + q.tx * 0.01, q.b + q.ty * 0.01, p2);
         const dxv = p2[0] - p1[0], dyv = p2[1] - p1[1], l = Math.hypot(dxv, dyv) || 1;
         const s = q.vert ? dxv / l : dyv / l, dev = s * s;
-        c += q.wgt * Math.min(dev, LIM); n += q.wgt;
+        c += q.wgt * dev / (dev + S0); n += q.wgt;
       }
       return n ? c / n : 0;
     };
@@ -807,15 +824,24 @@
     if (mode === 'level') {
       r = search(t => cost(t, 0, 0, true, true), -15, 15, 0.5);
     } else {
-      for (let round = 0; round < 3; round++) {
-        r = search(t => cost(t, v, hh, useV, useH), -15, 15, 0.5);
-        v = search(t => cost(r, t, hh, true, false), -35, 35, 1);
-        if (mode === 'full' || mode === 'auto') hh = search(t => cost(r, v, t, false, true), -30, 30, 1);
+      // Rotation and vertical together on a grid (one at a time got stuck halfway on busy photos), then finer.
+      const joint = (rLo, rHi, rStep, vLo, vHi, vStep) => {
+        let bc = Infinity;
+        for (let tr = rLo; tr <= rHi + 1e-9; tr += rStep) for (let tv = vLo; tv <= vHi + 1e-9; tv += vStep) {
+          const c = cost(tr, tv, hh, true, useH); if (c < bc) { bc = c; r = tr; v = tv; }
+        }
+      };
+      joint(-15, 15, 1, -35, 35, 1);
+      joint(r - 1, r + 1, 0.25, v - 1, v + 1, 0.25);
+      joint(r - 0.25, r + 0.25, 0.05, v - 0.25, v + 0.25, 0.05);
+      if (mode === 'full' || mode === 'auto') {
+        hh = search(t => cost(r, v, t, false, true), -30, 30, 1);
+        joint(r - 0.5, r + 0.5, 0.1, v - 0.5, v + 0.5, 0.1);
       }
-      // Only keep a correction that clearly helps.
+      // Only keep a correction that clearly helps (with the robust cost, a few percent better is already clear).
       const base = cost(r, 0, 0, true, false);
-      if (cost(r, v, 0, true, false) > base * 0.85) v = 0;
-      if (hh && cost(r, v, hh, false, true) > cost(r, v, 0, false, true) * 0.85) hh = 0;
+      if (cost(r, v, 0, true, false) > base * 0.97) v = 0;
+      if (hh && cost(r, v, hh, false, true) > cost(r, v, 0, false, true) * 0.97) hh = 0;
       // Auto: buildings fully upright (it barely corrected before), sideways perspective only partly, as Lightroom.
       if (mode === 'auto') { hh *= 0.6; }
     }

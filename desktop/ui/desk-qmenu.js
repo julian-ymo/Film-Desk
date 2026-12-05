@@ -5,8 +5,9 @@
 D.qTab = 'film';
 const thirds = t => {
   if (t === 0) return '±0';
-  const a = Math.abs(t), frac = ['', '⅓', '⅔'][a % 3], whole = Math.floor(a / 3) > 0 ? String(Math.floor(a / 3)) : '';
-  return (t > 0 ? '+' : '−') + (whole || (frac ? '' : '0')) + frac;
+  // Written "+2/3", "+1 1/3" (the ⅓ ⅔ characters are missing from the app's font and showed as "+%").
+  const a = Math.abs(t), frac = ['', '1/3', '2/3'][a % 3], whole = Math.floor(a / 3) > 0 ? String(Math.floor(a / 3)) : '';
+  return (t > 0 ? '+' : '−') + (whole && frac ? whole + ' ' + frac : whole || frac || '0');
 };
 const up = o => change(M.copy(S.params, o));
 

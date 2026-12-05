@@ -10,6 +10,9 @@ if (FDM.addDeskPart) FDM.addDeskPart('dn', { on: false, amount: 60 }, o => {
   return r;
 });
 const DN_MODEL = { best: 'nafnet64', fast: 'nafnet' };
+// Fast's model (NAFNet width32 from the community ONNX export) only takes 256×256 tiles ("Got: 480 Expected: 256");
+// Best's (exported in CI) takes any size that is a multiple of 16.
+const DN_FIXED = { nafnet: 256 };
 /** Cache key: "Fast" keeps the plain photo id (the cache made by earlier versions was width32). */
 const dnKey = (id, q) => q === 'fast' ? id : id + ':best';
 // Edits made before Best existed have no quality: they were cleaned with width32 (Fast).
@@ -59,7 +62,7 @@ D.dnQ = null; // quality picked while AI Denoise is off (used when it is switche
 // ------------------------------------------------------------------ speed: estimates for Best / Fast
 // Milliseconds per megapixel, measured on this computer after each run (per quality, GPU on / off). Until then the
 // build's own measurement (CPU of the build machine) is used, a little faster with a graphics card.
-const DN_SPEED_KEY = 'fd.desk.dnSpeed';
+const DN_SPEED_KEY = 'fd.desk.dnSpeed2'; // v2: speeds measured before the graphics-card fix are not used
 let dnManifest = null;
 function dnLoadManifest() { if (dnManifest) return; dnManifest = {}; fetch('ai/manifest.json').then(r => r.ok ? r.json() : {}).then(j => { dnManifest = j || {}; if (D.module === 'pro' || S.screen === 'editor') render(); }).catch(() => {}); }
 function dnSpeeds() { try { return JSON.parse(localStorage.getItem(DN_SPEED_KEY) || '{}') || {}; } catch (_) { return {}; } }
@@ -71,12 +74,17 @@ function dnHasGpu() {
   return !!(g.ok && !/swiftshader|llvmpipe|software|basic render/i.test(g.renderer || ''));
 }
 function dnMsPerMP(q) {
-  const gpu = dnHasGpu() === true, sp = dnSpeeds()[q + (gpu ? ':gpu' : ':cpu')];
-  if (sp) return sp;
+  const gpu = dnHasGpu() === true, sp = dnSpeeds(), key = g => (g ? ':gpu' : ':cpu');
+  const mine = sp[q + key(gpu)], other = sp[(q === 'best' ? 'fast' : 'best') + key(gpu)];
+  // Fast is about 3× quicker than Best (a quarter of the work, but smaller tiles): never shown slower than Best.
+  if (mine && other) return q === 'fast' ? Math.min(mine, other / 2) : Math.max(mine, other * 2);
+  if (mine) return mine;
+  if (other) return q === 'fast' ? other / 3 : other * 3;
+  // Not measured on this computer yet: a typical graphics card (Best on 40 MP ≈ 2.5 min), else the build's processor.
+  if (gpu) return q === 'best' ? 3800 : 1300;
   dnLoadManifest();
   const m = dnManifest && dnManifest.models && dnManifest.models[DN_MODEL[q]], ms = m && m.native && m.native.runMs;
-  const cpu = ms ? ms / (256 * 256 / 1e6) : q === 'best' ? 40000 : 10000; // the build measures one 256 px tile
-  return gpu ? cpu / 3 : cpu;
+  return ms ? ms / (256 * 256 / 1e6) : q === 'best' ? 40000 : 13000; // the build measures one 256 px tile
 }
 const dnMP = () => S.fullW && S.fullH ? S.fullW * S.fullH / 1e6 : 24;
 function dnTime(ms) {
@@ -86,7 +94,7 @@ function dnTime(ms) {
   if (s < 3600) return 'about ' + Math.round(s / 60) + ' min';
   return 'about ' + (s / 3600).toFixed(1).replace(/\.0$/, '') + ' h';
 }
-const dnEstimate = q => dnTime(dnMsPerMP(q) * dnMP() * 1.25); // overlap between tiles ≈ +25 %
+const dnEstimate = q => dnTime(dnMsPerMP(q) * dnMP()); // measured speeds include the tile overlap
 
 /** Cleans the whole photo at full size with NAFNet (q = 'best' | 'fast'), 512 px tiles with a 32 px overlap. */
 async function runDenoise(q) {
@@ -101,7 +109,7 @@ async function runDenoise(q) {
   const full = raw ? (await dnOrigDevelopRaw(it.blob, 0, 0)).img : (() => null)();
   let src = full;
   if (!src) { const b = await dnOrigBitmapOf(it.blob); src = pixelsOf(b, bmpW(b), bmpH(b)); if (b.close) b.close(); src = { w: src.width || src.w, h: src.height || src.h, data: src.data }; }
-  const W2 = src.w, H2 = src.h, T = 512, O = 32, step = T - O * 2;
+  const fixed = DN_FIXED[model] || 0, T = fixed || 512, O = fixed ? 24 : 32, step = T - O * 2, W2 = src.w, H2 = src.h;
   const tiles = []; for (let y = 0; y < H2; y += step) for (let x = 0; x < W2; x += step) tiles.push([x, y]);
   const out = new Float32Array(W2 * H2 * 3), wsum = new Float32Array(W2 * H2);
   const run = D.dn = { id: it.id, done: 0, total: tiles.length, cancel: false, q, t0: Date.now() };
@@ -110,12 +118,21 @@ async function runDenoise(q) {
     for (const [tx, ty] of tiles) {
       if (run.cancel) { toast('AI Denoise stopped'); return false; }
       const x0 = Math.max(0, tx - O), y0 = Math.max(0, ty - O), x1 = Math.min(W2, tx + step + O), y1 = Math.min(H2, ty + step + O), tw = x1 - x0, th = y1 - y0;
-      // The network halves the size four times: the tile is padded (edge pixels repeated) to multiples of 16.
-      const pw = Math.ceil(tw / 16) * 16, ph = Math.ceil(th / 16) * 16, n = pw * ph;
+      // The network halves the size four times: the tile is padded (edge pixels repeated) to multiples of 16,
+      // or to the model's fixed size.
+      const pw = fixed || Math.ceil(tw / 16) * 16, ph = fixed || Math.ceil(th / 16) * 16, n = pw * ph;
       const t = new Float32Array(3 * n);
       for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) { const o = ((y0 + Math.min(y, th - 1)) * W2 + x0 + Math.min(x, tw - 1)) * 4, i = y * pw + x; t[i] = src.data[o] / 255; t[n + i] = src.data[o + 1] / 255; t[2 * n + i] = src.data[o + 2] / 255; }
-      const r = await nativeRun(model, [{ dims: [1, 3, ph, pw], data: t }]);
-      const o2 = r.outputs[r.names[0]].data;
+      let o2 = (await nativeRun(model, [{ dims: [1, 3, ph, pw], data: t }])).outputs;
+      o2 = o2[Object.keys(o2)[0]].data;
+      // Every tile is checked: a broken result from the graphics card (not-a-number values, or a picture far from
+      // the input) is made again on the processor; if that is wrong too, the tile keeps its original pixels.
+      if (!dnTileOk(t, o2, tw, th, pw, n)) {
+        let again = null;
+        try { const r2 = (await nativeRun(model, [{ dims: [1, 3, ph, pw], data: t }], { gpu: false })).outputs; again = r2[Object.keys(r2)[0]].data; } catch (_) { }
+        o2 = again && dnTileOk(t, again, tw, th, pw, n) ? again : t;
+        run.redone = (run.redone || 0) + 1;
+      }
       for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
         // Feather the tile edges so the seams disappear (weights are normalised afterwards).
         const wgt = Math.max(1e-3, Math.min(1, (x + 1) / O, (tw - x) / O) * Math.min(1, (y + 1) / O, (th - y) / O));
@@ -132,10 +149,26 @@ async function runDenoise(q) {
     const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.97));
     await dnPut(dnKey(it.id, q), blob);
     // Remember this computer's speed for the next estimate.
-    try { const sp = dnSpeeds(); sp[q + (dnHasGpu() === true ? ':gpu' : ':cpu')] = Math.round((Date.now() - run.t0) / (W2 * H2 / 1e6) / 1.25); localStorage.setItem(DN_SPEED_KEY, JSON.stringify(sp)); } catch (_) { }
+    // (Speed per megapixel including tile overlap; a run that had to redo tiles on the processor is not kept.)
+    if (!run.redone) try { const sp = dnSpeeds(); sp[q + (dnHasGpu() === true ? ':gpu' : ':cpu')] = Math.round((Date.now() - run.t0) / (W2 * H2 / 1e6)); localStorage.setItem(DN_SPEED_KEY, JSON.stringify(sp)); } catch (_) { }
+    if (run.redone) console.warn('[denoise] ' + run.redone + ' tile(s) redone on the processor');
     return q;
   } catch (e) { toast(aiErrorText(e)); return false; }
   finally { D.dn = null; render(); }
+}
+/** A cleaned tile is plausible: finite values and close to the input (denoising only removes small noise). */
+function dnTileOk(inp, out, tw, th, pw, n) {
+  if (!out || out.length < 3 * n) return false;
+  let sum = 0, cnt = 0, far = 0;
+  for (let y = 0; y < th; y += 2) for (let x = 0; x < tw; x += 2) {
+    const i = y * pw + x;
+    for (let c = 0; c < 3; c++) {
+      const v = out[c * n + i];
+      if (!Number.isFinite(v) || v < -0.25 || v > 1.25) return false;
+      const d = Math.abs(v - inp[c * n + i]); sum += d; cnt++; if (d > 0.35) far++;
+    }
+  }
+  return cnt === 0 || (sum / cnt < 0.08 && far / cnt < 0.02);
 }
 function dnProgText(run) {
   const left = run.done ? (Date.now() - run.t0) / run.done * (run.total - run.done) : 0;

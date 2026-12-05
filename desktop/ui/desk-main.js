@@ -25,7 +25,7 @@ function deskMenu(name, from = 'menu') {
     case 'paste': if (lib) { libPaste(); return true; } if (editor && S.clipboard && hasImage()) { pasteCurrent(new Set(D.pasteParts)); return true; } return false;
     case 'selectAll':
       if (lib) { selectAllLib(); return true; }
-      if (D.module === 'import' && D.srcPhotos.length) { visibleSourcePhotos().forEach(p => D.srcSel.add(p.id)); render(); return true; }
+      if (D.module === 'import' && D.srcPhotos.length) { sourceGroups().forEach(g => setGroup(g, true)); render(); return true; }
       return false;
     case 'undo': if (editor) { undo(); return true; } return false;
     case 'redo': if (editor) { redo(); return true; } return false;

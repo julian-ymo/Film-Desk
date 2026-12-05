@@ -21,6 +21,7 @@ require('../ui/desk-exif.js');
       const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
       const ex = F.readExif(ab);
       const g = (grp, tag) => ex && ex[grp] && ex[grp][tag] ? ex[grp][tag].val : null;
+      if (/\.raf$/i.test(s.file)) { const fs2 = F.fujiSettings(ab); r.filmSim = fs2 ? fs2.sim : 'unread'; if (!fs2) r.exifError = 'film simulation not read'; }
       r.model = String(g('ifd0', 0x0110) || ''); r.iso = g('exif', 0x8827); r.shutter = !!g('exif', 0x829A); r.fnum = !!g('exif', 0x829D); r.focal = !!g('exif', 0x920A);
     } catch (e) { r.exifError = String(e.stack || e).slice(0, 400); }
     try {

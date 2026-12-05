@@ -79,7 +79,7 @@ async function runErase() {
     const sc = document.createElement('canvas'); sc.width = bw2; sc.height = bh2; const sg = sc.getContext('2d'); sg.filter = 'blur(1.5px)'; sg.drawImage(m, rx, ry, rw, rh, 0, 0, bw2, bh2);
     const sd = sg.getImageData(0, 0, bw2, bh2).data, bits = new Uint8Array(bw2 * bh2);
     for (let i = 0; i < bits.length; i++) bits[i] = Math.min(255, sd[i * 4 + 3] * 1.6);
-    const hl = M.desk(S.params).heal, entry = { id: 'e' + Date.now().toString(36), x0: rx / W2, y0: ry / H2, x1: (rx + rw) / W2, y1: (ry + rh) / H2, p, bits: M.packBits(bits), bw: bw2, bh: bh2 };
+    const hl = M.desk(S.params).heal, entry = { id: 'e' + Date.now().toString(36), x0: rx / W2, y0: ry / H2, x1: (rx + rw) / W2, y1: (ry + rh) / H2, p, bits: M.packBits(bits), bw: bw2, bh: bh2, g: M.geoSig(S.params) };
     D.nextHistLabel = 'AI Erase';
     change(M.withDesk(S.params, 'heal', { list: hl.list, erase: (hl.erase || []).concat([entry]) }));
     D.nextHistLabel = null;
@@ -99,6 +99,12 @@ function aiEraseBody() {
     h('div', { class: 'd-row', style: { gap: '8px' } },
       h('button', { class: 'd-btn amber d-grow', disabled: !D.erase.painted || D.erase.busy, onclick: runErase }, D.erase.busy ? 'Erasing…' : 'Erase'),
       h('button', { class: 'd-btn', disabled: !D.erase.painted || D.erase.busy, onclick: eraseClear }, 'Clear')),
-    er.length ? h('div', { class: 'd-col', style: { gap: '2px' } }, er.map((x, i) => h('div', { class: 'd-hstep' }, h('span', { class: 'd-mono i' }, String(i + 1)), h('span', { class: 'd-grow' }, 'AI Erase'),
-      h('button', { class: 'd-muted', 'aria-label': 'Delete AI Erase ' + (i + 1), onclick: () => deleteErase(i) }, '×')))) : null];
+    er.length ? h('div', { class: 'd-col', style: { gap: '2px' } }, er.map((x, i) => {
+      const stale = M.eraseStale(S.params, x), old = !x.g;
+      return h('div', { class: 'd-hstep', title: stale ? 'Made before the crop, straighten or perspective changed — not shown. Erase that spot again.' : old ? 'Made with an earlier version: if a wrong-looking patch appears after cropping or straightening, delete this and erase again.' : '' },
+        h('span', { class: 'd-mono i' }, String(i + 1)),
+        h('span', { class: 'd-grow' + (stale ? ' d-amber' : '') }, stale ? 'AI Erase · not shown (framing changed)' : old ? 'AI Erase (earlier version)' : 'AI Erase'),
+        h('button', { class: 'd-muted', 'aria-label': 'Delete AI Erase ' + (i + 1), onclick: () => deleteErase(i) }, '×'));
+    })) : null,
+    er.some(x => M.eraseStale(S.params, x)) ? h('div', { class: 'd-note d-amber' }, 'The crop, straighten or perspective changed after erasing, so those patches are hidden. Paint over the spot and press Erase again.') : null];
 }

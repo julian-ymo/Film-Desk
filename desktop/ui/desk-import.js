@@ -34,7 +34,7 @@ async function openSource(src) {
   D.srcPhotos = list; D.srcLoading = false;
   // Select everything that isn't in the Library yet.
   const lib = libraryKeys();
-  list.forEach(p => { if (!lib.has(srcKey(p))) D.srcSel.add(p.id); });
+  sourceGroups().forEach(g => { if (g.members.some(m => !lib.has(srcKey(m)))) setGroup(g, true); });
   render();
 }
 async function chooseFolder() {
@@ -63,12 +63,39 @@ function visibleSourcePhotos() {
   else if (D.srcFilter === 'jpg') list = list.filter(p => !p.raw);
   return D.srcSort === 'old' ? list.slice().reverse() : list;
 }
-/** What would be imported with the current options. */
+// RAW + JPG pairs (same name in the same folder, e.g. DSCF5690.RAF + DSCF5690.JPG) are one photo when "Keep RAW + JPG
+// pairs together" is on and all file types are shown: one tile ("RAF+JPG"), counted once, selected and imported together.
+// (They used to be separate tiles: counts were in files and a pair could be split, one half imported without the other.)
+const pairKey = p => (String(p.path || p.name).replace(/\.[^.\\/]+$/, '')).toLowerCase();
+const pairsOn = () => D.importOpts.pairs && D.srcFilter === 'all';
+/** Visible photos as groups: [{ rep, members }] (rep = the tile shown; members = the files it stands for). */
+function sourceGroups() {
+  const list = visibleSourcePhotos();
+  if (!pairsOn()) return list.map(p => ({ rep: p, members: [p] }));
+  const by = new Map(), out = [];
+  for (const p of list) {
+    const k = pairKey(p);
+    let g = by.get(k);
+    if (!g) { g = { rep: p, members: [] }; by.set(k, g); out.push(g); }
+    g.members.push(p);
+    if (!p.raw) g.rep = p; // the JPG's thumbnail shows fastest
+  }
+  return out;
+}
+const groupSelected = g => g.members.every(m => D.srcSel.has(m.id));
+const setGroup = (g, on) => g.members.forEach(m => on ? D.srcSel.add(m.id) : D.srcSel.delete(m.id));
+/** What would be imported with the current options (files). */
 function importPlan() {
   const lib = libraryKeys();
-  let list = visibleSourcePhotos().filter(p => D.srcSel.has(p.id));
+  let list = [];
+  for (const g of sourceGroups()) if (groupSelected(g)) list.push(...g.members);
   if (D.importOpts.skipImported) list = list.filter(p => !lib.has(srcKey(p)));
   return list;
+}
+/** "12 photos" or, with pairs, "12 photos (20 files)". */
+function photoCount(files) {
+  const k = new Set(files.map(p => pairsOn() ? pairKey(p) : p.id)).size;
+  return plural(k, 'photo', 'photos') + (k !== files.length ? ' (' + files.length + ' files)' : '');
 }
 
 // ------------------------------------------------------------------ the Import module view
@@ -109,21 +136,23 @@ async function ejectSource(d) {
 
 // ------------------------------------------------------------------ source grid
 function sourceCenter() {
-  const list = visibleSourcePhotos(), lib = libraryKeys();
-  const allSel = list.length > 0 && list.every(p => D.srcSel.has(p.id));
+  const groups = sourceGroups(), lib = libraryKeys();
+  const nSel = groups.filter(groupSelected).length, allSel = groups.length > 0 && nSel === groups.length;
+  const files = groups.reduce((a, g) => a + g.members.length, 0);
   const bar = h('div', { class: 'd-bar' },
     h('div', { style: { fontWeight: 600 } }, D.src ? D.src.name : ''),
-    h('div', { class: 'd-muted d-mono', style: { fontSize: '12px' } }, D.srcLoading ? 'Reading…' : list.length + (list.length === 1 ? ' photo' : ' photos') + ' · ' + D.srcSel.size + ' selected'),
+    h('div', { class: 'd-muted d-mono', style: { fontSize: '12px' } }, D.srcLoading ? 'Reading…' :
+      plural(groups.length, 'photo', 'photos') + (files !== groups.length ? ' (' + files + ' files)' : '') + ' · ' + nSel + ' selected'),
     h('div', { class: 'd-grow' }),
-    h('button', { class: 'd-btn', disabled: !list.length, onclick: () => { if (allSel) list.forEach(p => D.srcSel.delete(p.id)); else list.forEach(p => D.srcSel.add(p.id)); render(); } }, allSel ? 'Select none' : 'Select all'),
+    h('button', { class: 'd-btn', disabled: !groups.length, onclick: () => { groups.forEach(g => setGroup(g, !allSel)); render(); } }, allSel ? 'Select none' : 'Select all'),
     h('button', { class: 'd-btn', title: 'Sort', onclick: e => popupMenu(e.currentTarget, [['new', 'Newest first'], ['old', 'Oldest first']].map(([v, l]) => ({ label: (D.srcSort === v ? '✓ ' : '') + l, onclick: () => { D.srcSort = v; render(); } }))) },
       D.srcSort === 'old' ? 'Oldest first ▾' : 'Newest first ▾'),
     h('button', { class: 'd-btn', title: 'File types', onclick: e => popupMenu(e.currentTarget, [['all', 'All types'], ['raw', 'RAW only'], ['jpg', 'JPG only']].map(([v, l]) => ({ label: (D.srcFilter === v ? '✓ ' : '') + l, onclick: () => { D.srcFilter = v; render(); } }))) },
       { all: 'All types', raw: 'RAW only', jpg: 'JPG only' }[D.srcFilter] + ' ▾'));
   const grid = h('div', { class: 'd-grid', 'data-keep': 'src:' + D.view },
     D.srcLoading ? h('div', { class: 'd-empty' }, 'Looking for photos…')
-      : !list.length ? h('div', { class: 'd-empty' }, D.srcPhotos.length ? 'No photos match this filter.' : 'No photos found here.')
-        : list.map((p, i) => sourceCell(p, i, list, lib.has(srcKey(p)))));
+      : !groups.length ? h('div', { class: 'd-empty' }, D.srcPhotos.length ? 'No photos match this filter.' : 'No photos found here.')
+        : groups.map((g, i) => sourceCell(g, i, groups, g.members.every(m => lib.has(srcKey(m))))));
   return h('div', { class: 'd-center', style: { background: 'var(--d-bg)' } }, bar, grid);
 }
 // Thumbnails are shrunk here, in two workers, so neither the window nor the app's main thread ever waits on
@@ -157,23 +186,24 @@ function sourceThumb(p) {
   srcThumbEls.set(p.id, img);
   return img;
 }
-function sourceCell(p, index, list, imported) {
-  const sel = D.srcSel.has(p.id);
+function sourceCell(g, index, groups, imported) {
+  const p = g.rep, sel = groupSelected(g);
   const img = sourceThumb(p);
   const click = e => {
     if (e.shiftKey && D.srcAnchor != null) {
-      const a = list.findIndex(x => x.id === D.srcAnchor);
-      if (a >= 0) { const [lo, hi] = a < index ? [a, index] : [index, a]; for (let i = lo; i <= hi; i++) D.srcSel.add(list[i].id); }
-    } else sel ? D.srcSel.delete(p.id) : D.srcSel.add(p.id);
+      const a = groups.findIndex(x => x.rep.id === D.srcAnchor);
+      if (a >= 0) { const [lo, hi] = a < index ? [a, index] : [index, a]; for (let i = lo; i <= hi; i++) setGroup(groups[i], true); }
+    } else setGroup(g, !sel);
     D.srcAnchor = p.id;
     render();
   };
-  return h('div', { class: 'd-cell' + (sel ? ' sel' : '') + (imported ? ' dim' : ''), role: 'checkbox', 'aria-checked': String(sel), title: p.name, onclick: click },
+  const exts = g.members.length > 1 ? g.members.slice().sort((a, b) => (b.raw ? 1 : 0) - (a.raw ? 1 : 0)).map(m => m.ext).join('+') : p.ext;
+  return h('div', { class: 'd-cell' + (sel ? ' sel' : '') + (imported ? ' dim' : ''), role: 'checkbox', 'aria-checked': String(sel), title: g.members.map(m => m.name).join(' + '), onclick: click },
     img,
     h('div', { class: 'd-check' }, sel ? ICONS.check() : null),
     imported ? h('div', { class: 'd-tag tr done' }, 'IMPORTED') : null,
-    h('div', { class: 'd-tag br' }, p.ext),
-    h('div', { class: 'd-name' }, p.name));
+    h('div', { class: 'd-tag br' }, exts),
+    h('div', { class: 'd-name' }, p.name.replace(/\.[^.]+$/, '') + (g.members.length > 1 ? '' : p.name.match(/\.[^.]+$/) ? p.name.match(/\.[^.]+$/)[0] : '')));
 }
 
 // ------------------------------------------------------------------ import options + run
@@ -195,7 +225,7 @@ function importPanel() {
   const o = D.importOpts, plan = importPlan(), n = plan.length;
   const isDevice = D.src && D.src.kind !== 'folder';
   const run = D.importing;
-  if (DESK && DESK.originalsDir && !D.originalsDir) DESK.originalsDir().then(d => { D.originalsDir = d; render(); });
+  if (DESK && DESK.originalsDir && D.originalsDir == null) { D.originalsDir = ''; DESK.originalsDir().then(d => { D.originalsDir = d || ''; render(); }); }
   const dest = (o.destDir || D.originalsDir || 'Pictures/Lumora Film/Originals') + pathSep(o.destDir || D.originalsDir || '/') + todayStamp();
   const ex = plan[0] || visibleSourcePhotos()[0] || { name: 'DSCF4821.RAF', mtime: Date.now() };
   const kwIn = h('input', { class: 'd-search', placeholder: 'Type a keyword, press Enter', 'aria-label': 'Add a keyword for this import', id: 'impkw' });
@@ -208,7 +238,7 @@ function importPanel() {
   });
   const renameText = h('input', { class: 'd-search', value: o.renameText || '', placeholder: 'e.g. Tokyo', 'aria-label': 'Name for renamed files' });
   renameText.addEventListener('change', () => setImportOpt('renameText', renameText.value));
-  const sum = n + (n === 1 ? ' photo' : ' photos') + (o.copy ? ' → ' + shortPath(o.destDir || D.originalsDir || 'Pictures/Lumora Film') : ' · used in place') +
+  const sum = photoCount(plan) + (o.copy ? ' → ' + shortPath(o.destDir || D.originalsDir || 'Pictures/Lumora Film') : ' · used in place') +
     (o.backup && o.backupDir ? ' + backup copy' : '') + (o.keywords.length ? ' · ' + plural(o.keywords.length, 'keyword', 'keywords') : '');
   return h('div', { class: 'd-right' },
     h('div', { class: 'd-scroll d-col', style: { flex: '1', padding: '16px', gap: '14px' } },
@@ -240,7 +270,7 @@ function importPanel() {
       h('div', { class: 'd-mono d-muted', style: { fontSize: '11px' } }, sum),
       run ? h('div', { class: 'd-progress' }, h('div', { id: 'impbar', style: { width: Math.round(run.done / Math.max(1, run.total) * 100) + '%' } })) : null,
       h('button', { class: 'd-primary', id: 'impbtn', disabled: !n || !!run, onclick: () => runImport(plan) },
-        run ? run.text : n ? 'Import ' + n + (n === 1 ? ' photo' : ' photos') : 'Select photos to import')));
+        run ? run.text : n ? 'Import ' + photoCount(plan) : 'Select photos to import')));
 }
 const todayStamp = () => { const d = new Date(), z = x => String(x).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
 function importProgress(done, total) {
@@ -289,8 +319,10 @@ async function addToLibrary(files, recipe, onStep, addedAt) {
     let f = files[i];
     try { f = await fromHeic(f); } catch (e) { toast((f.name || 'Photo') + ': ' + (e.message || 'could not be opened')); if (onStep) onStep(i + 1); continue; }
     const raw = await isRawBlob(f);
-    const params = recipe ? M.withGeometryOf(recipe.params, M.defaults()) : null;
-    const it = { id: newItemId(), name: f.name || 'Photo', added: base + files.length - i, params: params && !M.isDefault(params) ? params : null, blob: f, thumb: null, raw };
+    let params = recipe ? M.withGeometryOf(recipe.params, M.defaults()) : null;
+    // A Fujifilm RAW opens with the film simulation it was shot with (not always Provia), unless a recipe is applied.
+    if (!params && raw) params = await cameraParams(f);
+    const it = { id: newItemId(), name: f.name || 'Photo', added: base + files.length - i, params: params && !M.isDefault(params) ? params : null, blob: f, thumb: null, raw, camChecked: raw };
     items.push(it);
     S.studio.unshift(it);
     await storeItem(it);
@@ -314,7 +346,9 @@ async function runImport(plan) {
       const p = plan[i];
       // Copy this original first (one at a time, so the progress bar moves and the card is read once).
       let origPath = p.path || null;
-      const newName = o.copy ? renamedName(p, i, o) : p.name;
+      // The two halves of a RAW + JPG pair get the same new name (same sequence number), so they stay a pair.
+      if (!plan.seq) { plan.seq = new Map(); for (const q of plan) { const k = pairKey(q); if (!plan.seq.has(k)) plan.seq.set(k, plan.seq.size); } }
+      const newName = o.copy ? renamedName(p, o.pairs ? plan.seq.get(pairKey(p)) : i, o) : p.name;
       const backupDir = o.backup && o.backupDir ? o.backupDir : '';
       if ((o.copy || backupDir) && DESK) {
         try {
@@ -348,7 +382,7 @@ async function runImport(plan) {
   D.libAnchor = added.length ? added[0].id : null;
   D.view = 'library'; D.src = null; D.srcPhotos = [];
   render();
-  let msg = (added.length === 1 ? 'Imported 1 photo' : 'Imported ' + added.length + ' photos') + (recipe ? ' with “' + recipe.name + '”' : '');
+  let msg = 'Imported ' + photoCount(added.map(it => ({ id: it.id, name: it.name, path: it.name }))) + (recipe ? ' with “' + recipe.name + '”' : '');
   if (failed) msg += ' · ' + failed + ' could not be read';
   if (copied && copied.copied) msg += ' · originals copied';
   if (copied && copied.backedUp) msg += ' · backup copy made';
@@ -360,6 +394,27 @@ async function runImport(plan) {
     refreshSources(true);
   }
 }
+/** The camera's own settings for a RAW (Fujifilm: film simulation) as edit params, or null. */
+async function cameraParams(blob) {
+  try {
+    const st = FDF.fujiSettings && FDF.fujiSettings(await blob.slice(0, 16 * 1024 * 1024).arrayBuffer());
+    if (!st || st.sim == null || st.sim === 0 || !M.FILM_SIMS[st.sim]) return null;
+    return Object.assign(M.defaults(), { sim: st.sim });
+  } catch (_) { return null; }
+}
+/** RAWs imported before this was read (they opened as Provia) get their camera film simulation, if still unedited. */
+async function cameraSimPass() {
+  for (const it of S.studio.slice()) {
+    if (!it.raw || it.camChecked || it.params || S.missing.has(it.id)) continue;
+    it.camChecked = true;
+    const p = await cameraParams(it.blob);
+    if (p && !it.params && it.id !== S.currentId) { it.params = p; if (!it.thumbEmbedded) refreshThumb(it.id); }
+    storeItem(it);
+    await new Promise(r => setTimeout(r, 0));
+  }
+}
+setTimeout(() => { cameraSimPass().catch(() => { }); }, 4000);
+
 /** RAW photos imported with their camera preview as thumbnail get Lumora's own render, one at a time, only when
  *  nothing else is happening (no import, no thumbnails waiting, the editor not busy), so the app stays quick. */
 let upgrading = false;
@@ -548,14 +603,15 @@ function libraryPanel() {
       photoInfoCard(sel),
       rateLabelCard(sel),
       h('div', { class: 'd-col', style: { gap: '6px', padding: '12px 16px', borderBottom: '1px solid var(--d-line)' } },
-        h('button', { class: 'd-btn', disabled: !n, onclick: () => makeVirtualCopy(sel) }, 'Make virtual copy', h('span', { class: 'd-kbd' }, IS_MAC ? "⌘'" : "Ctrl+'")),
+        h('button', { class: 'd-btn d-btnkey', disabled: !n, onclick: () => makeVirtualCopy(sel) }, h('span', null, 'Make virtual copy'), h('span', { class: 'd-kbd' }, IS_MAC ? "⌘'" : "Ctrl+'")),
         h('div', { class: 'd-note' }, 'A second edit of the same photo — no extra file on disk.'),
         one && D.missingIds.has(one.id) ? missingBox(one) : null),
       keywordsCard(sel),
       card('Copy & paste edits',
-        h('div', { class: 'd-row', style: { gap: '8px' } },
-          h('button', { class: 'd-btn d-grow', disabled: !(one && one.params), onclick: libCopy }, 'Copy edits', h('span', { class: 'd-kbd' }, keyHint('copyE'))),
-          h('button', { class: 'd-btn d-grow', disabled: !(clip && n), onclick: libPaste }, 'Paste edits', h('span', { class: 'd-kbd' }, keyHint('pasteE')))),
+        // One button per line, the shortcut on the right (side by side they ran past the panel's edge).
+        h('div', { class: 'd-col', style: { gap: '6px' } },
+          h('button', { class: 'd-btn d-btnkey', disabled: !(one && one.params), onclick: libCopy }, h('span', null, 'Copy edits'), h('span', { class: 'd-kbd' }, keyHint('copyE'))),
+          h('button', { class: 'd-btn d-btnkey', disabled: !(clip && n), onclick: libPaste }, h('span', null, 'Paste edits'), h('span', { class: 'd-kbd' }, keyHint('pasteE')))),
         clip ? h('div', { class: 'd-note' }, 'Copied from ' + clip.fromName + ' · ' + M.copySummary(clip.params)) : null,
         clip ? h('div', { class: 'd-row', 'data-paste-parts': '1' }, h('div', { class: 'd-grow d-sub d-muted' }, 'What to paste'),
           h('button', { class: 'd-amber', style: { fontSize: '12px' }, onclick: () => { D.pasteParts = allParts ? new Set() : new Set(M.PASTE_PARTS.map(p => p.id)); LS.set('desk.pasteParts', [...D.pasteParts]); render(); } }, allParts ? 'Clear all' : 'Select all')) : null,
