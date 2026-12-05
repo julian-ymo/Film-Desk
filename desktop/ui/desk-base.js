@@ -208,8 +208,13 @@ function dSlider(o) {
   };
   const at = x => { const r = track.getBoundingClientRect(); return o.min + clamp((x - r.left) / Math.max(1, r.width), 0, 1) * (o.max - o.min); };
   let drag = null;
+  // The panel is redrawn after each change, which used to drop the keyboard focus: the arrow keys then moved to the
+  // next photo instead of nudging the slider just clicked. The last slider used gets its focus back after a redraw.
+  if (D.slFocus === o.name && !o.locked) requestAnimationFrame(() => { const a = document.activeElement; if (track.isConnected && (!a || a === document.body)) track.focus({ preventScroll: true }); });
+  track.addEventListener('focus', () => { D.slFocus = o.name; });
   track.addEventListener('pointerdown', e => {
     if (o.locked || e.button !== 0) return;
+    D.slFocus = o.name; track.focus({ preventScroll: true });
     drag = { id: e.pointerId }; S.dragging = true;
     try { track.setPointerCapture(e.pointerId); } catch (_) { }
     set(at(e.clientX), false);
@@ -297,10 +302,20 @@ function captionText() {
   return [it.name, M.FILM_SIMS[p.sim].name + (p.simStrength < 1 ? ' ' + Math.round(p.simStrength * 100) + '%' : ''), M.DR_OPTIONS[p.dynamicRange] || '', 'WB ' + wb].filter(Boolean).join('  ·  ');
 }
 
+// A click anywhere but on a slider ends the slider's claim on the arrow keys.
+document.addEventListener('pointerdown', e => { if (!(e.target.closest && e.target.closest('.d-sl .track'))) D.slFocus = null; }, true);
+/** The photos the filmstrip shows: the same as the Library (closed RAW+JPG stacks as one photo), plus the photo
+ *  being edited. It used to list every file, so half the cells were the hidden JPG halves of pairs and many stayed
+ *  blank while 270+ thumbnails were made one by one. */
+function stripItems() {
+  let list = typeof libVisible === 'function' ? libVisible() : S.studio;
+  if (S.currentId != null && !list.some(it => it.id === S.currentId)) { const cur = S.studio.find(it => it.id === S.currentId); if (cur) list = list.concat([cur]).sort((a, b) => S.studio.indexOf(a) - S.studio.indexOf(b)); }
+  return list;
+}
 /** Filmstrip of the Library at the bottom of the editor. */
 function filmstrip() {
   const strip = h('div', { class: 'd-strip', 'data-keep': 'strip', 'data-scrollto': '.on' },
-    S.studio.map(it => {
+    stripItems().map(it => {
       ensureThumb(it.id);
       const url = S.thumbs.get(it.id);
       return h('button', { class: it.id === S.currentId ? 'on' : '', 'data-strip': it.id, title: it.name, onclick: () => openInEditor(it.id, D.module) },

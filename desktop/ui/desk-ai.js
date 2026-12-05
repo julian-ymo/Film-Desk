@@ -60,7 +60,32 @@ function sceneBits(sc, names, tw, th) {
 const share = bits => { let k = 0; for (let i = 0; i < bits.length; i++) if (bits[i] > 128) k++; return k / bits.length; };
 /** The sky as an 8-bit tw×th mask, or null when the scene model is not in this build. */
 async function aiSkyBits(pv, tw, th) {
-  try { return sceneBits(await sceneProbs(pv), ['sky'], tw, th); } catch (e) { if (e && e.code === 'NOMODEL') return null; throw e; }
+  let sc;
+  try { sc = await sceneProbs(pv); } catch (e) { if (e && e.code === 'NOMODEL') return null; throw e; }
+  return skyFromProbs(sc, tw, th);
+}
+/** Sky with hysteresis: sure sky (p ≥ 0.5) plus less sure sky (p ≥ 0.12) that is joined to sure sky or to the top
+ *  edge. A thin, blown-out strip of sky between buildings gets a low score from the model (it looks like a white
+ *  wall), so the plain 0.3 cut-off found "no sky"; white walls score near 0 and are not joined to the sky. */
+function skyFromProbs(sc, tw, th) {
+  const W = sc.w, H = sc.h, n = W * H, c = sc.classes.indexOf('sky');
+  if (c < 0) return new Uint8Array(tw * th);
+  const p = sc.probs.subarray ? sc.probs.subarray(c * n, c * n + n) : Array.prototype.slice.call(sc.probs, c * n, c * n + n);
+  const keep = new Uint8Array(n), stack = [];
+  const seed = i => { if (!keep[i] && p[i] >= 0.12) { keep[i] = 1; stack.push(i); } };
+  for (let i = 0; i < n; i++) if (p[i] >= 0.5) seed(i);
+  for (let x = 0; x < W; x++) seed(x);
+  while (stack.length) {
+    const i = stack.pop(), x = i % W, y = (i - x) / W;
+    if (x > 0) seed(i - 1); if (x < W - 1) seed(i + 1); if (y > 0) seed(i - W); if (y < H - 1) seed(i + W);
+  }
+  // Less sure sky joined only to the top edge must cover at least 0.2 % of the picture, so a stray light patch at
+  // the top is not taken for sky.
+  let sure = 0, all = 0; for (let i = 0; i < n; i++) if (keep[i]) { all++; if (p[i] >= 0.5) sure++; }
+  const m = new Uint8Array(n);
+  if (!sure && all < n * 0.002) return resampleU8(m, W, H, tw, th);
+  for (let i = 0; i < n; i++) if (keep[i]) m[i] = Math.round(255 * Math.min(1, 0.55 + p[i] * 0.9));
+  return resampleU8(m, W, H, tw, th);
 }
 /** People (and animals) as an 8-bit tw×th mask; null when there are none (≥ 0.3 % of the picture) or no model. */
 async function aiPeopleBits(pv, tw, th) {

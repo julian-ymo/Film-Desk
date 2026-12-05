@@ -94,7 +94,7 @@ const ACTION_RUN = {
 };
 function gotoPro() { if (D.module !== 'pro') document.querySelector('.d-nav button:nth-child(3)').click(); }
 function stepPhoto(d) {
-  if (SCREEN_OF[D.module] === 'editor') { const list = typeof libVisible === 'function' ? libVisible() : S.studio, i = list.findIndex(it => it.id === S.currentId), n = list[i + d]; if (n) openInEditor(n.id, D.module); return; }
+  if (SCREEN_OF[D.module] === 'editor') { const list = typeof stripItems === 'function' ? stripItems() : S.studio, i = list.findIndex(it => it.id === S.currentId), n = list[i + d]; if (n) openInEditor(n.id, D.module); return; }
   const list = libVisible(), i = list.findIndex(it => it.id === D.libAnchor), j = clamp(i + d, 0, list.length - 1);
   if (list[j]) { S.selection = new Set([list[j].id]); D.libAnchor = list[j].id; render(); const c = document.querySelector('[data-cell="' + D.libAnchor + '"]'); if (c) c.scrollIntoView({ block: 'nearest' }); }
 }
