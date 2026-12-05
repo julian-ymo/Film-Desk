@@ -218,6 +218,9 @@ async function checkForUpdates(manual) {
   if (process.platform === 'win32' && getUpdater()) {
     const u = getUpdater();
     u.autoDownload = true;
+    // One plain download of the installer. The block-by-block "differential" download asks GitHub for many byte
+    // ranges of a 1.8 GB file; on 1.4.89 → 1.4.90 it stalled with no error, while the full download takes ~3 min.
+    u.disableDifferentialDownload = true;
     u.removeAllListeners('update-downloaded');
     u.removeAllListeners('download-progress');
     // Progress on the taskbar button and in the window title, so a long download is visibly working.
