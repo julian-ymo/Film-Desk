@@ -213,6 +213,7 @@ function versionNewer(a, b) { // is a newer than b?
 // Windows: download in the background and offer a restart.
 // Mac: unsigned apps cannot replace themselves, so offer the download page instead.
 // Both read the desktop release only (desktop-preview), never the APK releases.
+let updateReady = '';
 async function checkForUpdates(manual) {
   if (!app.isPackaged) { if (manual) dialog.showMessageBox(win, { message: 'Updates are checked in the installed app.' }); return; }
   if (process.platform === 'win32' && getUpdater()) {
@@ -231,6 +232,7 @@ async function checkForUpdates(manual) {
       win.setTitle(`Lumora Film — downloading update ${Math.round(pct)}%`);
     });
     u.once('update-downloaded', info => {
+      updateReady = info.version;
       if (win && !win.isDestroyed()) { win.setProgressBar(-1); win.setTitle('Lumora Film'); }
       dialog.showMessageBox(win, { type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1,
         message: `Lumora Film ${info.version} is ready`, detail: 'Restart to finish updating. Your photos, recipes and settings are kept.' })
@@ -249,7 +251,8 @@ async function checkForUpdates(manual) {
       const r = await u.checkForUpdates();
       if (manual && (!r || !r.updateInfo || !versionNewer(r.updateInfo.version, app.getVersion()))) {
         dialog.showMessageBox(win, { message: `You have the latest version (${app.getVersion()}).` });
-      } else if (manual) {
+      } else if (manual && updateReady !== r.updateInfo.version) {
+        // Already downloaded: the "ready" question comes straight away, so no "Downloading…" note before it.
         dialog.showMessageBox(win, { message: `Downloading Lumora Film ${r.updateInfo.version}…`, detail: 'You will be asked to restart when it is ready.' });
       }
     } catch (e) { if (manual) dialog.showMessageBox(win, { type: 'warning', message: 'Could not check for updates.', detail: String(e.message || e) }); }
