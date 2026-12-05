@@ -236,6 +236,12 @@ async function checkForUpdates(manual) {
         .then(r => { if (r.response === 0) u.quitAndInstall(true, true); });
     });
     u.autoInstallOnAppQuit = true;
+    // A failed download used to be silent: "Downloading…" and then nothing. Now it says so, and the next check retries.
+    u.removeAllListeners('error');
+    u.on('error', e => {
+      if (win && !win.isDestroyed()) { win.setProgressBar(-1); win.setTitle('Lumora Film'); }
+      if (manual) dialog.showMessageBox(win, { type: 'warning', message: 'The update could not be downloaded.', detail: 'Check the internet connection and choose Help › Check for Updates again.\n\n' + String((e && e.message) || e).slice(0, 300) });
+    });
     try {
       const r = await u.checkForUpdates();
       if (manual && (!r || !r.updateInfo || !versionNewer(r.updateInfo.version, app.getVersion()))) {
