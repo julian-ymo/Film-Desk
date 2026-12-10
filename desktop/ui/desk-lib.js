@@ -301,11 +301,12 @@ D.col = null; // what the Library shows: null (all) · { t: 'f', path } · { t: 
 const pathSep = p => (p.indexOf('\\') >= 0 ? '\\' : '/');
 const dirOf = p => p.slice(0, Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')));
 /** Folders on disk holding the Library's originals, as an indented tree with photo counts. */
+const NO_FOLDER = '\u0000none'; // the "Not in a folder" row: photos with no file location (so every photo is in some row)
 function folderTree() {
-  const root = { kids: new Map(), n: 0, own: 0 };
+  const root = { kids: new Map(), n: 0, own: 0 }, loose = [];
   S.studio.forEach(it => {
     const p = libOf(it).path;
-    if (!p) return;
+    if (!p) { loose.push(it); return; }
     const sep = pathSep(p), parts = dirOf(p).split(/[\\/]/);
     let node = root, acc = '';
     parts.forEach((seg, i) => {
@@ -323,11 +324,14 @@ function folderTree() {
     while (node.kids.size === 1 && !node.own) { parent = node; node = [...node.kids.values()][0]; }
     walk(parent || node, 0);
   });
-  return out.slice(0, 80);
+  const res = out.slice(0, 80);
+  if (loose.length && res.length) res.push({ name: 'Not in a folder', path: NO_FOLDER, n: libPhotoN(loose), depth: 0 });
+  return res;
 }
 function libCollectionTest() {
   const c = D.col;
   if (!c) return null;
+  if (c.t === 'f' && c.path === NO_FOLDER) return it => !libOf(it).path;
   if (c.t === 'f') { const pre = c.path + pathSep(c.path); return it => { const p = libOf(it).path; return !!p && p.startsWith(pre); }; }
   if (c.t === 'a') return it => libOf(it).al.includes(c.id);
   if (c.t === 's') { const sa = D.smart.find(x => x.id === c.id); return sa ? smartTest(sa.rule) : null; }
@@ -337,6 +341,7 @@ function libCollectionTitle() {
   const c = D.col;
   if (!c) return null;
   const clear = () => { D.col = null; render(); };
+  if (c.t === 'f' && c.path === NO_FOLDER) return { title: 'Not in a folder', sub: 'Photos with no saved file location (added by drag and drop or by an older version)', clear };
   if (c.t === 'f') return { title: c.path.split(/[\\/]/).pop() || c.path, sub: 'Folder on disk · ' + c.path, clear };
   if (c.t === 'a') { const a = D.albums.find(x => x.id === c.id); return a ? { title: a.name, sub: 'Album · drag photos here to add', clear } : null; }
   const s = D.smart.find(x => x.id === c.id);
@@ -426,7 +431,7 @@ function smartAlbumDialog(existing) {
 /** FOLDERS · ALBUMS · SMART ALBUMS groups for the left sidebar. */
 function collectionGroups() {
   const on = (t, id) => D.col && D.col.t === t && (D.col.id === id || D.col.path === id);
-  const row = (t, id, name, icon, n, pad, extra) => h('button', Object.assign({ class: 'd-src d-colrow' + (on(t, id) ? ' on' : ''), style: { paddingLeft: (10 + (pad || 0)) + 'px' }, title: t === 'f' ? id : name,
+  const row = (t, id, name, icon, n, pad, extra) => h('button', Object.assign({ class: 'd-src d-colrow' + (on(t, id) ? ' on' : ''), style: { paddingLeft: (10 + (pad || 0)) + 'px' }, title: t === 'f' && id !== NO_FOLDER ? id : name,
     onclick: () => showCollection(t === 'f' ? { t, path: id } : { t, id }) }, extra || {}),
     h('span', { class: 'd-colicon' }, icon), h('span', { class: 'd-grow', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, name),
     h('span', { class: 'd-mono d-muted', style: { fontSize: '11px' } }, String(n)));

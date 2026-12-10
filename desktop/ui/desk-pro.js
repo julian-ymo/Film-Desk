@@ -752,7 +752,14 @@ async function subjectBits(tw, th, pv, opts) {
   if (typeof aiPeopleBits === 'function') {
     D.aiStatus = 'Finding people…'; render();
     const people = await aiPeopleBits(pv || S.previewImg, tw, th);
-    if (people) { D.subjectFinal = true; return opts && opts.quick ? people : mainPeople(people, tw, th, pv || S.previewImg); }
+    if (people) {
+      const img = pv || S.previewImg;
+      if (opts && opts.quick) { D.subjectFinal = true; return people; }
+      // BiRefNet (which picks the main person) can take 1–2 min without a GPU: when it has not run on this photo yet,
+      // give the people mask now and let refineSubjectMask narrow it to the main person in the background.
+      if (opts && opts.defer && !(typeof birefnetLast !== 'undefined' && birefnetLast && birefnetLast.pv === img)) { D.subjectFinal = false; D.refinePeople = { pv: img, people, tw, th }; return people; }
+      D.subjectFinal = true; return mainPeople(people, tw, th, img);
+    }
   }
   try {
     const r = await aiRun('subject', scaledCopy(pv || S.previewImg, 320, 320));
@@ -803,7 +810,8 @@ async function createAiMask(kind) {
       bits = FDE.skyMask(small, subj);
       if (!bits.some(v => v > 128)) { toast('No sky found in this photo'); return; }
     } else {
-      const sub = await subjectBits(bw, bh);
+      D.refinePeople = null;
+      const sub = await subjectBits(bw, bh, null, { defer: true });
       bits = kind === 'background' ? sub.map(v => 255 - v) : sub;
     }
     const n = masksOf().filter(m => m.type === kind).length + 1, m = M.newMask(kind, n);
@@ -832,7 +840,8 @@ async function findSubject(sel) {
   D.aiBusy = 'subj'; D.aiStatus = 'Starting the AI…'; render();
   try {
     const pv = S.previewImg, k = 192 / Math.max(pv.w, pv.h), bw = Math.max(8, Math.round(pv.w * k)), bh = Math.max(8, Math.round(pv.h * k));
-    const bits = sel === 'face' ? await faceBits(bw, bh) : await subjectBits(bw, bh);
+    D.refinePeople = null;
+    const bits = sel === 'face' ? await faceBits(bw, bh) : await subjectBits(bw, bh, null, { defer: true });
     if (!bits) { toast('No face found — try Subject or Brush'); subjSet({ sel, bits: '', bw: 0, bh: 0 }, true); return; }
     subjSet({ sel, bits: M.packBits(bits), bw, bh, dots: [] }, true);
     if (sel === 'subject' && !D.subjectFinal) refineSubjectMask((b, w2, h2) => { if (subjOf().sel === 'subject') { subjSet({ bits: M.packBits(b), bw: w2, bh: h2 }, true); placeMaskOverlay(true); } });

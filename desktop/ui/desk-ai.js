@@ -62,7 +62,42 @@ const share = bits => { let k = 0; for (let i = 0; i < bits.length; i++) if (bit
 async function aiSkyBits(pv, tw, th) {
   let sc;
   try { sc = await sceneProbs(pv); } catch (e) { if (e && e.code === 'NOMODEL') return null; throw e; }
-  return skyFromProbs(sc, tw, th);
+  const bits = skyFromProbs(sc, tw, th);
+  try { return skyGrowByColour(bits, pixelsOf(imgToCanvas({ w: pv.w, h: pv.h, buf: pv.buf }), tw, th).data, tw, th); } catch (_) { return bits; }
+}
+/** The scene model scores blown-out white sky low (it looks like a white wall), so bits of bright sky next to walls
+ *  were missed. Grow the AI sky into joined pixels that look like it — near-white or the sky's own colour — and stop
+ *  at any visible edge (a roofline or a window frame). If the growth is much larger than the AI sky it ran into a wall: keep the AI sky. */
+function skyGrowByColour(bits, px, tw, th) {
+  const n = tw * th, L = new Float32Array(n), cand = new Uint8Array(n);
+  let sr = 0, sg = 0, sb = 0, sn = 0;
+  for (let i = 0; i < n; i++) {
+    const r = px[i * 4] / 255, g = px[i * 4 + 1] / 255, b = px[i * 4 + 2] / 255;
+    L[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+    if (bits[i] > 200) { sr += r; sg += g; sb += b; sn++; }
+  }
+  if (sn < 8) return bits;
+  sr /= sn; sg /= sn; sb /= sn;
+  let vv = 0;
+  for (let i = 0; i < n; i++) if (bits[i] > 200) { const dr = px[i * 4] / 255 - sr, dg = px[i * 4 + 1] / 255 - sg, db = px[i * 4 + 2] / 255 - sb; vv += dr * dr + dg * dg + db * db; }
+  const tol = Math.max(0.08, Math.min(0.2, 2.5 * Math.sqrt(vv / sn)));
+  for (let i = 0; i < n; i++) {
+    const r = px[i * 4] / 255, g = px[i * 4 + 1] / 255, b = px[i * 4 + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    const blown = mx >= 0.88 && mx - mn <= 0.1, like = Math.hypot(r - sr, g - sg, b - sb) <= tol;
+    cand[i] = bits[i] <= 128 && (blown || like) ? 1 : 0;
+  }
+  const out = bits.slice(), stack = [];
+  let base = 0, added = 0;
+  let low = 0;
+  for (let i = 0; i < n; i++) if (bits[i] > 128) { base++; stack.push(i); low = Math.max(low, (i / tw) | 0); }
+  const maxRow = Math.min(th - 1, low + 1); // sky sits above the walls: no growth below the lowest AI sky
+  // The AI sky's own border is coarse, so the first step out of it may cross a colour change; after that, any edge stops it.
+  const step = (i, j) => { if (cand[j] && out[j] <= 128 && (j / tw | 0) <= maxRow && (bits[i] > 128 || Math.abs(L[i] - L[j]) <= 0.035)) { out[j] = 230; added++; stack.push(j); } };
+  while (stack.length) {
+    const i = stack.pop(), x = i % tw;
+    if (x > 0) step(i, i - 1); if (x < tw - 1) step(i, i + 1); if (i >= tw) step(i, i - tw); if (i + tw < n) step(i, i + tw);
+  }
+  return added > base * 1.5 ? bits : out;
 }
 /** Sky with hysteresis: sure sky (p ≥ 0.5) plus less sure sky (p ≥ 0.12) that is joined to sure sky or to the top
  *  edge. A thin, blown-out strip of sky between buildings gets a low score from the model (it looks like a white
@@ -125,10 +160,11 @@ async function refineSubjectMask(apply) {
   if (!inf.models || !inf.models.birefnet || !S.previewImg) return;
   const id = S.currentId, pv = S.previewImg;
   D.refining = true; const el = document.getElementById('aistatus'); if (el) el.textContent = 'Refining the edge (BiRefNet)…';
-  toast('Refining the edge with BiRefNet…');
-  try { const k = 192 / Math.max(pv.w, pv.h), bw = Math.max(8, Math.round(pv.w * k)), bh = Math.max(8, Math.round(pv.h * k)); const bits = await birefnetBits(bw, bh, pv); if (S.currentId === id) { apply(bits, bw, bh); toast('Subject edge refined'); } }
+  toast('Mask ready — refining it in the background (can take a minute)…');
+  try { const k = 192 / Math.max(pv.w, pv.h), bw = Math.max(8, Math.round(pv.w * k)), bh = Math.max(8, Math.round(pv.h * k)); const rp = D.refinePeople && D.refinePeople.pv === pv && D.refinePeople.tw === bw && D.refinePeople.th === bh ? D.refinePeople : null; D.refinePeople = null;
+    const bits = rp ? await mainPeople(rp.people, bw, bh, pv) : await birefnetBits(bw, bh, pv); if (S.currentId === id) { apply(bits, bw, bh); toast(rp ? 'Main subject found' : 'Subject edge refined'); } }
   catch (e) { console.warn('[birefnet]', e && e.message); }
-  finally { D.refining = false; }
+  finally { D.refining = false; if (!D.aiBusy && D.aiStatus) { D.aiStatus = null; render(); } }
 }
 
 // ------------------------------------------------------------------ CLIP keywords
