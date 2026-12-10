@@ -94,7 +94,18 @@ const ACTION_RUN = {
 };
 function gotoPro() { if (D.module !== 'pro') document.querySelector('.d-nav button:nth-child(3)').click(); }
 function stepPhoto(d) {
-  if (SCREEN_OF[D.module] === 'editor') { const list = typeof stripItems === 'function' ? stripItems() : S.studio, i = list.findIndex(it => it.id === S.currentId), n = list[i + d]; if (n) openInEditor(n.id, D.module); return; }
+  if (SCREEN_OF[D.module] === 'editor') {
+    // Held or fast arrow keys: open only the photo the keys stop on (each open decodes a full RAW).
+    const list = typeof stripItems === 'function' ? stripItems() : S.studio, i = list.findIndex(it => it.id === (D.stepTo || S.currentId)), n = list[i + d];
+    if (!n) return;
+    D.stepTo = n.id; clearTimeout(D.stepT);
+    const cell = document.querySelector('.d-strip [data-strip="' + n.id + '"]');
+    if (cell) { document.querySelectorAll('.d-strip .on').forEach(b => b.classList.remove('on')); cell.classList.add('on'); cell.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    if (Date.now() - (D.stepAt || 0) > 400) { D.stepAt = Date.now(); D.stepTo = null; openInEditor(n.id, D.module); return; }
+    D.stepAt = Date.now(); toast((i + d + 1) + ' / ' + list.length + ' · ' + (n.name || ''));
+    D.stepT = setTimeout(() => { const id = D.stepTo; D.stepTo = null; if (id && id !== S.currentId) openInEditor(id, D.module); }, 250);
+    return;
+  }
   const list = libVisible(), i = list.findIndex(it => it.id === D.libAnchor), j = clamp(i + d, 0, list.length - 1);
   if (list[j]) { S.selection = new Set([list[j].id]); D.libAnchor = list[j].id; render(); const c = document.querySelector('[data-cell="' + D.libAnchor + '"]'); if (c) c.scrollIntoView({ block: 'nearest' }); }
 }
