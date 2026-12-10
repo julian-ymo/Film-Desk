@@ -103,14 +103,20 @@ function toTensorWH(img, W, H, norm) {
 }
 
 /** BiRefNet (1024×1024) → 8-bit tw×th subject mask. */
+// The last BiRefNet result is kept for its preview image: Select Subject, Select Background and Upright Subject
+// on the same photo then reuse it instead of running the big model again (1–2 min without a GPU).
+let birefnetLast = null;
 async function birefnetBits(tw, th, pv) {
-  const S2 = 1024, r = await nativeRun('birefnet', [{ dims: [1, 3, S2, S2], data: toTensor(pv, S2, [IMAGENET_MEAN, IMAGENET_STD]) }]);
+  const S2 = 1024;
+  if (birefnetLast && birefnetLast.pv === pv) return resampleU8(birefnetLast.m, S2, S2, tw, th);
+  const r = await nativeRun('birefnet', [{ dims: [1, 3, S2, S2], data: toTensor(pv, S2, [IMAGENET_MEAN, IMAGENET_STD]) }]);
   const o = r.outputs[r.names[0]].data, n = S2 * S2, m = new Uint8Array(n);
   let lo = Infinity, hi = -Infinity;
   const sig = new Float32Array(n);
   for (let i = 0; i < n; i++) { const v = 1 / (1 + Math.exp(-o[i])); sig[i] = v; if (v < lo) lo = v; if (v > hi) hi = v; }
   const k = hi > lo ? 255 / (hi - lo) : 0;
   for (let i = 0; i < n; i++) m[i] = Math.round((sig[i] - lo) * k);
+  birefnetLast = { pv, m };
   return resampleU8(m, S2, S2, tw, th);
 }
 /** Replaces a quick U²-Net mask by the precise BiRefNet one when the photo is still the same. */

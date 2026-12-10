@@ -733,7 +733,7 @@ function resampleU8(src, sw, sh, tw, th) {
  *  finds no person (then the salient thing is not a person and the people mask is the better answer). */
 async function mainPeople(people, tw, th, pv) {
   let sal = null;
-  try { const inf = typeof nativeAI === 'function' ? await nativeAI() : null; if (inf && inf.models && inf.models.birefnet) { D.aiStatus = 'Finding the main subject…'; render(); sal = await birefnetBits(tw, th, pv); } } catch (_) { sal = null; }
+  try { const inf = typeof nativeAI === 'function' ? await nativeAI() : null; if (inf && inf.models && inf.models.birefnet) { D.aiStatus = (typeof birefnetLast !== 'undefined' && birefnetLast && birefnetLast.pv === pv) ? 'Finding the main subject…' : 'Finding the main subject… (the first time on a photo can take 1–2 min)'; render(); sal = await birefnetBits(tw, th, pv); } } catch (_) { sal = null; }
   if (!sal) return people;
   // People grown by ~1.5 % of the width, so hair and loose clothes that BiRefNet traces are kept.
   const r = Math.max(1, Math.round(tw * 0.015)), grown = new Uint8Array(tw * th), tmp = new Uint8Array(tw * th);
