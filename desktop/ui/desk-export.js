@@ -219,6 +219,19 @@ function rgb16ToCanvas(img) {
   return cv;
 }
 /** Like the web's exportOne, with the desktop's film border. */
+/** With the border on, the whole file keeps the chosen size: the photo was sized first and the border added on top,
+ *  so "2048 px long edge" gave 2242 px. Percent and Full size keep the border's own extra pixels. */
+function fitBorderToSize(cv, s) {
+  if (!/^(LongEdge|ShortEdge|Megapixels)$/.test(s.sizeMode)) return cv;
+  const [tw, th] = M.targetSize(cv.width, cv.height, s, Infinity);
+  if (tw >= cv.width) return cv;
+  let src = cv;
+  // Halving steps keep the small border text sharp.
+  while (src.width / 2 >= tw) { const c = document.createElement('canvas'); c.width = Math.round(src.width / 2); c.height = Math.round(src.height / 2); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, c.width, c.height); src = c; }
+  const out = document.createElement('canvas'); out.width = tw; out.height = th;
+  const g = out.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, tw, th);
+  return out;
+}
 async function deskExportOne(item, p, knownStats, s, name, border) {
   const f = formatOf(s), tiff = f.id === 'TIFF16' || f.id === 'TIFF8';
   const cs = f.id === 'WEBP' ? 'srgb' : (D.exp.cs || 'srgb');
@@ -231,7 +244,7 @@ async function deskExportOne(item, p, knownStats, s, name, border) {
     if (s.watermark || border) {
       const before = tiff && !border ? cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data : null;
       await applyWatermark(cv, s);
-      if (border) cv = await addLumoraBorder(cv, item);
+      if (border) cv = fitBorderToSize(await addLumoraBorder(cv, item), s);
       if (tiff) {
         const now = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
         if (before) { for (let i = 0, j = 0; i < now.length; i += 4, j += 3) if (now[i] !== before[i] || now[i + 1] !== before[i + 1] || now[i + 2] !== before[i + 2]) { img16.data[j] = now[i] * 257; img16.data[j + 1] = now[i + 1] * 257; img16.data[j + 2] = now[i + 2] * 257; } }
@@ -241,7 +254,7 @@ async function deskExportOne(item, p, knownStats, s, name, border) {
   } else {
     cv = await deskRenderCanvas(item, p, knownStats, s);
     await applyWatermark(cv, s);
-    if (border) cv = await addLumoraBorder(cv, item);
+    if (border) cv = fitBorderToSize(await addLumoraBorder(cv, item), s);
   }
   const w = cv.width, hh = cv.height;
   let blob, fits = true;
@@ -327,7 +340,7 @@ function exportLeft(items) {
   return h('div', { class: 'd-side' },
     h('div', { class: 'd-scroll d-col', style: { flex: '1', padding: '14px 10px', gap: '2px' } },
       h('div', { class: 'd-cap', style: { padding: '0 10px 6px' } }, 'Presets'),
-      M.BUILT_IN_PRESETS.map(pr => h('button', { class: 'd-preset' + (M.presetMatches(pr, s) ? ' on' : ''), onclick: () => { setExport(M.presetApply(pr, S.exportSettings)); render(); scheduleEstimate(); } },
+      M.BUILT_IN_PRESETS.map(pr => h('button', { class: 'd-preset' + (M.presetMatches(pr, s) ? ' on' : ''), onclick: () => { setExport(M.presetApply(pr, S.exportSettings)); if (/instagram|small/i.test(pr.name)) setExpD({ cs: 'srgb' }); render(); scheduleEstimate(); } },
         h('span', null, pr.name), h('span', { class: 'dt' }, pr.detail))),
       h('div', { class: 'd-cap', style: { padding: '18px 10px 8px' } }, items.length === 1 ? 'Photo' : items.length + ' photos'),
       h('div', { style: { padding: '0 10px' } },
@@ -429,7 +442,9 @@ function exportCards(items) {
                 if (old) { const nu = watermarkPreview(items[0]); nu.setAttribute('data-wm', '1'); old.replaceWith(nu); }
               }, 150);
             });
-            t.addEventListener('change', () => { clearTimeout(wmTimer); setExpS({ wmText: t.value.slice(0, 80) }); render(); });
+            // Redrawn a moment later: 'change' fires when the box loses focus, which is on the mouse-down of the next click,
+            // and redrawing straight away replaced the Export button under the mouse, so that click did nothing.
+            t.addEventListener('change', () => { clearTimeout(wmTimer); setExpS({ wmText: t.value.slice(0, 80) }); setTimeout(render, 350); });
             return t; })())
             : kv('Logo', h('span', { class: 'd-mono d-muted d-grow' }, e.wmLogo ? 'logo added' : 'none'), h('button', { class: 'd-btn', onclick: chooseWmLogo }, 'Choose…')),
           settingSlider('Size', 'wmSize', 1, 15, 4, v => Math.round(v) + '%'),

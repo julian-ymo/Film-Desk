@@ -415,7 +415,7 @@ function onUpright(m) {
   if (m.seq !== uprightSeq) return;
   D.uprightBusy = null;
   const r = m.result || {};
-  if (!r.found) { render(); toast('No clear straight lines found in this photo'); return; }
+  if (!r.found) { render(); toast(m.mode === 'subject' ? 'No clear straight lines on the subject — try Auto or Vertical' : 'No clear straight lines found in this photo'); return; }
   perspSet({ upright: m.mode, ur: r.r, uv: r.v, uh: r.h }, true);
 }
 function perspSection() {
@@ -746,13 +746,13 @@ async function mainPeople(people, tw, th, pv) {
   return out;
 }
 /** The main subject as an 8-bit tw×th mask (U²-Net on a 320×320 copy). */
-async function subjectBits(tw, th, pv) {
+async function subjectBits(tw, th, pv, opts) {
   D.subjectFinal = false;
   // People and animals first (what Lightroom's Select Subject picks too): the scene AI knows what is a person.
   if (typeof aiPeopleBits === 'function') {
     D.aiStatus = 'Finding people…'; render();
     const people = await aiPeopleBits(pv || S.previewImg, tw, th);
-    if (people) { D.subjectFinal = true; return mainPeople(people, tw, th, pv || S.previewImg); }
+    if (people) { D.subjectFinal = true; return opts && opts.quick ? people : mainPeople(people, tw, th, pv || S.previewImg); }
   }
   try {
     const r = await aiRun('subject', scaledCopy(pv || S.previewImg, 320, 320));
@@ -870,7 +870,9 @@ async function onBaseImage(m) {
   if (m.seq !== baseSeq || D.uprightBusy !== 'subject') return;
   try {
     const bw = 160, bh = Math.max(8, Math.round(160 * m.img.h / m.img.w));
-    const bits = await subjectBits(bw, bh, m.img);
+    // Upright only needs where the subject is, not its exact outline: the quick people mask (no BiRefNet pass,
+    // which took the Subject mode to ~110 s).
+    const bits = await subjectBits(bw, bh, m.img, { quick: true });
     W.main.postMessage({ type: 'upright', seq: ++uprightSeq, mode: 'subject', rotation: S.params.rotation, flipH: S.params.flipH, bits: M.packBits(bits), bw, bh });
   } catch (e) { D.uprightBusy = null; render(); toast(aiErrorText(e)); }
 }

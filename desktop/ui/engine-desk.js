@@ -787,6 +787,10 @@
       pts.push({ a: (x + 0.5 - w / 2) / u, b: (y + 0.5 - h / 2) / u, tx, ty, vert, wgt: Math.min(m, thr * 4) * wa });
     }
     if (pts.length < 30) return { r: 0, v: 0, h: 0, found: false };
+    // Subject mode needs enough straight edges on the subject itself: a small person among palm trees gave
+    // rotate +9° / vertical +36° and a wrecked photo.
+    const subjectMode = mode === 'subject';
+    if (subjectMode && pts.length < 80) return { r: 0, v: 0, h: 0, found: false };
     // 3. Forward mapping (source → corrected) for given angles, and how far lines are from straight.
     const cost = (rDeg, vDeg, hDeg, useV, useH) => {
       const tv = vDeg * DEG, th = hDeg * DEG, tr = rDeg * DEG;
@@ -844,6 +848,11 @@
       if (hh && cost(r, v, hh, false, true) > cost(r, v, 0, false, true) * 0.97) hh = 0;
       // Auto: buildings fully upright (it barely corrected before), sideways perspective only partly, as Lightroom.
       if (mode === 'auto') { hh *= 0.6; }
+    }
+    if (subjectMode) {
+      // Keep it only when it clearly straightens the subject, and within what a lens can plausibly have tilted.
+      const before = cost(0, 0, 0, true, false), after = cost(r, v, 0, true, false);
+      if (Math.abs(r) > 10 || Math.abs(v) > 25 || after > before * 0.85) return { r: 0, v: 0, h: 0, found: false };
     }
     const round1 = x => Math.round(x * 10) / 10;
     return { r: round1(r), v: round1(v), h: round1(hh), found: true };
