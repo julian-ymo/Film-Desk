@@ -207,7 +207,9 @@ D.stacksOpen = LS.get('desk.stacksOpen', false);
 function searchText(it) {
   const L = libOf(it), e = L.exif || {};
   const sim = it.params ? (M.FILM_SIMS[it.params.sim] || {}).name + ' ' + M.simCode(it.params.sim) : '';
-  return [it.name, cameraText(e), e.lens, dateText(e.time), sim, L.kw.join(' '), (L.aiKw || []).join(' ')].join(' ').toLowerCase();
+  // Settings too, written the ways people type them: "18mm", "18 mm", "f/4", "f4", "iso 250", "iso250".
+  const set = [e.focal ? e.focal + 'mm ' + e.focal + ' mm' : '', e.fn ? 'f/' + e.fn + ' f' + e.fn : '', e.iso ? 'iso ' + e.iso + ' iso' + e.iso : ''].join(' ');
+  return [it.name, cameraText(e), e.lens, dateText(e.time), sim, set, L.kw.join(' '), (L.aiKw || []).join(' ')].join(' ').toLowerCase();
 }
 const libFiltered = () => !!(D.lf.min || D.lf.flag || D.lf.label || D.lf.q.trim());
 /** Photos passing the filter bar and the chosen folder / album, with closed stacks showing only their top photo. */
@@ -308,8 +310,8 @@ function folderTree() {
     let node = root, acc = '';
     parts.forEach((seg, i) => {
       acc = i === 0 ? seg : acc + sep + seg;
-      if (!node.kids.has(seg)) node.kids.set(seg, { name: seg || sep, path: acc || sep, kids: new Map(), n: 0, own: 0 });
-      node = node.kids.get(seg); node.n++;
+      if (!node.kids.has(seg)) node.kids.set(seg, { name: seg || sep, path: acc || sep, kids: new Map(), n: 0, own: 0, keys: new Set() });
+      node = node.kids.get(seg); node.keys.add(photoKey(it)); node.n = node.keys.size;
     });
     node.own++;
   });
@@ -441,15 +443,19 @@ function collectionGroups() {
     head('Folders', 'Add a folder', () => chooseFolder()),
     folders.length ? folders.map(f => row('f', f.path, f.name, '▸', f.n, f.depth * 12)) : h('div', { class: 'd-note', style: { padding: '2px 10px 4px' } }, 'Folders of imported originals show up here.'),
     head('Albums', 'New album from selected', newAlbumFromSelection),
-    D.albums.map(a => row('a', a.id, a.name, '▤', S.studio.filter(it => libOf(it).al.includes(a.id)).length, 0, dropTo(a))),
+    D.albums.map(a => row('a', a.id, a.name, '▤', libPhotoN(S.studio.filter(it => libOf(it).al.includes(a.id))), 0, dropTo(a))),
     head('Smart albums', 'New smart album', () => smartAlbumDialog(null)),
-    D.smart.map(s => row('s', s.id, s.name, '⚙', S.studio.filter(smartTest(s.rule)).length, 0, { oncontextmenu: e => collectionMenu(e, 's', s) })),
+    D.smart.map(s => row('s', s.id, s.name, '⚙', libPhotoN(S.studio.filter(smartTest(s.rule))), 0, { oncontextmenu: e => collectionMenu(e, 's', s) })),
   ];
 }
 
 // ------------------------------------------------------------------ stacks
 D.openStacks = new Set(); // stacks opened one by one (clicking their ▣ badge)
 const stackMembers = id => S.studio.filter(it => libOf(it).stack === id);
+/** One key per photo: a camera RAW + JPG pair in one stack counts once. Counts in the Library are in photos, the
+ *  same as the grid and the card view ("140 photos"), not in files (275). */
+const photoKey = it => { const L = libOf(it); return L.stack != null ? 'p' + L.stack + '|' + String(it.name || '').replace(/\.[^.]+$/, '').toLowerCase() : 'i' + it.id; };
+const libPhotoN = list => new Set(list.map(photoKey)).size;
 /** For export: a camera RAW + JPG pair in one stack is one photo, so only one file is exported — the edited one, else
  *  the RAW (Lumora's own render with the camera's film simulation). Other stacks and single photos are unchanged. */
 function exportPick(items) {

@@ -120,7 +120,7 @@ function header() {
 function headInfo() {
   if (D.importing) return D.importing.text;
   if (S.batchProgress) return S.batchProgress;
-  const n = S.studio.length;
+  const n = typeof libPhotoN === 'function' ? libPhotoN(S.studio) : S.studio.length;
   return (n === 1 ? '1 photo' : n + ' photos') + (D.version ? ' · v' + D.version : '');
 }
 function updateHeadInfo() { const el = document.querySelector('.d-headinfo'); if (el) el.textContent = headInfo(); }

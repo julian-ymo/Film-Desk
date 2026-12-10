@@ -15,7 +15,7 @@ function editorView(left, right) {
         'Double-click a photo in the Library to edit it.', h('br'), h('button', { class: 'd-btn', style: { marginTop: '12px' }, onclick: () => setModule('import') }, 'Go to Library')))));
   }
   const pro = D.module === 'pro';
-  const cap = h('div', { class: 'd-caption' }, h('span', { class: 'd-grow', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }),
+  const cap = h('div', { class: 'd-caption' }, h('span', { class: 'd-grow d-captext' }),
     S.tab === 'Crop' ? null : zoomButtons(),
     h('button', { class: 'd-btn sm' + (D.ba !== 'off' ? ' amber' : ''), 'aria-pressed': String(D.ba !== 'off'), title: 'Off → split view → full Before (\\ = Before, Y = split)', onclick: cycleBA }, baLabel()),
     pro ? h('button', { class: 'd-btn sm', disabled: !hasImage(), title: 'Open a copy in another app (' + MOD_KEY + 'E)', onclick: e => editInMenu(e.currentTarget) }, D.editInText || 'Edit in… ▾') : null,

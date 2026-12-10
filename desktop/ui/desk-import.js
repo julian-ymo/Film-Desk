@@ -114,7 +114,7 @@ function importSidebar() {
     h('div', { class: 'd-scroll d-col', style: { flex: '1', padding: '14px 10px', gap: '2px' } },
       h('div', { class: 'd-cap', style: { padding: '0 10px 6px' } }, 'Library'),
       h('button', { class: 'd-src' + (D.view === 'library' && !D.col ? ' on' : ''), onclick: () => { D.col = null; showLibrary(); } }, ICONS.photos(),
-        h('span', { class: 'd-grow' }, 'All photos'), h('span', { class: 'd-mono d-muted', style: { fontSize: '11px' } }, String(S.studio.length))),
+        h('span', { class: 'd-grow' }, 'All photos'), h('span', { class: 'd-mono d-muted', style: { fontSize: '11px' } }, String(libPhotoN(S.studio)))),
       collectionGroups(),
       h('div', { class: 'd-cap', style: { padding: '18px 10px 6px' } }, 'Import from'),
       devices.length ? devices.map(d => src(d, d.kind === 'card' ? ICONS.card : ICONS.drive,
@@ -381,6 +381,9 @@ async function runImport(plan) {
   S.selection = new Set(added.map(it => it.id));
   D.libAnchor = added.length ? added[0].id : null;
   D.view = 'library'; D.src = null; D.srcPhotos = [];
+  // An old search, filter, folder or album could hide them: the new photos were imported but not shown.
+  D.lf = Object.assign(D.lf, { min: 0, flag: 0, label: null, q: '', day: '' });
+  if (typeof D.col !== 'undefined') D.col = null;
   render();
   let msg = 'Imported ' + photoCount(added.map(it => ({ id: it.id, name: it.name, path: it.name }))) + (recipe ? ' with “' + recipe.name + '”' : '');
   if (failed) msg += ' · ' + failed + ' could not be read';
@@ -472,7 +475,7 @@ function libraryCenter() {
   const bar = h('div', { class: 'd-bar' },
     h('button', { class: 'd-selall', disabled: !list.length, onclick: () => (allOn ? clearLibSelection() : selectAllLib()), title: 'Select all (' + MOD_KEY + 'A)' },
       h('span', { class: 'd-check' + (allOn ? ' on' : '') }, allOn ? ICONS.check() : null), 'Select all'),
-    h('div', { class: 'd-muted d-mono', style: { fontSize: '12px' } }, nVis + ' of ' + list.length + ' selected' + (list.length !== all.length ? ' · ' + all.length + ' in Library' : '')),
+    h('div', { class: 'd-muted d-mono', style: { fontSize: '12px' } }, nVis + ' of ' + list.length + ' selected' + (list.length !== libPhotoN(all) ? ' · ' + libPhotoN(all) + ' in Library' : '')),
     h('div', { class: 'd-grow' }),
     h('button', { class: 'd-btn', disabled: n !== 1, onclick: libCopy, title: 'Copy edits (' + keyHint('copyE') + ')' }, 'Copy edits'),
     h('button', { class: 'd-btn', disabled: !(S.clipboard && n), onclick: libPaste, title: 'Paste edits (' + keyHint('pasteE') + ')' }, 'Paste edits'),
@@ -534,7 +537,10 @@ function libStackBadge(it) {
   return n > 1 ? n : 0;
 }
 function libClick(id, index, e, list = libVisible()) {
-  const mod = e.ctrlKey || e.metaKey;
+  // The tick box in a tile's corner adds or removes that photo, like on the card view; clicking the picture selects
+  // only it. It used to replace the selection, so ticking several photos was impossible without Ctrl.
+  const box = !!(e.target && e.target.closest && e.target.closest('.d-check'));
+  const mod = e.ctrlKey || e.metaKey || box;
   if (e.shiftKey && D.libAnchor != null) {
     const a = list.findIndex(x => x.id === D.libAnchor);
     if (a >= 0) {
@@ -724,3 +730,17 @@ async function quickExport() {
     },
   });
 }
+
+// Undo after paste / recipe / reset: only the photos whose edits change get a new thumbnail. The shared version
+// re-rendered every photo in the Library (275 here), so the few that changed waited minutes behind the rest.
+if (typeof offerUndo === 'function') offerUndo = function (text, before) {
+  toast(text, () => {
+    const changed = new Set(before.filter(b => { const it = itemById(b.id); return !it || it.params !== b.params; }).map(b => b.id));
+    const removed = before.filter(b => !S.studio.some(s => s.id === b.id));
+    S.studio = before.map(b => Object.assign(itemById(b.id) || b, { params: b.params }));
+    S.studio.forEach(it => { if (changed.has(it.id)) storeItem(it); });
+    removed.forEach(it => storeItem(it));
+    changed.forEach(id => refreshThumb(id));
+    render();
+  });
+};

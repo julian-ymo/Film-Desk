@@ -43,7 +43,10 @@ function recipeList() {
             onclick: e => { if (e.ctrlKey || e.metaKey) { picked ? D.recipeSel.delete(r.id) : D.recipeSel.add(r.id); render(); return; } D.recipeSel = new Set([r.id]); applyRecipeHere(r); } },
             h('div', { style: { fontWeight: 600, color: on ? 'var(--d-amber-2)' : null } }, r.name),
             h('div', { class: 'sum' }, M.FILM_SIMS[r.params.sim].short.toUpperCase() + '  ' + M.summary(r.params))),
-          h('button', { class: 'd-muted', style: { padding: '6px 8px', fontSize: '15px' }, title: 'Delete “' + r.name + '”', 'aria-label': 'Delete ' + r.name, onclick: () => deleteRecipeUndo(r) }, '×'));
+          // Rename and delete beside each recipe. The delete button used to be pushed past the panel's edge by the
+          // long summary line, so it could not be seen, and there was no way to rename a recipe.
+          h('button', { class: 'd-muted', style: { padding: '6px 4px', fontSize: '13px', flex: 'none' }, title: 'Rename “' + r.name + '”', 'aria-label': 'Rename ' + r.name, onclick: () => renameRecipeDesk(r) }, '✎'),
+          h('button', { class: 'd-muted', style: { padding: '6px 6px', fontSize: '15px', flex: 'none' }, title: 'Delete “' + r.name + '”', 'aria-label': 'Delete ' + r.name, onclick: () => deleteRecipeUndo(r) }, '×'));
       }) : h('div', { class: 'd-note', style: { padding: '8px' } }, 'No recipes yet. Make a look you like, then save it as a recipe.')),
     h('div', { style: { padding: '10px 12px 6px' } },
       h('button', { class: 'd-btn', style: { width: '100%' }, disabled: !hasImage(), onclick: saveRecipeDesk }, '+ Save current as recipe')),
@@ -109,6 +112,13 @@ function deleteRecipeUndo(r) {
   const at = S.recipes.indexOf(r);
   deleteRecipe(r);
   toast('Deleted “' + r.name + '”', () => { S.recipes.splice(Math.max(0, at), 0, r); saveRecipes(); render(); });
+}
+function renameRecipeDesk(r) {
+  const inp = h('input', { class: 'field', maxlength: 60, value: r.name, 'aria-label': 'Recipe name' });
+  const save = () => { const v = inp.value.trim(); if (!v || v === r.name) return; const old = r.name; r.name = v; saveRecipes(); render(); toast('Renamed “' + old + '” to “' + v + '”'); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { closeOverlays(); save(); } });
+  dialog('Rename recipe', inp, [{ label: 'Cancel', color: C.muted, onclick: () => {} }, { label: 'Rename', onclick: save }]);
+  setTimeout(() => { inp.focus(); inp.select(); }, 30);
 }
 function saveRecipeDesk() {
   if (!hasImage()) return;
