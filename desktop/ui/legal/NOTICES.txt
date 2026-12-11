@@ -1,0 +1,63 @@
+OPEN-SOURCE LICENCES — Lumora Film for Windows and Mac
+
+Lumora Film includes the open-source software and free AI models below. Each part stays under its own licence; the Lumora Film terms of use do not limit the rights these licences give you. More licence texts are included in the app's folders (ai/, web/ and node_modules/), and Electron's own notices (LICENSE and LICENSES.chromium.html) are in the app's install folder.
+
+SOFTWARE
+
+Electron — the desktop app shell
+MIT License · Copyright © Electron contributors, GitHub Inc. · electronjs.org
+Includes Chromium and Node.js; their notices are in LICENSES.chromium.html.
+
+electron-updater — app updates
+MIT License · Copyright © Loopline Systems and electron-builder contributors
+
+ONNX Runtime — runs the AI models
+MIT License · Copyright © Microsoft Corporation · github.com/microsoft/onnxruntime
+
+LibRaw — opens RAW files
+Used under the Common Development and Distribution License (CDDL) 1.0 · Copyright © LibRaw LLC
+Source code: libraw.org and github.com/LibRaw/LibRaw
+
+libheif (libheif-js) — opens HEIC / HEIF / HIF files
+GNU Lesser General Public License (LGPL) 3.0 · Copyright © struktur AG and libheif contributors
+Shipped unmodified in its own folder (app.asar.unpacked/node_modules/libheif-js) so it can be replaced.
+Source code: github.com/strukturag/libheif and github.com/catdad-experiments/libheif-js
+
+Lensfun database — lens profiles for Lens Corrections
+Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0) · Copyright © the Lensfun contributors · lensfun.github.io
+
+Material Icons
+Apache License 2.0 · Copyright © Google LLC
+
+AI MODELS (all included in the app and run offline)
+
+UperNet ConvNeXt-small (ADE20K) — Select Sky, people for Select Subject and Subject Perspective
+MIT License · huggingface.co/openmmlab/upernet-convnext-small
+
+BiRefNet — Select Subject / Background
+MIT License · Copyright © ZhengPeng7 · github.com/ZhengPeng7/BiRefNet
+
+big-LaMa — AI Erase
+Apache License 2.0 · Copyright © Samsung Research and the LaMa authors · github.com/advimman/lama
+
+NAFNet SIDD (width64 and width32) — AI Denoise
+MIT License · Copyright © Megvii Inc. · github.com/megvii-research/NAFNet
+
+CLIP ViT-B/32 — keyword suggestions and search
+MIT License · Copyright © OpenAI · github.com/openai/CLIP
+
+YuNet — face detection, eyes for AI Cull
+MIT License · Copyright © Shiqi Yu and OpenCV contributors · github.com/opencv/opencv_zoo
+
+U²-Net small — quick masks while you work
+Apache License 2.0 · Copyright © Xuebin Qin · github.com/xuebinqin/U-2-Net
+
+Ultra-Light face detector — face masks (fallback)
+MIT License · Copyright © Linzaer · github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB
+
+LICENCE TEXTS
+MIT License: opensource.org/license/mit
+Apache License 2.0: www.apache.org/licenses/LICENSE-2.0
+CDDL 1.0: opensource.org/license/cddl-1-0
+LGPL 3.0: www.gnu.org/licenses/lgpl-3.0.html
+CC BY-SA 3.0: creativecommons.org/licenses/by-sa/3.0

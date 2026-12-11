@@ -26,7 +26,7 @@
   "build": {
     "appId": "com.lumorafilm.desktop",
     "productName": "Lumora Film",
-    "copyright": "© julian-ymo",
+    "copyright": "Copyright © 2026 julian-ymo. All rights reserved.",
     "directories": {
       "output": "dist",
       "buildResources": "resources"
@@ -109,7 +109,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Lumora Film",
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "license": "resources/eula-installer.txt"
     },
     "mac": {
       "target": [

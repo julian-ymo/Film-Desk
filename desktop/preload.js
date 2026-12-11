@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('lumoraDesktop', {
   cacheMove: () => ipcRenderer.invoke('cache:move'),
   aiRun: (id, feeds, opts) => ipcRenderer.invoke('ai:run', id, feeds, opts),
   setQuitGuard: text => ipcRenderer.send('quit-guard', text || ''),
+  quitApp: () => ipcRenderer.send('app:quit'),
   checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
   // Import
   listSources: () => ipcRenderer.invoke('src:list'),

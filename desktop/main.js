@@ -21,7 +21,7 @@ const MIME = {
   '.onnx': 'application/octet-stream',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
-  '.woff': 'font/woff', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
+  '.txt': 'text/plain; charset=utf-8', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
 };
 const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '.hif', '.tif', '.tiff', '.raf', '.dng', '.cr2', '.cr3', '.crw',
   '.nef', '.nrw', '.arw', '.srf', '.sr2', '.orf', '.rw2', '.raw', '.pef', '.srw', '.3fr', '.fff', '.iiq', '.rwl', '.x3f', '.erf', '.kdc',
@@ -1000,6 +1000,8 @@ ipcMain.handle('ext:choose', async () => {
 ipcMain.handle('ext:open', async (_e, o) => { try { return await extEdit.open(Object.assign({}, o, { fallbackDir: path.join(exportsDir(), 'Edit in') })); } catch (e) { return { error: String(e && e.message || e) }; } });
 ipcMain.handle('ext:unwatch', (_e, token) => extEdit.unwatch(String(token)));
 app.on('will-quit', () => extEdit.unwatchAll());
+// First-launch terms: "Quit" closes Lumora on Mac too.
+ipcMain.on('app:quit', () => app.quit());
 ipcMain.on('quit-guard', (_e, text) => { quitGuard = text ? String(text).slice(0, 200) : ''; });
 ipcMain.handle('open-exports-folder', () => shell.openPath(exportsDir()));
 ipcMain.handle('check-for-updates', () => checkForUpdates(true));
