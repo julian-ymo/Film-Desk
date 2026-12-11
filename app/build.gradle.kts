@@ -17,7 +17,7 @@ android {
         // and the in-app update check can compare. Local builds are 1.
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         // The V-number: change it for a bigger release.
-        versionName = "1.3"
+        versionName = "1.3.1"
         vectorDrawables { useSupportLibrary = true }
         // RAW support (LibRaw) is native code: built for phones (arm64, armv7) and x86_64 emulators.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }

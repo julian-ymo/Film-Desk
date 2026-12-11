@@ -2,6 +2,7 @@ package com.filmdesk.app.ui
 
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Gavel
 import com.filmdesk.app.data.UpdateInfo
 import android.Manifest
 import android.content.pm.PackageManager
@@ -221,6 +222,11 @@ private fun StudioHeader(vm: EditorViewModel) {
                     },
                     leadingIcon = { Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = FD.Text) },
                     onClick = { menu = false; vm.checkForUpdate(force = true) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Terms & licences", color = FD.Text) },
+                    leadingIcon = { Icon(Icons.Filled.Gavel, contentDescription = null, tint = FD.Text) },
+                    onClick = { menu = false; vm.termsOpen = true },
                 )
                 DropdownMenuItem(
                     text = { Text("Select photos", color = FD.Text) },

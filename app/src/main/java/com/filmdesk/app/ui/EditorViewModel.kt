@@ -536,6 +536,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** A newer build on GitHub (the Studio shows a bar), or null. */
     var update by mutableStateOf<UpdateInfo?>(null); private set
     /** The What's new sheet is open. */
+    /** Studio menu › Terms & licences. */
+    var termsOpen by mutableStateOf(false)
+
     var updateSheet by mutableStateOf(false); private set
     /** Download progress 0..1 while downloading, else null. */
     var updateProgress by mutableStateOf<Float?>(null); private set
